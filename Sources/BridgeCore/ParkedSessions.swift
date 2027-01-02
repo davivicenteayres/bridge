@@ -32,12 +32,12 @@ public struct ParkedSession: Sendable, Codable, Equatable, Identifiable {
     }
 
     public func resumeMessage(after opening: String) -> String {
-        "\(opening) Você foi parado num ponto seguro e voltou de onde estava: confira se ficou algo pela metade."
+        Words.Parking.safePoint(opening: opening)
     }
 }
 
 extension ParkedSession {
-    static let withoutOptions = "voltou sem as opções dele: confira o modelo e as permissões"
+    static var withoutOptions: String { Words.Parking.withoutOptions }
 
     func lostOptions(among listed: [BackgroundSession]) -> Bool { options == nil && !listed.contains { $0.sessionID == sessionID } }
 
@@ -134,9 +134,9 @@ public enum ParkedSessionsError: Error, Sendable, Equatable, CustomStringConvert
 
     public var description: String {
         switch self {
-        case .windowsSilent(let why): "O Windows não respondeu, então não sei quem está estacionado lá (\(why))."
-        case .unreadable(let path): "Não consegui ler o diário de quem está estacionado (\(path)); nada foi retomado."
-        case .unwritable(let path): "Não consegui gravar o diário de quem está estacionado (\(path))."
+        case .windowsSilent(let why): Words.Parking.windowsUnknown(why: why)
+        case .unreadable(let path): Words.Parking.recordUnread(path: path)
+        case .unwritable(let path): Words.Parking.recordUnwritten(path: path)
         }
     }
 }

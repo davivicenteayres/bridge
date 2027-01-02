@@ -6,7 +6,6 @@ import {
   copyChoices,
   moodOf,
   runningFor,
-  runningHint,
   agentsLine,
   sessionCount,
   shownHint,
@@ -49,6 +48,7 @@ import { sheetTexts } from "../sessions/newSession.ts";
 import { sendToMac } from "../sessions/message.ts";
 import { MessageBalloon } from "../sessions/MessageBalloon.tsx";
 import { closeWhenOutside } from "../shell/outside.ts";
+import { agentList, endAgent, sending, windowsAgentList } from "../words/agents.ts";
 
 function kindOf(computer: Computer): string {
   return computer === "mac" ? "notebook" : "torre";
@@ -60,7 +60,7 @@ function countLines(
   mac: MacView | null,
 ): { text: string }[] {
   if (computer === null) return [];
-  if (agents.state === "looking") return [{ text: "Procurando os agentes…" }];
+  if (agents.state === "looking") return [{ text: agentList.looking() }];
   if (agents.state === "failed" || agents.view.problem) return [];
   const here = {
     name: computerName(computer),
@@ -74,7 +74,7 @@ function countLines(
 }
 
 function hereCount(agents: AgentsState): string | null {
-  if (agents.state === "looking") return "procurando…";
+  if (agents.state === "looking") return agentList.lookingShort();
   if (agents.state === "failed" || agents.view.problem) return null;
   return sessionCount(agents.view.background.length, agents.view.inTerminal.length);
 }
@@ -120,7 +120,7 @@ export function CopyMenu({
       <button
         type="button"
         className="capsule"
-        aria-label={`Mais opções do agente ${line.label}`}
+        aria-label={windowsAgentList.moreFor({ name: line.label })}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={onToggle}
@@ -195,11 +195,11 @@ function Row({
             {line.inTerminal ? (
               <span className="pill gray">
                 <TerminalIcon />
-                no terminal
+                {windowsAgentList.inTerminal()}
               </span>
             ) : null}
             {line.parked ? (
-              <span className="pill gray">estacionado</span>
+              <span className="pill gray">{windowsAgentList.parked()}</span>
             ) : (
               <span className={`pill ${shownTint(line.shown)}`} title={shownHint(line.shown)}>
                 <ShownIcon shown={line.shown} />
@@ -222,8 +222,8 @@ function Row({
           {line.canResume ? (
             <IconButton
               icon="resume"
-              name="Retomar"
-              aria={`Retomar o agente ${line.label}`}
+              name={windowsAgentList.resume()}
+              aria={windowsAgentList.resumeOne({ name: line.label })}
               disabled={busy}
               onClick={() => actions.resume(line)}
             />
@@ -231,17 +231,21 @@ function Row({
           {messageTo ? (
             <IconButton
               icon="message"
-              name="Enviar mensagem"
-              aria={`Enviar mensagem ao agente ${line.label}`}
+              name={sending.send()}
+              aria={sending.sendTo({ name: line.label })}
               disabled={busy}
               onClick={() => setBalloon(balloon === "open" ? "closed" : "open")}
             />
           ) : null}
           {line.endAction ? (
             <IconButton
-              icon={line.endAction === "Parar" ? "stop" : "remove"}
-              name={line.endAction}
-              aria={`${line.endAction} o agente ${line.label}`}
+              icon={line.endAction}
+              name={endAgent[line.endAction]()}
+              aria={
+                line.endAction === "stop"
+                  ? endAgent.stopOne({ name: line.label })
+                  : endAgent.removeOne({ name: line.label })
+              }
               disabled={busy}
               onClick={() => actions.end(line)}
             />
@@ -249,8 +253,8 @@ function Row({
           {line.opensTerminal ? (
             <IconButton
               icon="terminal"
-              name="Abrir no terminal"
-              aria={`Abrir o agente ${line.label} no terminal do ${computerName(computer)}`}
+              name={agentList.openInTerminal()}
+              aria={windowsAgentList.openOne({ name: line.label, there: computerName(computer) })}
               disabled={busy}
               onClick={() => actions.terminal(line)}
             />
@@ -258,8 +262,8 @@ function Row({
           {line.goesToTerminal ? (
             <IconButton
               icon="terminal"
-              name="Ir pro terminal"
-              aria={`Ir pro terminal do agente ${line.label} no ${computerName(computer)}`}
+              name={agentList.goToTerminal()}
+              aria={windowsAgentList.goToOne({ name: line.label, there: computerName(computer) })}
               disabled={busy}
               onClick={() => actions.goToTerminal(line)}
             />
@@ -298,7 +302,7 @@ function Row({
 
 function Running({ line, now }: { line: AgentLine; now: number }) {
   return (
-    <span className="secondary session-running" title={runningHint}>
+    <span className="secondary session-running" title={agentList.runningFor()}>
       {runningFor(line, now)}
     </span>
   );
@@ -377,7 +381,7 @@ function HereCard({
       ? {
           label: moveTexts.send,
           icon: "toMac",
-          aria: `Mandar o agente ${line.label} pro Mac`,
+          aria: windowsAgentList.sendToMac({ name: line.label }),
           disabled: moves.running,
           onClick: () => moves.run("toMac", line.sessionId ? [line.sessionId] : []),
         }
@@ -398,7 +402,7 @@ function HereCard({
           disabled={onNew === null}
           onClick={onNew ?? undefined}
         >
-          <SymbolIcon name="plus" /> Agente
+          <SymbolIcon name="plus" /> {agentList.newAgent()}
         </button>
       </div>
       {notice ? (
@@ -406,17 +410,19 @@ function HereCard({
           {notice.text}
         </p>
       ) : null}
-      {agents.state === "looking" ? <p className="secondary empty">Olhando os agentes…</p> : null}
+      {agents.state === "looking" ? (
+        <p className="secondary empty">{windowsAgentList.lookingHere()}</p>
+      ) : null}
       {agents.state === "failed" ? <p className="problem empty">{agents.why}</p> : null}
       {agents.state === "seen" ? (
         <>
           {agents.view.problem ? <p className="problem empty">{agents.view.problem}</p> : null}
           {!agents.view.problem &&
           agents.view.background.length + agents.view.inTerminal.length === 0 ? (
-            <p className="secondary empty">Nenhum agente aqui.</p>
+            <p className="secondary empty">{windowsAgentList.noneHere()}</p>
           ) : null}
           <Block
-            title="Em segundo plano"
+            title={agentList.background()}
             lines={agents.view.background}
             computer={computer}
             busy={busy}
@@ -427,7 +433,7 @@ function HereCard({
             now={agents.now}
           />
           <Block
-            title="Abertos num terminal"
+            title={agentList.inTerminal()}
             lines={agents.view.inTerminal}
             computer={computer}
             busy={busy}
@@ -449,7 +455,7 @@ export function EndCard({ asking, actions }: { asking: Asking; actions: AgentAct
       <p className="ask-message">{message}</p>
       <div className="ask-buttons">
         <button type="button" className="capsule" onClick={actions.cancel}>
-          Cancelar
+          {agentList.cancel()}
         </button>
         <button type="button" className="capsule danger" onClick={actions.confirm}>
           {action}
@@ -561,7 +567,7 @@ export function AwayCard({
       ? {
           label: moveTexts.stop,
           icon: "stop",
-          aria: `Parar o agente ${line.label} no ${name}`,
+          aria: windowsAgentList.stopOn({ name: line.label, there: name }),
           disabled: moves.running,
           onClick: () => moves.run("stop", line.sessionId ? [line.sessionId] : []),
         }
@@ -625,7 +631,7 @@ export function AwayCard({
       ) : null}
       {!mac || mac.link === "notLinked" ? (
         <p className="secondary empty">
-          {seen ?? `Os agentes do ${name} aparecem aqui quando as duas Bridges estiverem ligadas.`}
+          {seen ?? windowsAgentList.showsWhenLinked({ there: name })}
         </p>
       ) : (
         <>
@@ -638,10 +644,10 @@ export function AwayCard({
             </p>
           ) : null}
           {mac.background.length + mac.inTerminal.length === 0 ? (
-            <p className="secondary empty">Nenhum agente no {name}.</p>
+            <p className="secondary empty">{windowsAgentList.noneOn({ there: name })}</p>
           ) : null}
           <Block
-            title="Em segundo plano"
+            title={agentList.background()}
             lines={seeOnly(mac.background)}
             computer={computer}
             busy={noneBusy}
@@ -651,7 +657,7 @@ export function AwayCard({
             copies={false}
           />
           <Block
-            title="Abertos num terminal"
+            title={agentList.inTerminal()}
             lines={seeOnly(mac.inTerminal)}
             computer={computer}
             busy={noneBusy}
@@ -698,7 +704,7 @@ export function AgentsTab({
   const where = hereLine(here);
   const lines = where?.problem ? [where] : countLines(computer, agents, mac);
   return (
-    <Page title="Agentes" lines={lines}>
+    <Page title={agentList.title()} lines={lines}>
       {computer ? (
         <>
           <HereCard

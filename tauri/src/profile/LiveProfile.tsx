@@ -1,27 +1,35 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Computer } from "../computer.ts";
-import type { AccountStore, AccountView, Login, LoginFailure } from "../host/accountStore.ts";
-import type { Provider } from "../host/people.ts";
+import type {
+  AccountStore,
+  AccountView,
+  Login,
+  LoginFailure,
+  Silent,
+} from "../host/accountStore.ts";
+import type { Provider, You } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
+import { documentPage, lookWhileShown } from "../shell/looking.ts";
+import { Face } from "./Face.tsx";
 import { Profile, SwitchAsk } from "./Profile.tsx";
 import { standingLine } from "../ponte/hub.ts";
 import { offeredUntold, useLogins } from "../host/logins.ts";
 import { closedLine, loginLines, providerName, refusalLine } from "./profile.ts";
+import { profilePage } from "../words/profile.ts";
+import { buttons, tabs } from "../words/shared.ts";
 
 export const useAccount = (store: AccountStore): AccountView =>
   useSyncExternalStore(store.subscribe, store.read, store.read);
-
-const IN_BROWSER = "Termine de entrar no navegador. Esta tela espera por você.";
 
 const run = (command: string, what?: Record<string, unknown>) => {
   invoke(command, what).catch(() => {});
 };
 
 export function loginSays(login: Login): string[] {
-  if (login.at === "asking") return [`Abrindo o ${providerName[login.with]}…`];
-  return login.at === "browser" ? [IN_BROWSER] : loginLines(login.failure, login.with);
+  if (login.at === "asking") return [profilePage.opening({ site: providerName[login.with] })];
+  return login.at === "browser" ? [profilePage.inBrowser()] : loginLines(login.failure, login.with);
 }
 
 export const mayNeedTheLog = ({ why, times }: LoginFailure): boolean =>
@@ -62,27 +70,26 @@ export function Enter({
   const isGoing = login !== null && login.at !== "failed";
   const failure = login?.at === "failed" ? login.failure : null;
   return (
-    <Page title="Perfil" lines={[]}>
+    <Page title={tabs.profile()} lines={[]}>
       {hasLeftOld === null ? null : (
-        <Glass className="card profile-alert" label="Este computador saiu da conta antiga">
-          <h2>Este computador saiu da conta antiga</h2>
+        <Glass className="card profile-alert" label={profilePage.leftOld()}>
+          <h2>{profilePage.leftOld()}</h2>
           <p>
-            {hasLeftOld
-              ? "Nos seus outros computadores ele ainda aparece, sem ligação. Escolha Esquecer nele, em cada um, antes de juntar de novo."
-              : "O servidor não respondeu, e ele ainda aparece na conta antiga. Nos seus outros computadores ele ainda aparece, sem ligação. Escolha Esquecer nele, em cada um, antes de juntar de novo."}
+            {hasLeftOld ? "" : `${profilePage.stillListed()} `}
+            {profilePage.forgetFirst()}
           </p>
         </Glass>
       )}
-      <Glass className="card profile-alert" label="Entre na sua conta">
-        <h2>Entre com a mesma conta em todos os seus computadores, e eles se encontram.</h2>
+      <Glass className="card profile-alert" label={profilePage.enterYours()}>
+        <h2>{profilePage.sameAccount()}</h2>
         {standing ? <p>{standing}</p> : null}
-        <p>Sem entrar, a Bridge só chega aos outros computadores pela rede de casa.</p>
+        <p>{profilePage.without()}</p>
         {closed ? <p>{closed}</p> : null}
         {login ? <LoginSays login={login} /> : null}
         <div className="profile-buttons">
           {isGoing ? (
             <button type="button" className="capsule" onClick={onGiveUp}>
-              Cancelar
+              {buttons.cancel()}
             </button>
           ) : (
             logins.map((provider) => (
@@ -92,18 +99,18 @@ export function Enter({
                 className="capsule"
                 onClick={() => onEnter(provider)}
               >
-                Entrar com {providerName[provider]}
+                {profilePage.enterWith({ site: providerName[provider] })}
               </button>
             ))
           )}
           {failure?.why === "inAnotherAccount" ? (
             <button type="button" className="capsule" onClick={() => setSwitching(true)}>
-              Trocar de conta…
+              {profilePage.change()}
             </button>
           ) : null}
           {failure !== null && mayNeedTheLog(failure) ? (
             <button type="button" className="capsule" onClick={onOpenLog}>
-              Abrir o log
+              {profilePage.openLog()}
             </button>
           ) : null}
         </div>
@@ -120,6 +127,37 @@ export function Enter({
     </Page>
   );
 }
+
+const silentLine: Record<Silent, () => string> = {
+  server: profilePage.noServer,
+  here: profilePage.notOpened,
+};
+
+export function Away({
+  owner,
+  silent,
+  isLooking,
+  onLook,
+}: {
+  owner: You;
+  silent: Silent;
+  isLooking: boolean;
+  onLook: () => void;
+}) {
+  return (
+    <Page title={tabs.profile()} lines={[{ text: silentLine[silent]() }]}>
+      <Glass className="card profile-you profile-away" label={profilePage.you()}>
+        <Face name={owner.name} photo={owner.photo} />
+        <b>{owner.name === "" ? profilePage.yours() : owner.name}</b>
+        <button type="button" className="capsule" disabled={isLooking} onClick={onLook}>
+          {buttons.again()}
+        </button>
+      </Glass>
+    </Page>
+  );
+}
+
+const LOOKS_AGAIN = 15_000;
 
 type EnterProps = Parameters<typeof Enter>[0];
 
@@ -142,9 +180,22 @@ export function LiveProfile({
 }) {
   const view = useAccount(store);
   useEffect(() => store.look(), [store]);
-  if (view.isIn === null)
+  useEffect(() => {
+    if (view.silent === null) return;
+    return lookWhileShown(() => store.look(), documentPage, LOOKS_AGAIN);
+  }, [store, view.silent]);
+  if (view.account === null && view.isIn !== false && view.silent !== null)
     return (
-      <Page title="Perfil" lines={[{ text: "Falando com o servidor…" }]}>
+      <Away
+        owner={view.you}
+        silent={view.silent}
+        isLooking={view.isLooking}
+        onLook={() => store.look()}
+      />
+    );
+  if (view.account === null && view.isIn !== false)
+    return (
+      <Page title={tabs.profile()} lines={[{ text: profilePage.talking() }]}>
         {null}
       </Page>
     );
@@ -171,7 +222,13 @@ export function LiveProfile({
       computers={computers}
       here={here}
       problem={refused ?? (failed ? loginLines(failed.failure, failed.with).join(" ") : standing)}
-      busy={view.isInBrowser ? IN_BROWSER : view.doing === null ? null : "Falando com o servidor…"}
+      busy={
+        view.isInBrowser
+          ? profilePage.inBrowser()
+          : view.doing === null
+            ? null
+            : profilePage.talking()
+      }
       hasRemoved={view.done?.kind === "removed"}
       onSeen={() => store.dismiss()}
       acts={{

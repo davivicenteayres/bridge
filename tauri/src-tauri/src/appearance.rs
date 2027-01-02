@@ -1,5 +1,6 @@
 use bridge_core::text_size::{Motion, TextSize};
 use bridge_core::themes::{AppearanceMode, AppearanceView, ThemeBook, ThemeSide, theme_choice};
+use bridge_core::words::settings::settings_look;
 use tauri::{AppHandle, Manager, State};
 
 use crate::settings::SettingsFile;
@@ -11,7 +12,7 @@ fn side_of(word: &str) -> Result<ThemeSide, String> {
     match word {
         "dark" => Ok(ThemeSide::Dark),
         "light" => Ok(ThemeSide::Light),
-        _ => Err(format!("\"{word}\" não é um lado: só dark ou light.")),
+        _ => Err(settings_look::not_a_side(word)),
     }
 }
 
@@ -38,9 +39,7 @@ pub fn choose_mode(
     word: String,
 ) -> Result<AppearanceView, String> {
     let Some(mode) = AppearanceMode::from_word(&word) else {
-        return Err(format!(
-            "\"{word}\" não é um modo: só Sistema, Escuro ou Claro."
-        ));
+        return Err(settings_look::not_a_mode(&word));
     };
     let before = settings
         .load()?
@@ -50,7 +49,7 @@ pub fn choose_mode(
     if let Some(window) = &window {
         window
             .set_theme(window_theme(mode))
-            .map_err(|why| format!("A janela não trocou de modo: {why}"))?;
+            .map_err(|why| settings_look::mode_not_set(&why.to_string()))?;
     }
     match settings.set_mode(mode) {
         Ok(saved) => Ok(AppearanceView::of(&themes.0, &saved)),
@@ -58,9 +57,7 @@ pub fn choose_mode(
             if let Some(window) = &window
                 && let Err(stuck) = window.set_theme(window_theme(before))
             {
-                return Err(format!(
-                    "{why} E a janela não voltou ao modo de antes: {stuck}"
-                ));
+                return Err(settings_look::mode_stuck(&why, &stuck.to_string()));
             }
             Err(why)
         }
@@ -87,9 +84,7 @@ pub fn choose_text_size(
     word: String,
 ) -> Result<AppearanceView, String> {
     let Some(size) = TextSize::from_word(&word) else {
-        return Err(format!(
-            "\"{word}\" não é um tamanho: só Pequeno, Padrão, Grande, Maior ou Máximo."
-        ));
+        return Err(settings_look::not_a_size(&word));
     };
     let saved = settings.set_text_size(size)?;
     Ok(AppearanceView::of(&themes.0, &saved))
@@ -102,9 +97,7 @@ pub fn choose_motion(
     word: String,
 ) -> Result<AppearanceView, String> {
     let Some(motion) = Motion::from_word(&word) else {
-        return Err(format!(
-            "\"{word}\" não é um movimento: só Completo ou Reduzido."
-        ));
+        return Err(settings_look::not_a_motion(&word));
     };
     let saved = settings.set_motion(motion)?;
     Ok(AppearanceView::of(&themes.0, &saved))

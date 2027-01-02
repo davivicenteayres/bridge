@@ -41,17 +41,17 @@ extension Elo {
         if let bad = scalars.first(where: { scalar in refusedInMessage.contains { $0.contains(scalar.value) } }) {
             let code = String(bad.value, radix: 16, uppercase: true)
             let padded = String(repeating: "0", count: max(0, 4 - code.count)) + code
-            return "A mensagem tem um caractere que não aparece na tela (U+\(padded)). Tire e tente de novo."
+            return Words.MessageChecks.hidden(code: padded)
         }
-        if message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "A mensagem está em branco." }
-        if scalars.count > maxMessage { return "A mensagem passou de \(maxMessage) caracteres." }
+        if message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return Words.MessageChecks.blank }
+        if scalars.count > maxMessage { return Words.MessageChecks.tooLong(most: "\(maxMessage)") }
         if let first = scalars.first(where: { !$0.properties.isWhitespace }), ["-", "/", "!"].contains(first) {
-            return "A mensagem não pode começar com -, / nem !: o Claude Code pode ler como comando."
+            return Words.MessageChecks.startsLikeCommand
         }
         return nil
     }
 
-    static let oldWindows = Failure(.badArgs, "A Bridge do Windows está desatualizada. Atualize lá pra abrir um agente neste Mac.")
+    static var oldWindows: Failure { Failure(.badArgs, Words.LinkLines.oldWindows) }
 
     struct LooseStart: Decodable {
         var args: Raw

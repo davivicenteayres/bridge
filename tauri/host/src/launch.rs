@@ -1,5 +1,7 @@
 use std::io;
 
+use bridge_core::language::{Language, TOLD_IN};
+
 use crate::link::End;
 use crate::login::Provider;
 use crate::peers::Peers;
@@ -9,17 +11,38 @@ pub const WEIGH_ALONE: &str = "--weigh-alone";
 pub const JOIN: &str = "--join";
 pub const LOGINS: &str = "--logins";
 
+pub fn spoken(told: impl Fn(&str) -> Option<String>, by_the_system: bool) -> Language {
+    if let Some(chosen) = told(TOLD_IN).as_deref().and_then(Language::of) {
+        return chosen;
+    }
+    if !by_the_system {
+        return Language::Pt;
+    }
+    let system = ["LC_ALL", "LC_MESSAGES", "LANG"].into_iter();
+    let system = system.filter_map(told).find(|it| !it.is_empty());
+    Language::speaks(None, false, system.as_slice())
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command<'a> {
     Login(Option<Provider>),
     Join,
-    StartOver,
+    StartOver { anyway: bool },
     FindClaude,
-    Uninstall,
-    Install,
+    Uninstall { anyway: bool },
+    Erase(Erase),
+    Install { sets_aside: bool },
     Status,
+    Version,
     Allow { off: bool },
     Folder(Folders<'a>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Erase {
+    Asks,
+    Now { in_a_box: bool },
+    OnlyTheRest,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,6 +76,7 @@ pub enum Verdict {
     Open,
     NoBridge,
     Privileged,
+    DoesNotRead,
 }
 
 impl Verdict {
@@ -60,6 +84,7 @@ impl Verdict {
         match self {
             Self::Open | Self::NoBridge => 0,
             Self::Privileged => 3,
+            Self::DoesNotRead => 5,
         }
     }
 }
@@ -105,11 +130,19 @@ pub fn command_of<'a>(words: &[&'a str]) -> Option<Command<'a>> {
         ["login", "github"] => Some(Command::Login(Some(Provider::GitHub))),
         ["login", "google"] => Some(Command::Login(Some(Provider::Google))),
         ["join"] => Some(Command::Join),
-        ["start-over"] => Some(Command::StartOver),
+        ["start-over"] => Some(Command::StartOver { anyway: false }),
+        ["start-over", "--anyway"] => Some(Command::StartOver { anyway: true }),
         ["find-claude"] => Some(Command::FindClaude),
-        ["uninstall"] => Some(Command::Uninstall),
-        ["install"] => Some(Command::Install),
+        ["uninstall"] => Some(Command::Uninstall { anyway: false }),
+        ["uninstall", "--anyway"] => Some(Command::Uninstall { anyway: true }),
+        ["erase"] => Some(Command::Erase(Erase::Asks)),
+        ["erase", "--yes"] => Some(Command::Erase(Erase::Now { in_a_box: false })),
+        ["erase", "--yes", "--box"] => Some(Command::Erase(Erase::Now { in_a_box: true })),
+        ["erase", "--rest"] => Some(Command::Erase(Erase::OnlyTheRest)),
+        ["install"] => Some(Command::Install { sets_aside: false }),
+        ["install", "--set-aside"] => Some(Command::Install { sets_aside: true }),
         ["status"] => Some(Command::Status),
+        ["version"] => Some(Command::Version),
         ["allow"] => Some(Command::Allow { off: false }),
         ["allow", "--off"] => Some(Command::Allow { off: true }),
         ["folder", "list"] => Some(Command::Folder(Folders::List)),
@@ -131,10 +164,10 @@ pub fn peers_for(mode: Mode, read: impl FnOnce() -> Peers) -> Peers {
     }
 }
 
-pub fn verdict(mode: Mode, is_privileged: &io::Result<bool>, bridges: usize) -> Verdict {
+pub fn verdict(mode: Mode, is_privileged: &io::Result<bool>, has_a_reason: bool) -> Verdict {
     match (mode, is_privileged) {
         (Mode::Weigh | Mode::WeighAlone, _) => Verdict::Open,
-        (Mode::Serve, Ok(false)) if bridges == 0 => Verdict::NoBridge,
+        (Mode::Serve, Ok(false)) if !has_a_reason => Verdict::NoBridge,
         (Mode::Serve | Mode::Join | Mode::Logins, Ok(false)) => Verdict::Open,
         (Mode::Serve | Mode::Join | Mode::Logins, _) => Verdict::Privileged,
     }
@@ -167,11 +200,46 @@ mod tests {
     use super::*;
 
     #[test]
+    fn it_speaks_what_the_bridge_says_or_what_the_linux_speaks() {
+        type Told = &'static [(&'static str, &'static str)];
+        let cases: [(Told, bool, Language); 8] = [
+            (
+                &[("BRIDGE_LANGUAGE", "pt"), ("LANG", "en_US.UTF-8")],
+                true,
+                Language::Pt,
+            ),
+            (&[("BRIDGE_LANGUAGE", "en")], false, Language::En),
+            (&[("LANG", "en_US.UTF-8")], false, Language::Pt),
+            (&[("LANG", "pt_BR.UTF-8")], true, Language::Pt),
+            (
+                &[("LC_ALL", "en_GB.UTF-8"), ("LANG", "pt_BR.UTF-8")],
+                true,
+                Language::En,
+            ),
+            (
+                &[("LC_ALL", ""), ("LANG", "pt_PT.UTF-8")],
+                true,
+                Language::Pt,
+            ),
+            (&[("LANG", "C.UTF-8")], true, Language::En),
+            (&[], true, Language::En),
+        ];
+        for (told, by_the_system, speaks) in cases {
+            let of = |name: &str| {
+                let found = told.iter().find(|it| it.0 == name);
+                found.map(|it| it.1.to_owned())
+            };
+            assert_eq!(spoken(of, by_the_system), speaks, "{told:?}");
+        }
+    }
+
+    #[test]
     fn it_never_opens_as_admin_or_when_it_cannot_tell() {
         let unknown = Err(io::Error::other("no token"));
-        for (is_privileged, bridges) in [(Ok(true), 0), (Ok(true), 2), (unknown, 2)] {
+        for (is_privileged, has_a_reason) in [(Ok(true), false), (Ok(true), true), (unknown, true)]
+        {
             assert_eq!(
-                verdict(Mode::Serve, &is_privileged, bridges),
+                verdict(Mode::Serve, &is_privileged, has_a_reason),
                 Verdict::Privileged
             );
         }
@@ -179,10 +247,10 @@ mod tests {
 
     #[test]
     fn without_a_bridge_it_stays_shut_and_with_one_it_opens() {
-        assert_eq!(verdict(Mode::Serve, &Ok(false), 0), Verdict::NoBridge);
-        assert_eq!(verdict(Mode::Serve, &Ok(false), 1), Verdict::Open);
-        assert_eq!(verdict(Mode::Join, &Ok(false), 0), Verdict::Open);
-        assert_eq!(verdict(Mode::Join, &Ok(true), 0), Verdict::Privileged);
+        assert_eq!(verdict(Mode::Serve, &Ok(false), false), Verdict::NoBridge);
+        assert_eq!(verdict(Mode::Serve, &Ok(false), true), Verdict::Open);
+        assert_eq!(verdict(Mode::Join, &Ok(false), false), Verdict::Open);
+        assert_eq!(verdict(Mode::Join, &Ok(true), false), Verdict::Privileged);
     }
 
     #[test]
@@ -204,8 +272,8 @@ mod tests {
     fn as_a_service_only_the_system_closes_it() {
         assert_eq!(open_until(Mode::Serve, true), Until::System);
         assert_eq!(open_until(Mode::Serve, false), Until::Bridge);
-        assert_eq!(verdict(Mode::Logins, &Ok(false), 0), Verdict::Open);
-        assert_eq!(verdict(Mode::Logins, &Ok(true), 0), Verdict::Privileged);
+        assert_eq!(verdict(Mode::Logins, &Ok(false), false), Verdict::Open);
+        assert_eq!(verdict(Mode::Logins, &Ok(true), false), Verdict::Privileged);
         for is_linux in [true, false] {
             assert_eq!(open_until(Mode::Weigh, is_linux), Until::Parent);
             assert_eq!(open_until(Mode::WeighAlone, is_linux), Until::Parent);
@@ -233,11 +301,39 @@ mod tests {
             (&["login"][..], Some(Command::Login(None))),
             (&["login", "google"], Some(Command::Login(google))),
             (&["join"], Some(Command::Join)),
-            (&["start-over"], Some(Command::StartOver)),
+            (&["start-over"], Some(Command::StartOver { anyway: false })),
+            (
+                &["start-over", "--anyway"],
+                Some(Command::StartOver { anyway: true }),
+            ),
             (&["start-over", "now"], None),
             (&["find-claude"], Some(Command::FindClaude)),
-            (&["uninstall"], Some(Command::Uninstall)),
-            (&["install"], Some(Command::Install)),
+            (&["uninstall"], Some(Command::Uninstall { anyway: false })),
+            (
+                &["uninstall", "--anyway"],
+                Some(Command::Uninstall { anyway: true }),
+            ),
+            (&["uninstall", "--all"], None),
+            (&["erase"], Some(Command::Erase(Erase::Asks))),
+            (
+                &["erase", "--yes"],
+                Some(Command::Erase(Erase::Now { in_a_box: false })),
+            ),
+            (
+                &["erase", "--yes", "--box"],
+                Some(Command::Erase(Erase::Now { in_a_box: true })),
+            ),
+            (
+                &["erase", "--rest"],
+                Some(Command::Erase(Erase::OnlyTheRest)),
+            ),
+            (&["erase", "--box"], None),
+            (&["erase", "KiwiBridge"], None),
+            (&["install"], Some(Command::Install { sets_aside: false })),
+            (
+                &["install", "--set-aside"],
+                Some(Command::Install { sets_aside: true }),
+            ),
             (&["status"], Some(Command::Status)),
             (&["allow"], Some(Command::Allow { off: false })),
             (&["allow", "--off"], Some(Command::Allow { off: true })),

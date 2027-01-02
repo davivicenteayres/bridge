@@ -8,8 +8,8 @@ extension HostPhoto {
 
         public var line: String {
             switch self {
-            case .notOpened: "Não consegui abrir essa imagem. Escolha outra."
-            case .tooBig: "Essa imagem é grande demais."
+            case .notOpened: Words.ProfilePage.photoNotOpened
+            case .tooBig: Words.ProfilePage.photoTooBig
             }
         }
     }

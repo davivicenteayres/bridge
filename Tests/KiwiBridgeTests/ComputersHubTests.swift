@@ -10,6 +10,8 @@ private actor PatientDesk: HostDesk {
     private var last: UInt64 = 0
     init() { (events, _) = AsyncStream.makeStream() }
     func start() {}
+    func stop() {}
+    func resume() {}
     func number() -> UInt64 {
         last += 1
         return last
@@ -66,9 +68,54 @@ struct ComputersHubTests {
         return view
     }
 
+    private final class NotYet: LoginItem {
+        var state = LoginItemState.off
+        var refuses = false
+        var becomes = LoginItemState.on
+        func register() throws {
+            if refuses { throw CancellationError() }
+            state = becomes
+        }
+        func unregister() { state = .off }
+    }
+
+    @Test("com um computador juntado, a página da conta pergunta uma vez se a Bridge abre com o Mac")
+    func asksToOpenWithTheMac() async throws {
+        UserDefaults.standard.removeObject(forKey: OpensAtLoginQuestion.asked)
+        defer { UserDefaults.standard.removeObject(forKey: OpensAtLoginQuestion.asked) }
+        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.folder)/\(HostPhrases.fileName).json")))
+        let host = HostModel(desk: PatientDesk(), phrases: phrases)
+        let computer = try #require(HostComputer.demo)
+        host.hear(.computers([computer]))
+        let app = AppModel(demo: true)
+        func height(_ opens: OpensWithMac) async throws -> CGFloat {
+            let page = PonteOnTheRoad(road: Road(), host: host, computer: computer).environment(app).environment(opens)
+            return scrolled(in: try await laidOut(page, scale: 1, height: 600))?.documentView?.frame.height ?? 0
+        }
+        let (item, already) = (NotYet(), NotYet())
+        try already.register()
+        let quiet = try await height(OpensWithMac(nil))
+        let asks = OpensWithMac(item)
+        let asking = try await height(asks)
+        #expect(quiet > 0 && asking > quiet)
+        item.refuses = true
+        asks.set(true)
+        #expect(try await height(asks) > asking)
+        (item.refuses, item.becomes) = (false, .waitsForThePerson)
+        asks.set(true)
+        #expect(try await height(asks) > asking)
+        item.state = .on
+        asks.read()
+        #expect(try await height(asks) == quiet)
+        asks.set(false)
+        #expect(try await height(asks) == quiet, "quem desligou já escolheu")
+        UserDefaults.standard.removeObject(forKey: OpensAtLoginQuestion.asked)
+        #expect(try await height(OpensWithMac(already)) == quiet)
+    }
+
     private func shown(_ word: String, scale: Double, height: Double = 600, isDark: Bool = true) async throws -> NSView {
         let demo = try #require(DemoHub(word: word))
-        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
+        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.folder)/\(HostPhrases.fileName).json")))
         let app = AppModel(demo: true)
         await app.refresh()
         let page = ComputersHubDemo(demo, book: FirstOpenViewTests.book, phrases: phrases)
@@ -89,7 +136,7 @@ struct ComputersHubTests {
     }
 
     @Test func leavingSaysItOnlyWhileThisComputerStillAnswersSomeone() throws {
-        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
+        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.folder)/\(HostPhrases.fileName).json")))
         let model = HostModel(desk: PatientDesk(), phrases: phrases)
         model.hasAccounts()
         let machine = try #require(HostMachine(String(repeating: "02", count: 32)))
@@ -196,7 +243,7 @@ struct ComputersHubTests {
 
     @Test(
         "um agente parado, uma conversa grande a falta do Claude e ninguém aberto cabem na janela",
-        arguments: ["hubStuck", "hubStuckAll", "hubBig", "hubBox", "hubOrders", "hubNoClaude", "hubNobody"], [1, 1.5])
+        arguments: ["hubStuck", "hubStuckAll", "hubBig", "hubBox", "hubOrders", "hubNoClaude", "hubNobody", "hubStopped"], [1, 1.5])
     func whatWaitsForThePersonFits(word: String, scale: Double) async throws {
         for isDark in [true, false] {
             let view = try await shown(word, scale: scale, height: 900, isDark: isDark)
@@ -206,9 +253,20 @@ struct ComputersHubTests {
         }
     }
 
+    @Test("com o servidor calado, o Perfil cabe na janela", arguments: [1, 1.5])
+    func theProfileWithASilentServerFits(scale: Double) async throws {
+        for isDark in [true, false] {
+            let page = ProfileDemo(demo: .profileAway).padding(.vertical, 24)
+            let view = try await laidOut(page, scale: scale, height: 400, isDark: isDark)
+            let content = try #require(scrolled(in: view)?.documentView)
+            #expect(content.frame.width <= KiwiBridgeApp.leastWidth && content.frame.height < 400 - Self.bars)
+            try save(view, "profileAway-\(scale)-\(isDark ? "escuro" : "claro")")
+        }
+    }
+
     @Test("a folha das ordens do Claude mostra cada linha que muda", arguments: [1, 1.5])
     func theOrdersFitTheSheet(scale: Double) async throws {
-        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
+        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.folder)/\(HostPhrases.fileName).json")))
         for isDark in [true, false] {
             let sheet = HostOrdersSheet(
                 asked: DemoHostDesk.orders, since: .now, from: "Vem de Servidor.", phrases: phrases, accept: {}, refuse: {})
@@ -219,7 +277,7 @@ struct ComputersHubTests {
 
     @Test("a casa volta a meio de uma mudança: o painel fica até a pessoa fechar o resultado")
     func thePanelWaitsForTheMove() async throws {
-        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
+        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.folder)/\(HostPhrases.fileName).json")))
         let machine = try #require(HostMachine(String(repeating: "07", count: 32)))
         let computer = HostComputer(machine: machine, name: "Windows", system: .windows, controls: false, waiting: false)
         let host = HostModel(desk: PatientDesk(), phrases: phrases)
@@ -285,6 +343,12 @@ struct ComputersHubTests {
         #expect(both.title == "Seus agentes estão nos dois computadores")
         #expect(both.line == "Traga pra cá os do Windows, ou deixe cada um onde está.")
         #expect(PonteScene.withAgentsThere(here: 1, mayCome: false).line == "Nenhum dos que estão no Windows pode vir agora.")
+    }
+
+    @Test("o título conta os outros computadores que têm agentes")
+    func agentsInThree() {
+        let others = [WhereAgentsAre.Place(name: "Servidor", agents: 2), .init(name: "Nuvem", agents: 0)]
+        #expect(PonteScene.withAgentsThere(here: 1, mayCome: true, others: others).title == "Seus agentes estão em 3 computadores")
     }
 
     @Test("desligar só o Mac nunca libera o Windows, mesmo que ele volte a responder", arguments: [true, false])

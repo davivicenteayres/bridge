@@ -102,7 +102,7 @@ fn a_new_project_is_written_as_the_guard_writes_it() {
 
 #[test]
 fn every_refusal_has_a_phrase_and_every_phrase_a_refusal() {
-    let phrases = include_str!("../../../../Resources/host-phrases.json");
+    let phrases = include_str!("../../../../Resources/words/host.json");
     let phrases: Value = serde_json::from_str(phrases).unwrap();
     let phrases = phrases["why"].as_object().unwrap().keys();
     let phrases: BTreeSet<&str> = phrases.map(String::as_str).collect();
@@ -752,6 +752,7 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
                 controls: false,
                 waiting: false,
                 vouched: BTreeSet::from([FROM]),
+                stopped: Some(crate::marks::Stopped::TwoOfIt),
             },
             Listed {
                 machine: FROM,
@@ -760,6 +761,7 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
                 controls: true,
                 waiting: true,
                 vouched: BTreeSet::new(),
+                stopped: None,
             },
         ]),
         ToBridge::ToldNames(vec![ToldName {

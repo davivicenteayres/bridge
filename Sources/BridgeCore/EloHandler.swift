@@ -179,7 +179,7 @@ public actor EloConversation {
         }
     }
 
-    public static let served: [Elo.Action] = [.macStatus, .macSessions, .macHistory, .macStuck, .macSettings, .eloPing]
+    public static let served: [Elo.Action] = [.macStatus, .macSessions, .macHistory, .macStuck, .macSettings, .eloPing, .eloLanguage]
 
     let mac: any EloMac
     let moves: EloMoves?
@@ -191,6 +191,7 @@ public actor EloConversation {
     let now: @Sendable () -> Date
     var nonces = EloNonces()
     private var greeted = false
+    private(set) var speaks = Language.pt
     private var badLines = 0
     public private(set) var windowsBridge: String?
 
@@ -217,6 +218,10 @@ public actor EloConversation {
     }
 
     public func receive(_ line: String, emit: (@Sendable (String) -> Void)? = nil) async -> Reply {
+        await Language.answering(in: speaks) { await hear(line, emit: emit) }
+    }
+
+    private func hear(_ line: String, emit: (@Sendable (String) -> Void)?) async -> Reply {
         switch Elo.parse(line) {
         case .otherVersion:
             return Reply([EloOut.line(EloOut.Bye(reason: "version"))], close: true)
@@ -259,6 +264,9 @@ public actor EloConversation {
             let list = await mac.sessions()
             return EloOut.ok(id, EloOut.Sessions(sessions: list.sessions.map(EloOut.Session.init), problem: list.problem.map { _ in Elo.sessionsUnread }))
         case .eloPing:
+            return EloOut.ok(id, EloOut.Nothing())
+        case .eloLanguage(let language):
+            speaks = language
             return EloOut.ok(id, EloOut.Nothing())
         case .macHistory:
             let history = await mac.history()

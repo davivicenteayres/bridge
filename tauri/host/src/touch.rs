@@ -17,6 +17,7 @@ use crate::post::{Post, Round, With};
 use crate::roads::{Addresses, Bridges};
 
 const WHILE_ONE_WAITS: Duration = Duration::from_secs(3);
+const WHILE_SEEN: Duration = Duration::from_secs(30);
 pub(crate) const AT_REST: Duration = Duration::from_secs(60);
 const LONGEST_REST: Duration = Duration::from_secs(5 * 60);
 const QUICK_FOR: Duration = Duration::from_mins(2);
@@ -74,6 +75,8 @@ pub struct Touch<L, S, H> {
     pub settles: Option<H>,
     pub entered: Arc<Notify>,
     pub watched: watch::Receiver<bool>,
+    pub stirred: watch::Receiver<u64>,
+    pub server_is_back: Arc<Notify>,
     pub is_relayed: bool,
     pub about: Option<Arc<AboutYou>>,
     pub inside: Option<Arc<Inside>>,
@@ -122,6 +125,9 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
             was_watched = *self.watched.borrow();
             let waiting = self.host.waiting().await;
             let (state, has_news) = self.once(&waiting, &mut aside, unix_millis()).await;
+            if failures > 0 && state.as_ref().is_some_and(|it| it.failed.is_none()) {
+                self.server_is_back.notify_one();
+            }
             failures = if state.as_ref().is_some_and(|it| it.failed.is_some()) {
                 failures + 1
             } else {
@@ -137,7 +143,13 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
             let begun = Instant::now();
             let is_quick = begun < quick_until && self.lacks_one();
             let one_waits = is_quick || !waiting.is_empty();
-            let ends = begun + pause(one_waits, has_news, failures, &mut hurries);
+            let pause = pause(one_waits, has_news, failures, &mut hurries);
+            let ends = begun
+                + if was_watched && failures > 0 {
+                    pause.min(WHILE_SEEN)
+                } else {
+                    pause
+                };
             loop {
                 self.settle(&mut aside);
                 self.tell(&mut aside);
@@ -161,7 +173,15 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
                             break sleep_until(may_ask).await;
                         }
                     }
-                    Ok(_) = address.updated() => break sleep_until(may_ask).await,
+                    Ok(()) = self.stirred.changed() => {
+                        quick_until = Instant::now() + QUICK_FOR;
+                        failures = 0;
+                        break sleep_until(may_ask).await;
+                    }
+                    Ok(_) = address.updated() => {
+                        failures = 0;
+                        break sleep_until(may_ask).await;
+                    }
                     Ok(()) = bridged.changed() => {
                         aside.telling.values_mut().for_each(|it| it.after = None);
                         break sleep_until(may_ask).await;

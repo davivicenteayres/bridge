@@ -31,7 +31,7 @@ const LONGEST_SIGNATURE: usize = 1024;
 const DAY_SECONDS: u64 = 24 * 60 * 60;
 pub(crate) const LIST: &str = "computers.json";
 const TRIES: &str = "tries.json";
-const NAMES: &str = "key-names.json";
+pub(crate) const NAMES: &str = "key-names.json";
 const FIRST_FORMAT: u32 = 1;
 const FORMAT: u32 = 2;
 
@@ -499,6 +499,7 @@ impl<K: Keys> Roster<K> {
             controls: Role::from(bridge.theirs.role) == Role::Controls,
             waiting: bridge.waiting_since.is_some(),
             vouched: BTreeSet::new(),
+            stopped: None,
         })
     }
 
@@ -519,6 +520,7 @@ impl<K: Keys> Roster<K> {
                     there: bridge.theirs.role.into(),
                     exchange: bridge.proof()?.transcript().ok()?,
                     name: bridge.name.clone(),
+                    is_marked: self.role() == Role::Controls && bridge.theirs.orders.is_none(),
                 };
                 Some((bridge.machine(), bridged))
             })
@@ -1355,7 +1357,7 @@ fn has_its_vouch(role: Role, bridge: &Bridge, earlier: &[Bridge]) -> bool {
         })
 }
 
-fn is_key_name(name: &str) -> bool {
+pub(crate) fn is_key_name(name: &str) -> bool {
     let is_hex = |digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f');
     name.len() == 32 && name.bytes().all(is_hex)
 }
@@ -1375,7 +1377,11 @@ fn read_or_empty<T: Default + DeserializeOwned>(
     }
 }
 
-fn replace(folder: &Path, name: &str, value: &impl Serialize) -> Result<(), RosterError> {
+pub(crate) fn replace(
+    folder: &Path,
+    name: &str,
+    value: &impl Serialize,
+) -> Result<(), RosterError> {
     let bytes = serde_json::to_vec(value).map_err(|_| RosterError::Disk)?;
     let next = folder.join(format!("{name}.next"));
     match fs::remove_file(&next) {

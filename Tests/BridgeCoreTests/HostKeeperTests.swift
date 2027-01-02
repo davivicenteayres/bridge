@@ -121,6 +121,21 @@ extension HostKeeper {
         await keeper.stop()
     }
 
+    @Test func stoppedForSomethingThatWasRefusedItOpensAgain() async throws {
+        let computer = Computer(closingAfter: 0)
+        let keeper = computer.keeper()
+        var events = keeper.events.makeAsyncIterator()
+        await keeper.start()
+        #expect(await events.next() == .ready)
+        await keeper.stop()
+        await keeper.start()
+        #expect(computer.pipes.withLock { $0.count } == 1)
+        await keeper.resume()
+        for _ in 0..<500 where computer.pipes.withLock({ $0.count }) < 2 { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(computer.pipes.withLock { $0.count } == 2)
+        await keeper.stop()
+    }
+
     @Test func readyJustAsTheTimeRunsOutStillTakesTheRequest() async throws {
         let computer = Computer(closingAfter: 0)
         computer.saysReady.withLock { $0 = false }
@@ -252,7 +267,7 @@ extension HostKeeper {
         computer.list.withLock { $0 = nil }
         let keeper = computer.keeper()
         await keeper.start()
-        await #expect(throws: HostUnasked.notOpen) { try await keeper.ask(.crossings) }
+        await #expect(throws: HostUnasked.nothingKept) { try await keeper.ask(.crossings) }
         await keeper.stop()
         #expect(computer.pipes.withLock { $0.isEmpty })
     }
@@ -330,11 +345,22 @@ extension HostKeeper {
         await keeper.stop()
     }
 
+    @Test func whatIsKeptAndDoesNotOpenIsNotTheSameAsNothingKept() async {
+        let computer = Computer(closingAfter: 0)
+        computer.joiningStarts.withLock { $0 = false }
+        computer.holds.withLock { $0 = true }
+        let keeper = computer.keeper(starts: false)
+        await #expect(throws: HostUnasked.notOpen) { try await keeper.ask(.account) }
+        computer.list.withLock { $0 = nil }
+        await #expect(throws: HostUnasked.nothingKept) { try await keeper.ask(.account) }
+        await keeper.stop()
+    }
+
     @Test func lookingAtTheAccountNeverOpensItWithoutAList() async {
         let computer = Computer(closingAfter: 0)
         computer.list.withLock { $0 = nil }
         let keeper = computer.keeper()
-        await #expect(throws: HostUnasked.notOpen) { try await keeper.ask(.account) }
+        await #expect(throws: HostUnasked.nothingKept) { try await keeper.ask(.account) }
         #expect(computer.joinings.withLock { $0.isEmpty })
         await keeper.stop()
     }
@@ -372,6 +398,16 @@ extension HostKeeper {
         await #expect(throws: HostUnasked.notOpen) { try await keeper.ask(.join) }
         #expect(computer.joinings.withLock { $0.filter { $0 }.count } == 1)
         await keeper.stop()
+    }
+
+    @Test func whoIsInAnAccountCountsWithoutAnyComputer() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "host-keeper-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: folder.appending(path: "you.json"))
+        let entered = try #require(HostList.read(in: folder))
+        try Data("{}".utf8).write(to: folder.appending(path: "computers.json"))
+        #expect(HostList.read(in: folder) != entered)
     }
 
     @Test func aListThatCannotBeReadStillCountsAsOne() throws {

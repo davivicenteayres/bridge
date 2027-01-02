@@ -14,6 +14,10 @@ on:
         description: O servidor de contas do instalador do Windows, como https://bridge.exemplo.com. Fica à vista no log. Vazio, o app sai sem login
         type: string
         default: ''
+      before_run:
+        description: O número de uma corrida do ci com o instalador do Windows de antes, para provar que se atualiza e se volta atrás
+        type: string
+        default: ''
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -21,6 +25,9 @@ concurrency:
 
 permissions:
   contents: read
+
+env:
+  BRIDGE_LANGUAGE: pt
 
 jobs:
   changes:
@@ -88,6 +95,11 @@ jobs:
         run: scripts/test-version.sh
       - name: page waits
         run: scripts/check-page-waits.sh
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: the words, in both languages and in one place
+        run: cd tauri && bun test src/words
       - name: agent trailer
         if: github.event_name == 'pull_request'
         env:
@@ -100,9 +112,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mac == 'true'
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
     outputs:
       prints: ${{ steps.prints_mac.outcome }}
+      app: ${{ steps.app_kept.outcome }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -158,14 +171,41 @@ jobs:
       - name: app / the test login never ships
         if: ${{ !cancelled() && steps.app.outcome == 'success' && steps.build.outcome == 'success' }}
         run: scripts/check-test-login.sh mac
-      - name: app / a print of every tab, light and dark
+      - name: app / packed for the pictures of the other macOS
+        id: app_packed
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        run: scripts/pack-mac-app.sh build/to-print
+      - name: app / the fake claude, for the first agent on a clean Mac
+        if: ${{ !cancelled() && steps.app_packed.outcome == 'success' }}
+        run: cp tauri/target/debug/fake-claude build/to-print/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: app_kept
+        if: ${{ !cancelled() && steps.app_packed.outcome == 'success' }}
+        with:
+          name: mac-to-print-${{ env.SMOKE_SHA }}
+          path: build/to-print
+          if-no-files-found: error
+          retention-days: 1
+      - name: app / the pictures that sit beside the ones of the Windows, on the newest macOS
         id: prints_mac
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
-        run: scripts/prints-app.sh
+        run: scripts/prints-app.sh pairs
       - name: app / the buttons of the app that ships, pressed with a fake claude
         if: ${{ !cancelled() && steps.app.outcome == 'success' && steps.build.outcome == 'success' }}
-        timeout-minutes: 9
+        timeout-minutes: 10
         run: scripts/buttons-mac.sh
+      - name: app / opened by the Mac itself it stays in the menu bar, opened by a person it shows the window
+        if: ${{ !cancelled() && steps.app.outcome == 'success' && steps.build.outcome == 'success' }}
+        timeout-minutes: 3
+        run: scripts/opens-mac.sh
+      - name: app / with no internet and a server that never answers, the Bridge does all it does at home
+        if: ${{ !cancelled() && steps.app.outcome == 'success' && steps.build.outcome == 'success' }}
+        timeout-minutes: 6
+        run: scripts/offline-mac.sh buttons
+      - name: test / with no internet, the whole home road
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 5
+        run: scripts/offline-mac.sh home
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.prints_mac.outcome == 'success' || steps.prints_mac.outcome == 'failure')
         with:
@@ -184,6 +224,49 @@ jobs:
           path: build/handed
           if-no-files-found: error
           retention-days: 7
+
+  mac-prints:
+    name: mac / prints
+    needs: [changes, mac]
+    if: ${{ !cancelled() && needs.changes.outputs.mac == 'true' && needs.mac.outputs.app == 'success' }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-to-print-${{ env.SMOKE_SHA }}
+          path: build/to-print
+      - name: the app the Mac job built
+        run: |
+          (cd build/to-print && shasum -a 256 -c ./*.sha256)
+          mkdir -p build/app.noindex
+          ditto -x -k build/to-print/*.zip build/app.noindex
+          codesign --verify --deep --strict build/app.noindex/Bridge.app
+      - name: every other picture, on the oldest macOS the app runs on
+        id: prints_rest
+        run: scripts/prints-app.sh rest
+      - name: from the disk image a person downloads to the first agent, on a clean Mac
+        timeout-minutes: 4
+        run: scripts/disk-mac.sh build/to-print
+      - name: it opens no door, and holds the Mac awake only while it has an agent from elsewhere
+        if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' }}
+        run: scripts/quiet-mac.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && (steps.prints_rest.outcome == 'success' || steps.prints_rest.outcome == 'failure')
+        with:
+          name: prints-mac-rest-${{ env.SMOKE_SHA }}
+          path: build/prints
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: the Mac job passed too
+        env:
+          MAC: ${{ needs.mac.result }}
+        run: test "$MAC" = success
       - name: the tree that passed, for main to know it needs no Mac
         id: tree
         run: |
@@ -264,6 +347,14 @@ jobs:
             tauri/target/release/bridge.exe
             tauri/target/release/bridge-host.exe
             tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+      - name: the fake claude that the buttons use, never in the installer
+        run: cargo build --release --locked -p bridge-prova --bin fake-claude
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tauri-windows-fake-claude-${{ env.SMOKE_SHA }}
+          path: tauri/target/release/fake-claude.exe
           if-no-files-found: error
           retention-days: 7
 
@@ -347,6 +438,8 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: test
         run: cargo test --workspace --locked
+      - name: a Windows notice comes, is taken back, and goes when its time ends
+        run: cargo test -p bridge-win-sys --lib --locked -- --ignored --exact notice::tests::a_notice_stays_until_it_is_taken_back_or_its_time_ends
       - name: the real program, opened and closed by the keeper of the Bridge
         run: ../scripts/real-host.sh
       - name: the final proof of the Windows side, line by line
@@ -367,6 +460,8 @@ jobs:
     if: needs.changes.outputs.tauri == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    env:
+      BRIDGE_LANGUAGE: pt
     defaults:
       run:
         shell: bash
@@ -504,11 +599,12 @@ jobs:
           mkdir -p target/debug
           ../scripts/get-caddy.sh target/debug
           cargo build --locked -p fake-accounts --bin fake-accounts
+          cargo build --locked -p bridge-prova --bin fake-claude
       - name: the app and the host, for a server of this machine
         run: |
           cargo build --locked -p bridge-host --bin bridge-host
           bun run tauri build --debug --no-bundle
-      - name: a person enters with a server that is not the real one, and sees the name and the photo
+      - name: a person enters with a server that is not the real one, sees the name and the photo, and opens again with that server down
         shell: pwsh
         working-directory: .
         run: ./scripts/login-windows.ps1 -Bin tauri/target/debug -Shots tauri/target/login
@@ -519,6 +615,13 @@ jobs:
           path: tauri/target/login
           if-no-files-found: ignore
           retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: fake-claude-windows-${{ env.SMOKE_SHA }}
+          path: tauri/target/debug/fake-claude.exe
+          if-no-files-found: error
+          retention-days: 1
 
   tauri-smoke:
     name: tauri / smoke
@@ -586,6 +689,12 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/size-tauri.ps1
+      - name: the installer over a Bridge open in the tray
+        if: steps.installer.outcome == 'success'
+        shell: pwsh
+        working-directory: .
+        timeout-minutes: 8
+        run: ./scripts/test-install-over.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.smoke_windows.outcome == 'success' || steps.smoke_windows.outcome == 'failure')
         with:
@@ -616,6 +725,97 @@ jobs:
         with:
           name: tauri-windows-trace-${{ env.SMOKE_SHA }}
           path: tauri/target/trace
+          if-no-files-found: ignore
+          retention-days: 7
+
+  tauri-buttons:
+    name: tauri / buttons
+    needs: [changes, tauri-build]
+    if: needs.changes.outputs.tauri == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tauri-windows-app-${{ env.SMOKE_SHA }}
+          path: tauri/target/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tauri-windows-fake-claude-${{ env.SMOKE_SHA }}
+          path: tauri/target/fake
+      - name: the Bridge that ships, alone on a Windows with no Mac, opens, lists and starts agents, and its buttons do what they say
+        shell: pwsh
+        run: ./scripts/buttons-windows.ps1 -App tauri/target/release/bridge.exe -Fake tauri/target/fake/fake-claude.exe -Shots tauri/target/buttons
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: buttons-windows-${{ env.SMOKE_SHA }}
+          path: tauri/target/buttons
+          if-no-files-found: ignore
+          retention-days: 7
+
+  tauri-update:
+    name: tauri / update
+    needs: [changes, tauri-smoke]
+    if: needs.changes.outputs.tauri == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    env:
+      SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tauri-windows-installer-${{ env.SMOKE_SHA }}
+          path: tauri/target/installer
+      - name: the installer of before, when a run asks for it
+        if: inputs.before_run != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_RUN: ${{ inputs.before_run }}
+        run: gh run download "$BEFORE_RUN" -R "$GITHUB_REPOSITORY" -p 'tauri-windows-installer-*' -D tauri/target/before
+      - name: update over an open Bridge, go back, uninstall and install again, and lose nothing
+        shell: pwsh
+        env:
+          BEFORE: ${{ inputs.before_run != '' && 'tauri/target/before' || '' }}
+        run: ./scripts/update-windows.ps1 -Before $env:BEFORE
+      - name: a person who is not an administrator uninstalls, with and without the box that deletes the data
+        shell: pwsh
+        timeout-minutes: 10
+        run: ./scripts/erase-windows.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: tauri-windows-uninstall-${{ env.SMOKE_SHA }}
+          path: tauri/target/erase
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: fake-claude-windows-${{ env.SMOKE_SHA }}
+          path: tauri/target/fake
+      - name: from the installer to the first agent, on a clean Windows
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./scripts/first-agent-windows.ps1 -Claude tauri/target/fake/fake-claude.exe -Shots tauri/target/first-agent
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: first-agent-windows-${{ env.SMOKE_SHA }}
+          path: tauri/target/first-agent
           if-no-files-found: ignore
           retention-days: 7
 
@@ -720,7 +920,7 @@ jobs:
 
   ci-ok:
     name: ${{ github.event_name == 'workflow_dispatch' && !inputs.mac && 'ensaio sem Mac, não vale pra merge' || 'ci-ok' }}
-    needs: [changes, static, mac, tauri-build, tauri-checks, tauri-login, tauri-smoke, tauri-weigh, prints, host, host-mac]
+    needs: [changes, static, mac, mac-prints, tauri-build, tauri-buttons, tauri-checks, tauri-login, tauri-smoke, tauri-update, tauri-weigh, prints, host, host-mac]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

@@ -10,6 +10,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::models::ModelList;
+use crate::words::presets::{preset_bits, preset_efforts, preset_problems};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(into = "String", try_from = "String")]
@@ -68,7 +69,7 @@ impl TryFrom<String> for PresetModel {
 
     fn try_from(saved: String) -> Result<Self, Self::Error> {
         Self::of_family(Self::family_in(&saved).unwrap_or(&saved))
-            .ok_or_else(|| format!("modelo desconhecido: {saved}"))
+            .ok_or_else(|| preset_problems::unknown_model(&saved))
     }
 }
 
@@ -95,13 +96,13 @@ impl PresetEffort {
         }
     }
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Low => "baixo",
-            Self::Medium => "médio",
-            Self::High => "alto",
-            Self::Xhigh => "extra alto",
-            Self::Max => "máximo",
+            Self::Low => preset_efforts::low(),
+            Self::Medium => preset_efforts::medium(),
+            Self::High => preset_efforts::high(),
+            Self::Xhigh => preset_efforts::xhigh(),
+            Self::Max => preset_efforts::max(),
         }
     }
 }
@@ -272,18 +273,16 @@ impl Preset {
 
     pub fn problem(&self) -> Option<&'static str> {
         if self.name.trim().is_empty() {
-            return Some("O preset precisa de um nome.");
+            return Some(preset_problems::needs_name());
         }
         if !self.shortcut.is_empty() && !is_valid_shortcut(&self.shortcut) {
-            return Some(
-                "O atalho só pode ter letras minúsculas e hífen, sem número no fim (o número é da aba: b1, b2).",
-            );
+            return Some(preset_problems::bad_shortcut());
         }
         if self.program != "claude" {
-            return Some("Por enquanto o único programa é o claude.");
+            return Some(preset_problems::only_claude());
         }
         if !(WINDOW_MIN..=WINDOW_MAX).contains(&self.context_window) {
-            return Some("A janela vai de 50k a 1M tokens.");
+            return Some(preset_problems::window_size());
         }
         None
     }
@@ -360,14 +359,11 @@ impl fmt::Display for StoreError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Invalid(why) => write!(f, "{why}"),
-            Self::DuplicateShortcut(s) => write!(f, "O atalho \"{s}\" já é de outro preset."),
-            Self::NotFound(id) => write!(f, "Não achei o preset {id}."),
-            Self::BuiltInCannotBeDeleted(name) => write!(
-                f,
-                "O {name} vem do ccd e não pode ser apagado; dá pra voltar aos valores dele."
-            ),
-            Self::Unreadable(why) => write!(f, "Não consegui ler os presets: {why}"),
-            Self::Unwritable(why) => write!(f, "Não consegui gravar os presets: {why}"),
+            Self::DuplicateShortcut(s) => f.write_str(&preset_problems::shortcut_taken(s)),
+            Self::NotFound(id) => f.write_str(&preset_problems::not_found(id)),
+            Self::BuiltInCannotBeDeleted(name) => f.write_str(&preset_problems::built_in(name)),
+            Self::Unreadable(why) => f.write_str(&preset_problems::unreadable(why)),
+            Self::Unwritable(why) => f.write_str(&preset_problems::unwritable(why)),
         }
     }
 }
@@ -538,7 +534,7 @@ impl PresetStore {
             .ok_or_else(|| StoreError::NotFound(id.to_owned()))?;
         let copy = Preset {
             id: new_id(),
-            name: unique_name(&format!("{} (cópia)", original.name), &all),
+            name: unique_name(&preset_bits::copied(&original.name), &all),
             shortcut: String::new(),
             skip_permissions: false,
             open_from_others: false,

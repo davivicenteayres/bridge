@@ -37,11 +37,11 @@ public struct CrossingAgent: Sendable, Equatable {
     }
 
     public var problem: String? {
-        if !WindowsBridge.isValidSessionID(sessionID) { return "Agente inválido: \(sessionID)" }
-        if windowsFolder == nil, pid <= 1 { return "Processo inválido" }
-        if filesStay ? WindowsCommands.hasControl(project) : !AgentNames.isValidProject(project) { return "Projeto inválido: \(project)" }
-        if !macFolder.hasPrefix("/") || macFolder.contains("/../") || macFolder.hasSuffix("/..") { return "Pasta do Mac inválida: \(macFolder)" }
-        if tab.isEmpty || WindowsCommands.hasControl(tab) { return "Aba inválida: \(tab)" }
+        if !WindowsBridge.isValidSessionID(sessionID) { return Words.Crossing.badAgent(id: sessionID) }
+        if windowsFolder == nil, pid <= 1 { return Words.Crossing.badProcess }
+        if filesStay ? WindowsCommands.hasControl(project) : !AgentNames.isValidProject(project) { return Words.Crossing.badProject(project: project) }
+        if !macFolder.hasPrefix("/") || macFolder.contains("/../") || macFolder.hasSuffix("/..") { return Words.Crossing.badMacFolder(folder: macFolder) }
+        if tab.isEmpty || WindowsCommands.hasControl(tab) { return Words.Crossing.badTab(tab: tab) }
         if let windowsFolder, let problem = WindowsCommands.folderProblem(windowsFolder) { return problem }
         return nil
     }
@@ -58,16 +58,9 @@ public struct CrossingAgent: Sendable, Equatable {
 
     public var arrivalPrompt: String {
         if filesStay {
-            return """
-                A Bridge te trouxe do Windows pro Mac. Tua pasta agora é \(macFolder). Só a conversa veio: os arquivos ficaram no Windows\
-                \(windowsFolder.map { ", em \($0)," } ?? "") e não estão aqui. Continue de onde parou, e se precisar de um arquivo de lá, avise.
-                """
+            return windowsFolder.map { Words.ToAgent.cameTalkFrom(folder: macFolder, from: $0) } ?? Words.ToAgent.cameTalk(folder: macFolder)
         }
-        return """
-            A Bridge te trouxe do Windows pro Mac. Tua pasta agora é \(macFolder) (no Windows era \(windowsFolder ?? "~/code/\(project)")). \
-            O código chegou como estava, com as mudanças ainda sem commit. Continue de onde parou; caminhos do Windows \
-            nas mensagens antigas agora ficam nesta pasta.
-            """
+        return Words.ToAgent.came(folder: macFolder, from: windowsFolder ?? "~/code/\(project)")
     }
 }
 
@@ -122,14 +115,14 @@ public enum CrossingStep: String, Sendable, Codable, CaseIterable {
 
     public var title: String {
         switch self {
-        case .preflight: "Conferindo os dois computadores"
-        case .stopAgent: "Pausando o agente no Windows"
-        case .commitWork: "Guardando o código como está"
-        case .bringCode: "Trazendo o código"
-        case .moveConversation: "Trazendo a conversa"
-        case .startOnMac: "Retomando no Mac"
-        case .confirmAwake: "Conferindo se ele voltou"
-        case .releaseWindows: "Liberando o Windows"
+        case .preflight: Words.CrossingStep.check
+        case .stopAgent: Words.CrossingStep.pauseWindows
+        case .commitWork: Words.CrossingStep.keepCode
+        case .bringCode: Words.CrossingStep.bringCode
+        case .moveConversation: Words.CrossingStep.bringTalk
+        case .startOnMac: Words.CrossingStep.resumeMac
+        case .confirmAwake: Words.CrossingStep.confirm
+        case .releaseWindows: Words.CrossingStep.freeWindows
         }
     }
 }
@@ -197,7 +190,7 @@ public enum CrossingError: Error, Sendable, Equatable, CustomStringConvertible {
         case .refused(let why, _): why
         case .failed(let step, let why): "\(step.title): \(why)"
         case .failedBack(let step, let why): "\(step.title): \(why)"
-        case .cancelled: "Cancelado"
+        case .cancelled: Words.CrossingStep.canceled
         }
     }
 }
@@ -305,8 +298,7 @@ public struct CrossingStore: Sendable {
     public var unreadLine: String? {
         switch kept.count(where: { load($0) == nil }) {
         case 0: nil
-        case 1: "Não consigo ler uma mudança guardada neste Mac, e não mexi nela. Se voltou a uma versão antiga da Bridge, atualize-a."
-        case let many: "Não consigo ler \(many) mudanças guardadas neste Mac, e não mexi nelas. Se voltou a uma versão antiga da Bridge, atualize-a."
+        case let many: Words.StuckMove.unreadable(count: many)
         }
     }
 

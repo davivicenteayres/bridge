@@ -1,5 +1,7 @@
 import { computerName, type Computer } from "../computer.ts";
 import type { Mood, Role } from "../characters/characters.ts";
+import { card, moving } from "../words/computers.ts";
+import { placeName } from "../words/lists.ts";
 
 export type Agent = {
   id?: string;
@@ -33,15 +35,15 @@ export function placesFrom(demo: Demo, here: Computer | null): Place[] {
 }
 
 export function agentCount(n: number): string {
-  if (n === 0) return "nenhum agente";
-  return n === 1 ? "1 agente" : `${n} agentes`;
+  return n === 0 ? card.none() : card.agents({ count: n });
 }
 
 export function placeCount(agents: Agent[]): string {
   const terminal = agents.filter((agent) => agent.inTerminal).length;
   const away = agents.length - terminal;
   if (terminal === 0) return agentCount(away);
-  return away === 0 ? `${terminal} no terminal` : `${agentCount(away)} · ${terminal} no terminal`;
+  const open = card.terminals({ total: String(terminal) });
+  return away === 0 ? open : `${agentCount(away)} · ${open}`;
 }
 
 export function countsLine(places: Place[], here: Computer | null): string {
@@ -56,9 +58,12 @@ export function countsLine(places: Place[], here: Computer | null): string {
 export function bringButton(coming: Agent[]): string | null {
   const [first] = coming;
   if (!first) return null;
-  return coming.length === 1 ? `Trazer o ${first.name} pra cá` : `Trazer ${coming.length} pra cá`;
+  return coming.length === 1
+    ? moving.here({ agent: first.name })
+    : moving.manyHere({ total: String(coming.length) });
 }
 
 export function stayLine(agent: Agent, there: Computer): string {
-  return `O ${agent.name} fica no ${computerName(there)}: ${agent.stays ?? ""}.`;
+  const why = `${agent.stays ?? ""}.`;
+  return moving.stays({ agent: agent.name, computer: placeName(there), why });
 }

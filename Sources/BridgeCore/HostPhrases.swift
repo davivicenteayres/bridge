@@ -10,7 +10,7 @@ public struct HostShown: Sendable, Equatable {
     }
 
     static let longestName = 60
-    static let nameless = "sem nome"
+    static var nameless: String { Words.People.nameless }
 
     public static func clean(_ name: String) -> String {
         var kept = String.UnicodeScalarView()
@@ -43,7 +43,8 @@ public enum HostCommand: String, CaseIterable, Sendable {
 }
 
 public struct HostPhrases: Sendable, Decodable {
-    public static let fileName = "host-phrases"
+    public static let fileName = "host"
+    public static let folder = "words"
 
     enum Box: String, CaseIterable { case open, message, sendAway, bringHere, join, vouch, forget, lookAndStop, everything }
     enum Step: String, CaseIterable { case asking, askingFirst, confirming, going, coming, big, slow, claude }
@@ -75,19 +76,21 @@ public struct HostPhrases: Sendable, Decodable {
     private static let linux = "linux"
     private static let other = "other"
 
-    private let box: [String: String]
-    private let stuck: [String: String]
-    private let noPresets: [String: String]
-    private let update: [String: String]
-    private let steps: [String: String]
-    private let ends: [String: String]
-    private let code: [String: String]
-    private let because: [String: String]
-    private let leftOut: [String: String]
-    private let why: [String: String]
+    private let box: [String: Said]
+    private let stuck: [String: Said]
+    private let noPresets: [String: Said]
+    private let update: [String: Said]
+    private let steps: [String: Said]
+    private let ends: [String: Said]
+    private let code: [String: Said]
+    private let because: [String: Said]
+    private let leftOut: [String: Said]
+    private let why: [String: Said]
+    private let bits: HostBits
 
     var isWhole: Bool {
-        box.keys.elementsEqual(Box.allCases)
+        [box, stuck, noPresets, update, steps, ends, code, because, leftOut, why].allSatisfy { $0.values.allSatisfy(\.isWhole) } && bits.isWhole
+            && box.keys.elementsEqual(Box.allCases)
             && Set(stuck.keys) == Set(HostStuck.May.allCases.map(\.rawValue) + Self.otherStuck)
             && Set(noPresets.keys) == [Self.linux, Self.other]
             && update.keys.elementsEqual(Update.allCases)
@@ -140,13 +143,12 @@ public struct HostPhrases: Sendable, Decodable {
         case .big(let big):
             let size = (big.bytes + 1_048_575) / 1_048_576
             let minutes = max(1, ((big.slowUntil == nil ? size : size * 4) + 59) / 60)
-            let time = minutes == 1 ? "1 minuto" : "\(minutes) minutos"
+            let time = bits.minutes.filled(UInt64(minutes))
             let asks = fill(steps[Step.big.rawValue], shown, ["size": String(size), "time": time])
             guard let until = big.slowUntil else { return asks }
-            let day = Date(timeIntervalSince1970: Double(until)).formatted(
-                .verbatim(
-                    "\(day: .defaultDigits) de \(month: .wide)", locale: Locale(identifier: "pt_BR"), timeZone: .gmt,
-                    calendar: Calendar(identifier: .gregorian)))
+            var universal = Calendar(identifier: .gregorian)
+            universal.timeZone = .gmt
+            let day = Language.day(Date(timeIntervalSince1970: Double(until)), universal)
             return asks + " " + fill(steps[Step.slow.rawValue], shown, ["day": day])
         case .claude: return fill(steps[Step.claude.rawValue], shown)
         case .going(let at, let total):
@@ -197,7 +199,7 @@ public struct HostPhrases: Sendable, Decodable {
         }
     }
 
-    public func code(_ word: Code) -> String { code[word.rawValue] ?? "" }
+    public func code(_ word: Code) -> String { code[word.rawValue]?.now ?? "" }
 
     public func code(_ there: HostCode, isComing: Bool) -> [String] {
         let nobody = HostShown(agent: "", there: "")
@@ -251,38 +253,32 @@ public struct HostPhrases: Sendable, Decodable {
         let talks = [(Self.talkHere, one.two?.here), (Self.talkThere, one.two?.there)].compactMap { which, stands -> String? in
             guard let stands, let changed = stands.changed else { return nil }
             let at = Date(timeIntervalSince1970: Double(changed))
-            return fill(stuck[which], shown, ["when": Self.when(at, now: now), "more": Self.more(stands.messages)])
+            return fill(stuck[which], shown, ["when": when(at, now: now), "more": more(stands.messages)])
         }
         return ([stuck(one.may, shown)] + talks).joined(separator: " ")
     }
 
-    static func when(_ at: Date, now: Date) -> String {
-        let (calendar, locale) = (Calendar.current, Locale(identifier: "pt_BR"))
+    func when(_ at: Date, now: Date) -> String {
+        let calendar = Calendar.current
         let yesterday = calendar.date(byAdding: .day, value: -1, to: now)
         let day =
-            if calendar.isDate(at, inSameDayAs: now) { "hoje" } else if let yesterday, calendar.isDate(at, inSameDayAs: yesterday) { "ontem" } else {
-                "em "
-                    + at.formatted(
-                        .verbatim("\(day: .defaultDigits) de \(month: .wide)", locale: locale, timeZone: calendar.timeZone, calendar: calendar))
+            if calendar.isDate(at, inSameDayAs: now) {
+                bits.today.now
+            } else if let yesterday, calendar.isDate(at, inSameDayAs: yesterday) {
+                bits.yesterday.now
+            } else {
+                bits.onDay.filled(["day": Language.day(at)])
             }
-        let clock = at.formatted(
-            .verbatim(
-                "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)", locale: locale,
-                timeZone: calendar.timeZone, calendar: calendar))
-        return "\(day) às \(clock)"
+        return bits.at.filled(["day": day, "clock": Language.clock(at)])
     }
 
-    private static func more(_ messages: UInt64?) -> String {
-        switch messages {
-        case nil: ""
-        case 0: ", sem mensagens novas desde que se separaram"
-        case 1: ", com 1 mensagem nova desde que se separaram"
-        case .some(let many): ", com \(many) mensagens novas desde que se separaram"
-        }
+    private func more(_ messages: UInt64?) -> String {
+        guard let messages else { return "" }
+        return messages == 0 ? bits.noneNew.now : bits.moreNew.filled(messages)
     }
 
     public func keptAside(_ kept: HostKeptAside) -> String {
-        let shown = HostShown(agent: kept.name ?? "um agente", there: "")
+        let shown = HostShown(agent: kept.name ?? Words.People.someAgent, there: "")
         guard let commit = kept.commit else { return fill(stuck[Self.keptTalk], shown, ["folder": kept.folder]) }
         return fill(stuck[Self.keptAside], shown, ["folder": kept.folder, "commit": commit.text])
     }
@@ -295,8 +291,8 @@ public struct HostPhrases: Sendable, Decodable {
         fill(noPresets[system == .linux ? Self.linux : Self.other], HostShown(agent: "", there: there))
     }
 
-    public var updateHere: String { update[Update.agent.rawValue] ?? "" }
-    public var updateHint: String { update[Update.hint.rawValue] ?? "" }
+    public var updateHere: String { update[Update.agent.rawValue]?.now ?? "" }
+    public var updateHint: String { update[Update.hint.rawValue]?.now ?? "" }
 
     public func updateForPresets(_ there: String) -> String {
         fill(update[Update.presets.rawValue], HostShown(agent: "", there: there))
@@ -314,7 +310,7 @@ public struct HostPhrases: Sendable, Decodable {
 
     private func moved(_ moved: HostMoved, of request: HostRequest, _ shown: HostShown) -> String {
         let isComing = if case .bringHere = request { true } else { false }
-        let (here, there) = ("aqui", "em \(shown.there)")
+        let (here, there) = (bits.here.now, fill(bits.on, shown))
         let places = ["where": isComing ? here : there, "origin": isComing ? there : here]
         switch moved {
         case .arrived(.awake): return say(.arrived, shown, places)
@@ -362,15 +358,23 @@ public struct HostPhrases: Sendable, Decodable {
         return fill(self.because[which.rawValue], shown)
     }
 
-    private func fill(_ phrase: String?, _ shown: HostShown, _ more: [String: String] = [:]) -> String {
-        let words = more.merging(["agent": shown.agent, "there": shown.there]) { $1 }
-        var (out, rest) = ("", Substring(phrase ?? ""))
-        while let open = rest.firstIndex(of: "{"), let close = rest[open...].firstIndex(of: "}") {
-            out += rest[..<open] + (words[String(rest[rest.index(after: open)..<close])] ?? "")
-            rest = rest[rest.index(after: close)...]
-        }
-        return out + rest
+    private func fill(_ phrase: Said?, _ shown: HostShown, _ more: [String: String] = [:]) -> String {
+        phrase?.filled(more.merging(["agent": shown.agent, "there": shown.there]) { $1 }) ?? ""
     }
+}
+
+private struct HostBits: Sendable, Decodable {
+    let here: Said
+    let on: Said
+    let minutes: SaidCount
+    let today: Said
+    let yesterday: Said
+    let onDay: Said
+    let at: Said
+    let noneNew: Said
+    let moreNew: SaidCount
+
+    var isWhole: Bool { [here, on, today, yesterday, onDay, at, noneNew].allSatisfy(\.isWhole) && minutes.isWhole && moreNew.isWhole }
 }
 
 extension Collection where Element == String {

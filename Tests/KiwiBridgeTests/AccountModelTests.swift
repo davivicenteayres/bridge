@@ -11,25 +11,28 @@ private actor AskedDesk: HostDesk {
     private(set) var typed: [String] = []
     private(set) var cancelled: [UInt64] = []
     private(set) var opened: [UInt64: HostPhoto?] = [:]
-    private let isOpen: Bool
+    private var unasked: HostUnasked?
     private let types: Bool
     private var last: UInt64 = 0
 
-    init(isOpen: Bool = true, types: Bool = true) {
-        self.isOpen = isOpen
+    init(unasked: HostUnasked? = nil, types: Bool = true) {
+        self.unasked = unasked
         self.types = types
         (events, _) = AsyncStream.makeStream()
     }
 
     func start() {}
+    func stop() {}
+    func resume() {}
     func number() -> UInt64 {
         last += 1
         return last
     }
     func ask(_ request: HostRequest, as errand: UInt64) throws(HostUnasked) {
         asked.append(request)
-        if !isOpen { throw .notOpen }
+        if let unasked { throw unasked }
     }
+    func opens() { unasked = nil }
     func cancel(_ errand: UInt64) { cancelled.append(errand) }
     func typed(_ number: String, for errand: UInt64) -> Bool {
         typed.append(number)
@@ -112,7 +115,7 @@ struct AccountModelTests {
 
     @Test("sem lista de computadores ninguém entrou, e um servidor calado não muda nada")
     func whoIsIn() async throws {
-        let closed = AskedDesk(isOpen: false)
+        let closed = AskedDesk(unasked: .nothingKept)
         let out = model(closed)
         out.look()
         try await asked(closed, 1)
@@ -127,6 +130,39 @@ struct AccountModelTests {
         try await asked(desk, 2)
         model.hear(.news(errand: 2, .ended(.notDone(.noAnswer))))
         #expect(model.isIn == true && model.account == seen)
+    }
+
+    @Test("abrir com o servidor calado não pede para entrar, e a conta volta quando ele responde")
+    func openingWithASilentServer() async throws {
+        let desk = AskedDesk()
+        let model = model(desk)
+        for (at, why) in [HostAccountWhy.noAnswer, .failed].enumerated() {
+            model.look()
+            try await asked(desk, at + 1)
+            #expect(model.isLooking)
+            model.hear(.news(errand: UInt64(at + 1), .ended(.notDone(why))))
+            #expect(model.isIn == nil && model.account == nil && model.silent == .server && !model.isLooking)
+            #expect(model.owner.name == "Ana")
+        }
+        model.look()
+        try await asked(desk, 3)
+        #expect(model.silent == .server && model.isLooking)
+        model.hear(.news(errand: 3, .ended(.account(seen))))
+        #expect(model.isIn == true && model.account == seen && model.silent == nil)
+    }
+
+    @Test("o que está guardado aqui e não abre não é razão para pedir para entrar")
+    func whatIsKeptAndDoesNotOpen() async throws {
+        let desk = AskedDesk(unasked: .notOpen)
+        let model = model(desk)
+        model.look()
+        try await asked(desk, 1)
+        #expect(model.isIn == nil && model.silent == .here && !model.isLooking)
+        await desk.opens()
+        model.look()
+        try await asked(desk, 2)
+        model.hear(.news(errand: 2, .ended(.account(seen))))
+        #expect(model.isIn == true && model.account == seen && model.silent == nil)
     }
 
     @Test("desistir logo depois de pedir não pede nada")
@@ -205,7 +241,7 @@ struct AccountModelTests {
         try await asked(desk, 4)
         model.hear(.you(HostYou(machine: nil, name: "Bia", provider: nil, photo: nil, hasAccountPhoto: false, usesAccountPhoto: false)))
         model.hear(.news(errand: 4, .ended(.youChanged)))
-        #expect(model.owner.name == "Bia" && model.problem == nil && model.owner.sites("no") == "no GitHub ou no Google")
+        #expect(model.owner.name == "Bia" && model.problem == nil && model.owner.sites { Words.ProfilePage.inSite(site: $0.site) } == "no GitHub ou no Google")
         #expect(await desk.asked == [.logout, .renameMe("Bia"), .useAccountPhoto, .renameMe("Bia")])
     }
 
@@ -332,7 +368,7 @@ struct AccountModelTests {
         #expect(first.isGoing && first.says == "Abrindo o Google…" && first.acts == [.giveUp])
         try await asked(desk, 1)
         first.run(.giveUp)
-        #expect(!first.isGoing && first.says == nil)
+        #expect(!first.isGoing && first.says == nil && first.acts == [.later])
         try await asked(desk, 2)
 
         model.enter(.google)
@@ -341,6 +377,30 @@ struct AccountModelTests {
         #expect(!first.isGoing && first.acts == [.change])
         first.run(.change)
         #expect(went == ["perfil"])
+    }
+
+    @Test("sem resposta, a entrada di-lo e deixa seguir; seguir sem conta para a tentativa de vez")
+    func aSilentServer() async throws {
+        let desk = AskedDesk()
+        let model = AccountModel(desk: desk, now: { .distantPast }, patience: .milliseconds(30))
+        var (pages, wentOn) = (0, 0)
+        model.openPage = { _ in
+            pages += 1
+            return true
+        }
+        let first = FirstAccount(model: model, onProfile: {}, onLater: { wentOn += 1 })
+        model.enter(.github)
+        #expect(first.acts == [.giveUp])
+        try await asked(desk, 1)
+        for _ in 0..<100 where first.acts == [.giveUp] { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(first.acts == [.giveUp, .later] && first.isGoing && first.says == "Sem resposta até agora. Ainda tentando…")
+        first.run(.later)
+        #expect(wentOn == 1 && !first.isGoing && model.login == nil)
+        let page = try #require(URL(string: "https://bridge.example/go/x"))
+        model.hear(.opens(errand: 1, page))
+        #expect(pages == 0 && model.login == nil)
+        model.enter(.github)
+        #expect(first.acts == [.giveUp])
     }
 
     @Test("a porta é só de quem nunca usou a Bridge, e quem deixou para depois vê o filme ao entrar")
@@ -430,6 +490,19 @@ struct AccountModelTests {
         model.hear(.news(errand: 1, .ended(.givenUp)))
         #expect(model.vouching == nil)
         #expect(await desk.asked == [.vouch(request: 1, typed: nil)])
+    }
+
+    @Test("o aviso de quem espera segue o pedido por responder, e para quando não há nenhum")
+    func whoWaitsIsTold() throws {
+        let model = model(AskedDesk())
+        var told: [UInt64?] = []
+        model.tellsWaiting = { told.append($0) }
+        model.hear(.vouchAsked([try asks(1)]))
+        model.vouch(nil)
+        model.hear(.vouchAsked([try asks(1), try asks(2)]))
+        model.hear(.vouchAsked([try asks(2, answered: true)]))
+        model.hear(.vouchAsked([]))
+        #expect(told == [1, 2, nil, nil])
     }
 
     @Test("respondido em outro computador diz-se; o que só acabou fecha calado")

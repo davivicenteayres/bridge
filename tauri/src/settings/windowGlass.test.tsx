@@ -5,13 +5,13 @@ import { SettingsTab } from "../tabs/SettingsTab.tsx";
 import { GlassRow, GlassRowView } from "./GlassRow.tsx";
 import {
   glassLines,
-  glassTexts,
   markRoot,
   parseGlassView,
   parseGlassWord,
   type GlassState,
   type GlassView,
 } from "./windowGlass.ts";
+import { settingsGlass } from "../words/settings.ts";
 
 const onTen: GlassView = {
   choices: [
@@ -48,24 +48,24 @@ test("the view from the core is checked before it becomes a type", () => {
 
 test("the lines say what the choice does, when it applies and why an option is off", () => {
   expect(glassLines(read(onTen))).toEqual([
-    glassTexts.about.acrylic,
-    glassTexts.nextOpening,
+    settingsGlass.acrylic(),
+    settingsGlass.nextOpening(),
     "Mica: O Mica só existe no Windows 11.",
   ]);
   expect(glassLines(read({ ...onTen, nextOpening: false }, "Não consegui gravar"))).toEqual([
-    glassTexts.about.acrylic,
+    settingsGlass.acrylic(),
     "Mica: O Mica só existe no Windows 11.",
     "Não consegui gravar",
   ]);
-  expect(glassLines({ state: "reading" })).toEqual([glassTexts.reading]);
+  expect(glassLines({ state: "reading" })).toEqual([settingsGlass.reading()]);
 });
 
 test("the row shows the three, the chosen one pressed and the missing one off", () => {
   const html = renderToStaticMarkup(<GlassRowView state={read(onTen)} onChoose={() => {}} />);
-  expect(html).toContain(glassTexts.name);
+  expect(html).toContain(settingsGlass.name());
   expect(html).toMatch(/aria-pressed="true"[^>]*>Acrylic</);
   expect(html).toMatch(/disabled=""[^>]*title="O Mica só existe no Windows 11."[^>]*>Mica</);
-  expect(html).toContain(glassTexts.nextOpening);
+  expect(html).toContain(settingsGlass.nextOpening());
 });
 
 test("the row starts reading, before the core answers", () => {
@@ -73,7 +73,7 @@ test("the row starts reading, before the core answers", () => {
   const html = renderToStaticMarkup(
     <GlassRow source={{ read: () => never, choose: () => never, inUse: () => never }} />,
   );
-  expect(html).toContain(glassTexts.reading);
+  expect(html).toContain(settingsGlass.reading());
 });
 
 test("the glass row is only in the Windows settings, inside the Neste Windows card", () => {
@@ -95,10 +95,10 @@ test("the glass row is only in the Windows settings, inside the Neste Windows ca
     windows.indexOf("<h2>Neste Windows</h2>"),
     windows.indexOf("<h2>Agentes</h2>"),
   );
-  expect(top).toContain(`aria-label="${glassTexts.name}"`);
+  expect(top).toContain(`aria-label="${settingsGlass.name()}"`);
   expect(top.match(/<li>/g)?.length).toBe(2);
   expect(windows).not.toContain("<h2>Janela</h2>");
-  expect(on("mac")).not.toContain(glassTexts.name);
+  expect(on("mac")).not.toContain(settingsGlass.name());
 });
 
 test("the page marks the root only when the window has an effect", () => {

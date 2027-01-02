@@ -11,8 +11,8 @@ public enum SameFolder {
         }
     }
 
-    public static let title = "Há outro agente na mesma pasta"
-    public static let goAnyway = "Mandar mesmo assim"
+    public static var title: String { Words.SameFolder.title }
+    public static var goAnyway: String { Words.SameFolder.sendAnyway }
 
     public static func lines(_ moving: [One], others: [One], from: String, comes: Bool) -> [String] {
         var groups: [[One]] = []
@@ -26,10 +26,20 @@ public enum SameFolder {
         return groups.compactMap { group in
             let stay = others.filter { NativeCrossingOps.sameFolder($0.folder, group[0].folder) }
             guard !stay.isEmpty else { return nil }
-            let works = stay.count == 1 ? "também trabalha" : "também trabalham", stays = stay.count == 1 ? "fica" : "ficam"
-            let owners = group.count + stay.count == 2 ? "dos dois" : "de todos"
-            return "\(CrossingPlan.subject(stay.map(\.name))) \(works) na pasta \(CrossingPlan.owners(group.map(\.name))) e \(stays) no \(from). "
-                + "As mudanças sem commit \(owners) \(comes ? "vêm" : "vão") com o \(group[0].name)."
+            let (who, owners, computer) = (Words.subject(stay.map(\.name)), Words.owners(group.map(\.name)), Words.place(from))
+            let (isBoth, agent) = (group.count + stay.count == 2, group[0].name)
+            let stays =
+                stay.count == 1
+                ? Words.SameFolder.staysOne(who: who, owners: owners, computer: computer)
+                : Words.SameFolder.staysMany(who: who, owners: owners, computer: computer)
+            let changes =
+                switch (comes, isBoth) {
+                case (true, true): Words.SameFolder.bothCome(agent: agent)
+                case (true, false): Words.SameFolder.allCome(agent: agent)
+                case (false, true): Words.SameFolder.bothGo(agent: agent)
+                case (false, false): Words.SameFolder.allGo(agent: agent)
+                }
+            return stays + " " + changes
         }
     }
 

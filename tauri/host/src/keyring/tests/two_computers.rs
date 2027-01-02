@@ -13,15 +13,18 @@ use crate::proof_folder::MADE_FOR_IT;
 
 const PATIENCE: Duration = Duration::from_secs(90);
 const AFTER_REOPENING: Duration = Duration::from_secs(15);
+const UNTIL_THE_WINDOW_SHOWS: Duration = Duration::from_secs(10 * 60);
 const UNTIL_NOBODY_ANSWERS: Duration = Duration::from_secs(5 * 60 + 30);
 pub(super) const PROJECT: &str = "side-project";
 
+#[derive(Clone)]
 pub(super) struct Windows {
     pub(super) opener: PathBuf,
     pub(super) killer: PathBuf,
     pub(super) folder: String,
 }
 
+#[derive(Clone)]
 pub(super) struct Programs {
     pub(super) host: PathBuf,
     pub(super) claude: PathBuf,
@@ -58,11 +61,15 @@ pub(super) fn given(name: &str) -> PathBuf {
 }
 
 impl Place {
-    fn new(name: &'static str, controls: bool) -> Self {
+    pub(super) fn new(name: &'static str, controls: bool) -> Self {
+        Self::of(given("KB_REAL_HOST"), name, controls)
+    }
+
+    pub(super) fn of(host: PathBuf, name: &'static str, controls: bool) -> Self {
         let root = given("KB_TWO_FOLDER").join(name);
         std::fs::create_dir_all(root.join(PROJECT)).unwrap();
         let programs = Programs {
-            host: given("KB_REAL_HOST"),
+            host,
             claude: given("KB_FAKE_CLAUDE"),
             windows: None,
         };
@@ -147,12 +154,15 @@ impl Place {
                 ("APPDATA", self.sees(&self.root.join("AppData/Roaming"))),
                 ("LOCALAPPDATA", self.sees(&self.root.join("AppData/Local"))),
                 ("KB_FAKE_CLAUDE_HOME", root),
+                ("BRIDGE_LANGUAGE", "pt".to_owned()),
             ];
         }
         vec![
             ("HOME", root.clone()),
             ("XDG_DATA_HOME", self.sees(&self.root.join("data"))),
+            ("XDG_RUNTIME_DIR", self.sees(&session_folder(&self.root))),
             ("KB_FAKE_CLAUDE_HOME", root),
+            ("BRIDGE_LANGUAGE", "pt".to_owned()),
         ]
     }
 
@@ -186,6 +196,47 @@ impl Place {
         let said = program.wait_with_output().unwrap();
         assert!(said.status.success(), "{words:?}: {said:?}");
         String::from_utf8(said.stdout).unwrap()
+    }
+
+    fn copied(&self, name: &'static str) -> Self {
+        let root = self.root.with_file_name(name);
+        let copy = Command::new("cp")
+            .arg("-a")
+            .args([&self.root, &root])
+            .status();
+        assert!(copy.unwrap().success());
+        Self {
+            root,
+            name,
+            controls: self.controls,
+            bridge: self.bridge.clone(),
+            preset: self.preset.clone(),
+            programs: self.programs.clone(),
+        }
+    }
+
+    fn starts_over(&self) -> String {
+        let mut program = self.runs(
+            &self.programs.host,
+            &["start-over"],
+            &self.sets(),
+            &self.root,
+        );
+        program
+            .env("SSL_CERT_FILE", given("KB_TWO_ROOT"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped());
+        let mut program = program.spawn().unwrap();
+        let mut keyboard = program.stdin.take().unwrap();
+        keyboard.write_all(b"sim\n").unwrap();
+        drop(keyboard);
+        let said = program.wait_with_output().unwrap();
+        String::from_utf8(said.stdout).unwrap()
+    }
+
+    fn now_runs(mut self, host: &Path) -> Self {
+        host.clone_into(&mut self.programs.host);
+        self
     }
 
     fn claude(&self, words: &[&str]) -> String {
@@ -280,11 +331,9 @@ impl Place {
 
 impl Typed {
     fn at(place: Place, words: &[&str]) -> Self {
-        let session = session_folder(&place.root);
         let host = &place.programs.host;
         let mut program = place.runs(host, words, &place.sets(), &place.root);
         program
-            .env("XDG_RUNTIME_DIR", session)
             .env("SSL_CERT_FILE", given("KB_TWO_ROOT"))
             .env_remove("KB_TEST_THIS_LINUX_CONTROLS")
             .stdin(Stdio::piped())
@@ -327,6 +376,11 @@ impl Typed {
         writeln!(self.keyboard, "{line}").unwrap();
     }
 
+    fn ends(mut self) -> Place {
+        assert!(self.program.wait().unwrap().success());
+        self.place
+    }
+
     fn closes(mut self) {
         self.program.kill().unwrap();
         self.program.wait().unwrap();
@@ -341,11 +395,15 @@ fn session_folder(root: &Path) -> PathBuf {
 }
 
 fn joins_by_the_terminal(home: &mut Computer) -> (Typed, String) {
-    let mut third = Typed::at(Place::new("third", false), &["join"]);
-    third.shows("Entrar com: 1 GitHub, 2 Google.");
-    third.types("1");
-    third.shows("digite este código: AB-CD");
+    let mut enters = Typed::at(Place::new("third", false), &["login"]);
+    enters.shows("Entrar com: 1 GitHub, 2 Google.");
+    enters.types("1");
+    enters.shows("digite este código: AB-CD");
+    enters.shows("Este computador entrou na conta");
+    let mut third = Typed::at(enters.ends(), &["join"]);
     third.shows("À espera do outro computador");
+    let said = third.said.lock().unwrap().clone();
+    assert!(!said.contains("Entrar com"), "{said}");
     let here = home.wants(&json!("join"));
     let shown_here = shown(&home.news(here, "met"));
     let after = third.shows("Digite no outro computador este número: ");
@@ -464,16 +522,22 @@ impl Computer {
         } else {
             ("curl", vec!["--cacert", root.to_str().unwrap()])
         };
+        let beside = place.programs.host.with_file_name("curl");
+        let curl = if beside.is_file() {
+            beside
+        } else {
+            PathBuf::from(curl)
+        };
         let url = page["url"].as_str().unwrap();
         let words = ["-sSfL", "--max-time", "30", "-b", "", "-c", &jar, url];
         let words = [words.as_slice(), trusts.as_slice()].concat();
-        let said = output(place.runs(Path::new(curl), &words, &[], &place.root));
+        let said = output(place.runs(&curl, &words, &[], &place.root));
         assert!(said.status.success(), "{said:?}");
         let ended = self.news(errand, "ended");
         assert_eq!(ended["entered"]["name"], "pessoa", "{ended}");
     }
 
-    pub(super) fn reopens(mut self) -> Self {
+    fn closes(mut self) -> Place {
         let keeps_none = Command::new("true")
             .stdin(Stdio::piped())
             .spawn()
@@ -486,7 +550,78 @@ impl Computer {
             keeps_none,
         ));
         assert!(self.program.wait().unwrap().success());
-        self.place.opens()
+        self.place
+    }
+
+    pub(super) fn shows_in_the_window(self, other: Self, name: &str, agent: &str) -> [Self; 2] {
+        let (place, mut other) = (self.closes(), Some(other));
+        let window = place.root.join("window");
+        place.makes(&window.join("asks"));
+        let script = place
+            .sees(&window)
+            .replace("home\\window", "window\\ponte-windows.ps1");
+        let steps = place.root.join("../window/shots/steps.txt");
+        std::fs::create_dir_all(steps.parent().unwrap()).unwrap();
+        let writes = std::fs::File::create(&steps).unwrap();
+        let mut shows = Command::new(given("KB_TWO_SHELL"))
+            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", &script])
+            .args(["-Linux", name, "-Agent", agent])
+            .stdin(Stdio::null())
+            .stderr(writes.try_clone().unwrap())
+            .stdout(writes)
+            .spawn()
+            .unwrap();
+        let mut closed = None;
+        let until = Instant::now() + UNTIL_THE_WINDOW_SHOWS;
+        let has_shown = loop {
+            for ask in std::fs::read_dir(window.join("asks")).unwrap() {
+                let ask = ask.unwrap().path();
+                if ask.extension().is_none_or(|it| it != "ask") {
+                    continue;
+                }
+                let line: Value = serde_json::from_slice(&std::fs::read(&ask).unwrap()).unwrap();
+                let answer = place.bridge.answers(&line).unwrap();
+                std::fs::remove_file(&ask).unwrap();
+                let part = ask.with_extension("answer");
+                std::fs::write(&part, format!("{answer}\n")).unwrap();
+                std::fs::rename(part, ask.with_extension("said")).unwrap();
+            }
+            if closed.is_none() && window.join("seen").exists() {
+                closed = other.take().map(Self::closes);
+            }
+            if let Some(ended) = shows.try_wait().unwrap() {
+                break ended.success();
+            }
+            if Instant::now() > until {
+                shows.kill().unwrap();
+                break false;
+            }
+            std::thread::sleep(Duration::from_millis(30));
+        };
+        let said = String::from_utf8_lossy(&std::fs::read(&steps).unwrap()).into_owned();
+        assert!(has_shown, "the window did not show it:\n{said}");
+        println!("{said}");
+        [place.opens(), closed.unwrap().opens()]
+    }
+
+    pub(super) fn reopens(self) -> Self {
+        self.closes().opens()
+    }
+
+    fn changes_to(self, host: &Path) -> Self {
+        self.closes().now_runs(host).opens()
+    }
+
+    pub(super) fn spent(&self) -> Duration {
+        let said = std::fs::read_to_string(format!("/proc/{}/stat", self.program.id())).unwrap();
+        let (_, after_the_name) = said.rsplit_once(')').unwrap();
+        let ticks: u64 = after_the_name
+            .split_whitespace()
+            .skip(11)
+            .take(4)
+            .map(|it| it.parse::<u64>().unwrap())
+            .sum();
+        Duration::from_millis(ticks * 10)
     }
 
     pub(super) fn dies(&mut self) {
@@ -556,6 +691,21 @@ impl Computer {
         });
     }
 
+    pub(super) fn forgets_what_was_said(&mut self) {
+        while self.heard.try_recv().is_ok() {}
+        self.unread.clear();
+    }
+
+    pub(super) fn is_told(&mut self, other: &str, hows: &[&str], within: Duration) -> Duration {
+        let since = Instant::now();
+        self.until_within(within, &format!("the road is {hows:?}"), |line| {
+            let path = &line["path"];
+            let is_it = path["machine"] == other && hows.iter().any(|how| path["how"] == *how);
+            is_it.then_some(Value::Null)
+        });
+        since.elapsed()
+    }
+
     pub(super) fn reaches(&mut self, other: &str) -> Value {
         let until = Instant::now() + PATIENCE;
         loop {
@@ -569,6 +719,108 @@ impl Computer {
             );
             std::thread::sleep(Duration::from_secs(1));
         }
+    }
+}
+
+impl Computer {
+    fn finds_two_of(&mut self, other: &str) {
+        let until = Instant::now() + PATIENCE;
+        let is_it = |one: &Value| one["machine"] == other && one["stopped"] == "twoOfIt";
+        loop {
+            let ended = self.does(&json!({"agents": {"on": other}}));
+            assert!(ended["done"]["agents"].is_null(), "the copy answered");
+            let all = self
+                .unread
+                .iter()
+                .filter_map(|it| it["computers"].as_array());
+            if all.flatten().any(is_it) {
+                return;
+            }
+            assert!(Instant::now() < until, "it never saw the copy: {ended}");
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    }
+
+    fn sends_nothing_to(&mut self, other: &str) {
+        let until = Instant::now() + AFTER_REOPENING;
+        while Instant::now() < until {
+            let ended = self.does(&json!({"agents": {"on": other}}));
+            assert!(ended == "noRoad" || ended == "forgotten", "{ended}");
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    }
+
+    fn hears_it_was_forgotten(&mut self) {
+        self.until("it was forgotten", |line| {
+            let by = line["forgotYou"].as_array()?;
+            (!by.is_empty()).then_some(Value::Null)
+        });
+    }
+}
+
+pub(super) struct Copied {
+    pub(super) home: Computer,
+    pub(super) server: Computer,
+    copy: Place,
+    on: String,
+}
+
+pub(super) fn is_copied_and_caught(home: Computer, server: Computer, on: &str) -> Copied {
+    step("copiar a pasta do que recebe, e seguir com o original: nada muda");
+    let place = server.closes();
+    let copy = place.copied("copy");
+    let server = place.opens();
+    let mut home = home.reopens();
+    home.reaches(on);
+
+    step("fechar o original e abrir a cópia: é apanhada, e nenhuma ordem passa");
+    let place = server.closes();
+    let copied = copy.opens();
+    home.finds_two_of(on);
+    home.sends_nothing_to(on);
+    let copy = copied.closes();
+
+    step("o original também fica parado, mesmo depois de reabrir os dois");
+    let server = place.opens();
+    let mut home = home.reopens();
+    home.finds_two_of(on);
+    home.sends_nothing_to(on);
+    Copied {
+        home,
+        server,
+        copy,
+        on: on.to_owned(),
+    }
+}
+
+impl Copied {
+    pub(super) fn the_good_one_comes_back(self) -> (Computer, Computer, String) {
+        let Self {
+            mut home,
+            mut server,
+            copy,
+            on,
+        } = self;
+        step("esquecer aqui, e recomeçar e juntar o bom");
+        assert_eq!(home.does(&json!({"forget": {"machine": on}})), "forgot");
+        server.hears_it_was_forgotten();
+        let place = server.closes();
+        let said = place.starts_over();
+        assert!(said.contains("Este computador recomeçou"), "{said}");
+        let mut server = place.opens();
+        server.enters();
+        let here = home.wants(&json!("join"));
+        let [here, _] = join(&mut home, here, &mut server, true);
+        let now = text(&here["joined"]["machine"]);
+        assert_ne!(now, on);
+        home.reaches(&now);
+
+        step("a cópia que ficou de fora continua de fora");
+        let copied = copy.opens();
+        home.sends_nothing_to(&on);
+        home.reaches(&now);
+        copied.closes();
+        (home, server, now)
     }
 }
 
@@ -1032,4 +1284,161 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
         "recusado sempre, por {:.0?}: {said:?}",
         slowest + AFTER_REOPENING
     ));
+}
+
+#[test]
+#[ignore = "opens two real programs on the network and a server: only the CI runs it"]
+fn a_copied_computer_is_caught_with_the_server_silent_and_the_good_one_comes_back() {
+    let mut home = Place::new("at-home", true).opens();
+    let mut server = Place::new("machine", false).opens();
+    home.enters();
+    server.enters();
+    let here = home.wants(&json!("join"));
+    let [here, _] = join(&mut home, here, &mut server, true);
+    let on = text(&here["joined"]["machine"]);
+    home.reaches(&on);
+    the_server_answers(false);
+    let caught = is_copied_and_caught(home, server, &on);
+    the_server_answers(true);
+    caught.the_good_one_comes_back();
+}
+
+struct Pair {
+    home: Computer,
+    server: Computer,
+    on: String,
+    agent: String,
+}
+
+impl Pair {
+    fn awake_on(one: &Computer) -> Value {
+        let agent = one.agent("docs-1").unwrap();
+        assert!(!agent["pid"].is_null(), "{agent}");
+        agent["pid"].clone()
+    }
+
+    fn still_works(&mut self, how: &str) {
+        step(&format!(
+            "{how}: veem-se sem juntar de novo, e a mensagem chega"
+        ));
+        let list = self.home.reaches(&self.on);
+        assert!(is_listed(&list, &self.agent), "{list}");
+        let presets = list["presets"].as_array().unwrap();
+        let preset = self.server.place.preset.as_str();
+        assert!(presets.iter().any(|it| it["id"] == preset), "{list}");
+        assert_eq!(list["projects"], json!([PROJECT]));
+        let saying = json!({"agent": self.agent, "text": how});
+        let said = self
+            .home
+            .does(&json!({"say": {"on": self.on, "saying": saying}}));
+        assert_eq!(said["done"]["said"], "delivered", "{how}: {said}");
+        assert!(self.server.place.talk(&self.agent).contains(how));
+    }
+
+    fn goes_and_comes_back(&mut self, how: &str) {
+        step(&format!("{how}: trazer e levar de volta"));
+        let (on, agent) = (&self.on, &self.agent);
+        let landing = |place: &Place| json!({"kind": "claude", "name": "docs-1", "preset": place.preset, "project": PROJECT});
+        let landing_here = landing(&self.home.place);
+        let bring = json!({"bringHere": {"from": on, "agent": agent, "landing": landing_here}});
+        let moved = self.home.does(&bring);
+        assert_eq!(moved["moved"]["arrived"], "awake", "{how}: {moved}");
+        assert_eq!(self.server.agent("docs-1"), None);
+        assert_eq!(&self.home.id_of("docs-1"), agent);
+        assert!(self.home.place.talk(agent).contains(how));
+        let landing_there = landing(&self.server.place);
+        let send = json!({"sendAway": {"to": on, "agent": agent, "landing": landing_there}});
+        let moved = self.home.does(&send);
+        assert_eq!(moved["moved"]["arrived"], "awake", "{how}: {moved}");
+        assert_eq!(self.home.agent("docs-1"), None);
+        assert_eq!(&self.server.id_of("docs-1"), agent);
+    }
+
+    fn changes(mut self, home: &Path, server: &Path, how: &str) -> Self {
+        let pid = Self::awake_on(&self.server);
+        if self.home.place.programs.host != home {
+            self.home = self.home.changes_to(home);
+        }
+        if self.server.place.programs.host != server {
+            self.server = self.server.changes_to(server);
+        }
+        assert_eq!(Self::awake_on(&self.server), pid, "{how}: the agent stays");
+        self.still_works(how);
+        self.goes_and_comes_back(how);
+        self
+    }
+
+    fn changes_halfway(mut self, home: &Path, how: &str) -> Self {
+        step(&format!(
+            "{how}: a mudança a meio desfaz-se, e o agente volta"
+        ));
+        let on = json!(self.on);
+        let sha = seen(&mut self.home, &on, &self.agent);
+        let landing = json!({"kind": "claude", "name": "docs-1", "preset": self.home.place.preset, "project": PROJECT});
+        let bring = json!({"bringHere": {"from": on, "agent": self.agent, "landing": landing, "code": sha}});
+        let errand = self.home.wants(&bring);
+        let (which, asked) = asks_first(&mut self.home, errand);
+        assert_eq!(which, "ordersClaude", "{asked}");
+        self.home.dies();
+        self.home = self.home.place.now_runs(home).opens();
+        let server = &self.server;
+        let is_back = || {
+            let agent = server.agent("docs-1");
+            agent.is_some_and(|it| !it["pid"].is_null())
+        };
+        until_true("the agent is back", is_back);
+        is_untouched(&self.home);
+        assert_eq!(self.home.agent("docs-1"), None);
+        self.still_works(how);
+        self
+    }
+
+    fn has_code(&self) {
+        let there = &self.server.place;
+        there.git(&["init", "-q", "-b", "main"]);
+        there.write("a.txt", "a\n");
+        there.git(&["add", "-A"]);
+        there.git(&["commit", "-qm", "first"]);
+        let source = there.root.join(PROJECT);
+        let source = source.to_str().unwrap();
+        self.home.place.git(&["clone", "-q", source, "."]);
+        there.write(".claude/settings.json", "{}\n");
+    }
+}
+
+#[test]
+#[ignore = "opens two real programs on the network and a server: only the CI runs it"]
+fn an_update_on_one_side_at_a_time_and_the_way_back_lose_nothing() {
+    let (before, now) = (given("KB_BEFORE_HOST"), given("KB_REAL_HOST"));
+    let opens = |name, controls| Place::of(before.clone(), name, controls).opens();
+    let (mut home, mut server) = (opens("home-before", true), opens("server-before", false));
+    step("com a versão de antes nos dois: entrar, juntar e abrir um agente");
+    home.enters();
+    server.enters();
+    let here = home.wants(&json!("join"));
+    let [here, _] = join(&mut home, here, &mut server, true);
+    let on = text(&here["joined"]["machine"]);
+    server.place.types(&["allow"], "s\ns\n");
+    home.reaches(&on);
+    let preset = &server.place.preset;
+    let opening = json!({"kind": "claude", "preset": preset, "project": PROJECT, "name": "docs-1", "message": "olá"});
+    let opened = home.does(&json!({"open": {"on": on, "opening": opening}}));
+    assert_eq!(opened["done"]["opened"]["name"], "docs-1", "{opened}");
+    let agent = server.id_of("docs-1");
+    let mut pair = Pair {
+        home,
+        server,
+        on,
+        agent,
+    };
+    pair.still_works("antes de atualizar");
+    pair = pair
+        .changes(&before, &now, "novo só em quem recebe")
+        .changes(&now, &before, "novo só em quem manda")
+        .changes(&now, &now, "novo nos dois")
+        .changes(&before, &before, "de volta à versão de antes")
+        .changes(&now, &now, "novo nos dois outra vez");
+    pair.has_code();
+    pair.changes_halfway(&before, "voltar atrás a meio de uma mudança")
+        .changes_halfway(&now, "atualizar a meio de uma mudança");
 }

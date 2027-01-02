@@ -1,12 +1,11 @@
 import Foundation
 
 public enum EloSessionTexts {
-    public static let presetSwitch = "Pode abrir de outro computador"
-    public static let presetOn =
-        "Os seus outros computadores podem abrir um agente com este preset aqui, na pasta padrão ou numa das Pastas dos projetos, depois de você confirmar lá."
-    public static let presetOff = "Só abre por aqui."
-    public static let presetOnlyHome = "Hoje, só o Windows de casa."
-    public static let presetAlsoOthers = "Permitir também os outros computadores"
+    public static var presetSwitch: String { Words.PresetElsewhere.name }
+    public static var presetOn: String { Words.PresetElsewhere.on }
+    public static var presetOff: String { Words.PresetElsewhere.off }
+    public static var presetOnlyHome: String { Words.PresetElsewhere.onlyHome }
+    public static var presetAlsoOthers: String { Words.PresetElsewhere.alsoOthers }
 
     public static func says(_ preset: BridgeCore.Preset) -> String {
         preset.opensOnlyFromHome ? presetOnlyHome : preset.opensElsewhere ? presetOn : presetOff
@@ -52,13 +51,17 @@ extension EloOut {
         public var note: String?
         public var delivery: String?
         public var asksPermission: Bool?
+        public var reason: MessageReason?
 
-        public init(shortID: String?, name: String?, note: String? = nil, delivery: String? = nil, asksPermission: Bool? = nil) {
+        public init(
+            shortID: String?, name: String?, note: String? = nil, delivery: String? = nil, asksPermission: Bool? = nil, reason: MessageReason? = nil
+        ) {
             self.shortID = shortID
             self.name = name
             self.note = note
             self.delivery = delivery
             self.asksPermission = asksPermission
+            self.reason = reason
         }
     }
 }
@@ -98,12 +101,12 @@ public enum EloSessionRules {
         public var checked: Elo.Checked
     }
 
-    static let unknownPreset = Elo.Failure(.notFound, "Esse preset não existe neste Mac.")
-    static let presetClosed = Elo.Failure(.notAllowed, "Esse preset não pode ser aberto pelo Windows.")
-    static let projectOutside = Elo.Failure(.notAllowed, "Esse projeto não está nas Pastas dos projetos do Mac.")
-    static let standardMoved = Elo.Failure(.notAllowed, "A pasta padrão do Mac mudou depois do pedido. Peça de novo.")
-    static let standardGone = Elo.Failure(.failed, "A pasta padrão do Mac não existe mais. Troque nos Ajustes de lá.")
-    static let standardUnread = Elo.Failure(.failed, "O Mac não conseguiu ler ou criar a pasta padrão dele. Veja nos Ajustes de lá.")
+    static var unknownPreset: Elo.Failure { Elo.Failure(.notFound, Words.LinkSessions.unknownPreset) }
+    static var presetClosed: Elo.Failure { Elo.Failure(.notAllowed, Words.LinkSessions.presetClosed) }
+    static var projectOutside: Elo.Failure { Elo.Failure(.notAllowed, Words.LinkSessions.projectOutside) }
+    static var standardMoved: Elo.Failure { Elo.Failure(.notAllowed, Words.LinkSessions.standardMoved) }
+    static var standardGone: Elo.Failure { Elo.Failure(.failed, Words.LinkSessions.standardGone) }
+    static var standardUnread: Elo.Failure { Elo.Failure(.failed, Words.LinkSessions.standardUnread) }
     static let trust = Elo.Line("mac.trust", "default-folder")
 
     static func failure(_ problem: DefaultFolderProblem) -> Elo.Failure {
@@ -113,14 +116,14 @@ public enum EloSessionRules {
         }
     }
 
-    static let noSession = Elo.Failure(.notFound, "Esse agente não está na lista do Mac.")
-    static let notBackground = Elo.Failure(.notAllowed, "Pelo Windows só dá pra parar um agente em segundo plano.")
-    public static let needsPerson = Elo.Failure(.needsPerson, "Esse agente precisa de você no Mac pra aceitar o aviso.")
+    static var noSession: Elo.Failure { Elo.Failure(.notFound, Words.LinkSessions.noSession) }
+    static var notBackground: Elo.Failure { Elo.Failure(.notAllowed, Words.LinkSessions.notBackground) }
+    public static var needsPerson: Elo.Failure { Elo.Failure(.needsPerson, Words.LinkSessions.needsPerson) }
 
-    static let listUnread = Elo.Failure(.failed, "Não consegui conferir os agentes que já rodam no Mac, então não abri nada.")
+    static var listUnread: Elo.Failure { Elo.Failure(.failed, Words.LinkSessions.listUnread) }
 
     static func nameTaken(_ name: String) -> Elo.Failure {
-        Elo.Failure(.notAllowed, "Já existe um agente rodando com o nome \(name) no Mac.")
+        Elo.Failure(.notAllowed, Words.LinkSessions.nameTaken(name: name))
     }
 
     public static let chosenName = "mac.name"
@@ -148,12 +151,12 @@ public enum EloSessionRules {
         let taken = SessionLaunch.liveNames(in: facts.sessions.sessions)
         let name = start.name ?? SessionLaunch.suggestName(preset: preset, taken: SessionLaunch.usedNames(in: facts.sessions.sessions))
         if taken.contains(where: { $0.lowercased() == name.lowercased() }) { return .failure(nameTaken(name)) }
-        let power = "Preset: \(shown(preset.name))\(reach(skips: preset.skipPermissions, reads: preset.readOutside))"
+        let power = Words.LinkSessions.preset(name: shown(preset.name)) + reach(skips: preset.skipPermissions, reads: preset.readOutside)
         let summary = [
-            "Abrir um agente no Mac", power,
+            Words.LinkSessions.start, power,
             place.summary,
-            "Nome: \(name)",
-            start.message.map { "Com mensagem inicial, de \($0.unicodeScalars.count) caracteres" } ?? "Sem mensagem inicial: o agente abre e espera",
+            Words.LinkSessions.named(name: name),
+            start.message.map { Words.LinkSessions.withMessage(total: "\($0.unicodeScalars.count)") } ?? Words.LinkSessions.withoutMessage,
         ]
         let new = NewSession(device: .mac, preset: preset, folder: place.folder, name: name, message: start.message ?? "")
         let signed = (start.name == nil ? [Elo.Line(chosenName, name)] : []) + (place.trust ? [trust] : [])
@@ -170,11 +173,11 @@ public enum EloSessionRules {
     static func place(_ project: String?, facts: EloSessionFacts) -> Result<Place, Elo.Failure> {
         guard let project else {
             return facts.standard.mapError(failure).map {
-                Place(folder: $0.path, summary: "Pasta padrão do Mac: \(shown(Elo.folderName($0.path)))", trust: $0.asksTrust)
+                Place(folder: $0.path, summary: Words.LinkSessions.standardFolder(folder: shown(Elo.folderName($0.path))), trust: $0.asksTrust)
             }
         }
         guard let folder = facts.projects[project], Elo.isFolder(folder) else { return .failure(projectOutside) }
-        return .success(Place(folder: folder, summary: "Pasta do projeto: \(shown(project))", trust: false))
+        return .success(Place(folder: folder, summary: Words.LinkSessions.projectFolder(project: shown(project)), trust: false))
     }
 
     public static func stop(session id: String, facts: EloSessionFacts) -> Result<(BackgroundSession, Elo.Checked), Elo.Failure> {
@@ -183,26 +186,29 @@ public enum EloSessionRules {
             return .failure(noSession)
         }
         guard SessionEnd.canEnd(session) else { return .failure(notBackground) }
-        let verb = session.isAlive ? "Parar o agente" : "Tirar da lista o agente"
-        let summary = ["\(verb) \(shown(session.label)) no Mac", "Pasta: \(Elo.folderName(session.cwd))"]
+        let name = shown(session.label)
+        let summary = [
+            session.isAlive ? Words.LinkSessions.stop(name: name) : Words.LinkSessions.remove(name: name),
+            Words.LinkSessions.folder(folder: Elo.folderName(session.cwd)),
+        ]
         return .success((session, Elo.Checked(summary: summary)))
     }
 
-    static let agentChanged = Elo.Failure(.notAllowed, "O agente mudou depois do pedido. Peça de novo.")
-    static let notForMessages = Elo.Failure(.notAllowed, "Pelo Windows só dá pra mandar mensagem a um agente em segundo plano.")
+    static var agentChanged: Elo.Failure { Elo.Failure(.notAllowed, Words.LinkSessions.agentChanged) }
+    static var notForMessages: Elo.Failure { Elo.Failure(.notAllowed, Words.LinkSessions.notForMessages) }
 
     static func reach(skips: Bool, reads: Bool) -> String {
-        if skips { return " (age sem pedir confirmação)" }
-        return reads ? " (abre sem pedir qualquer arquivo da sua pasta de usuário no Mac, chaves também)" : ""
+        if skips { return Words.LinkSessions.skips }
+        return reads ? Words.LinkSessions.reads : ""
     }
 
     static func power(of session: BackgroundSession, facts: EloSessionFacts) -> String {
         let entry = session.sessionID.flatMap { facts.opened[String($0.prefix(OpenedPresets.idLength))] }
-        let preset = facts.presets.first { $0.id == entry?.preset }.map { "Preset: \(shown($0.name))" }
+        let preset = facts.presets.first { $0.id == entry?.preset }.map { Words.LinkSessions.preset(name: shown($0.name)) }
         return switch entry?.skipPermissions {
-        case true?: preset.map { $0 + reach(skips: true, reads: false) } ?? "Age sem pedir confirmação"
-        case false?: (preset ?? "Abriu sem o ⚡") + reach(skips: false, reads: entry?.readOutside == true)
-        case nil: "Não sei se ele pede confirmação antes de agir"
+        case true?: preset.map { $0 + reach(skips: true, reads: false) } ?? Words.LinkSessions.skipsAlone
+        case false?: (preset ?? Words.LinkSessions.asksAlone) + reach(skips: false, reads: entry?.readOutside == true)
+        case nil: Words.LinkSessions.unknownPower
         }
     }
 
@@ -212,10 +218,11 @@ public enum EloSessionRules {
             return .failure(noSession)
         }
         guard session.kind == .background else { return .failure(notForMessages) }
-        if let hold { return .failure(Elo.Failure(.busy, "Agora não dá: \(hold)")) }
+        if let hold { return .failure(Elo.Failure(.busy, Words.LinkSessions.notNow(why: hold))) }
         let summary = [
-            "Enviar uma mensagem ao agente \(shown(session.label)) no Mac", "Pasta: \(Elo.folderName(session.cwd))", power(of: session, facts: facts),
-            "Mensagem de \(said.message.unicodeScalars.count) caracteres",
+            Words.LinkSessions.message(name: shown(session.label)), Words.LinkSessions.folder(folder: Elo.folderName(session.cwd)),
+            power(of: session, facts: facts),
+            Words.LinkSessions.messageSize(total: "\(said.message.unicodeScalars.count)"),
         ]
         return .success((session, Elo.Checked(summary: summary, message: said.message, holds: summary)))
     }
@@ -230,18 +237,18 @@ public enum EloSessionRules {
         }
     }
 
-    static let notOpened = Elo.Failure(.failed, "O Claude Code não abriu o agente no Mac.")
+    static var notOpened: Elo.Failure { Elo.Failure(.failed, Words.LinkSessions.notStarted) }
 
     public static func stopNote(_ outcome: SessionEnd.Outcome, session: BackgroundSession) -> String {
         switch outcome.state {
-        case .removed: "O agente \(session.label) saiu da lista do Mac."
-        case .stoppedButListed: "O agente \(session.label) parou, mas continua na lista do Mac."
-        case .failed: "Não parei o agente \(session.label) no Mac."
+        case .removed: Words.LinkSessions.removed(name: session.label)
+        case .stoppedButListed: Words.LinkSessions.stoppedButListed(name: session.label)
+        case .failed: Words.LinkSessions.notStopped(name: session.label)
         }
     }
 
     static func folderGone(_ project: String) -> Elo.Failure {
-        Elo.Failure(.failed, "A pasta do projeto \(shown(project)) não existe no Mac.")
+        Elo.Failure(.failed, Words.LinkSessions.projectGone(project: shown(project)))
     }
 
     public static func failure(_ error: SessionError, project: String?) -> Elo.Failure {
@@ -285,7 +292,7 @@ public struct LiveEloSessions: EloSessions {
     }
 
     public func presets() async -> [Preset] {
-        Task { [renewModels] in await renewModels() }
+        Language.saying(in: .home) { _ = Task { [renewModels] in await renewModels() } }
         return (try? presetStore.load()) ?? Preset.builtIns
     }
 
@@ -340,7 +347,7 @@ public struct LiveEloSessions: EloSessions {
             switch await background().accepting(steps).start(request) {
             case .success(let started):
                 if start.project != nil { used.remember(planned.new.folder, on: .mac) }
-                let note = started.withoutReading.map { "O agente \(started.name ?? started.shortID) abriu no Mac. \($0)" }
+                let note = started.withoutReading.map { Words.LinkSessions.startedNote(name: started.name ?? started.shortID, note: $0) }
                 opened.remember(started, preset: planned.new.preset)
                 return .success(EloOut.SessionDone(shortID: started.shortID, name: started.name, note: note))
             case .failure(let error): return .failure(EloSessionRules.failure(error, project: start.project))
@@ -368,7 +375,7 @@ public struct LiveEloSessions: EloSessions {
             return .success(
                 EloOut.SessionDone(
                     shortID: session.shortID, name: session.name, note: delivery.why, delivery: delivery.kind,
-                    asksPermission: outcome == .queuedBehindPermission ? true : nil))
+                    asksPermission: outcome == .queuedBehindPermission ? true : nil, reason: delivery.reason))
         default:
             return .failure(.notServed)
         }

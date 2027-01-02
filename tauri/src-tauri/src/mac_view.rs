@@ -7,9 +7,9 @@ use tauri::State;
 
 use crate::elo::Elo;
 
-pub fn link(demo: bool, stuck: bool, elo: Arc<EloLink>) -> Arc<MacLink> {
+pub fn link(demo: bool, elo: Arc<EloLink>) -> Arc<MacLink> {
     Arc::new(MacLink::new(mac_source(
-        demo.then_some(DemoMac { stuck }),
+        demo.then(|| DemoMac::told(std::env::args())),
         elo,
     )))
 }

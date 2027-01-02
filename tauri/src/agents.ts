@@ -4,8 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { answerKey, changeWatcher, failedKey } from "./changes.ts";
 import { roles, type Mood, type Role } from "./characters/characters.ts";
 import { parseComputer, type Computer } from "./computer.ts";
+import { running } from "./history/history.ts";
 import { documentPage, lookWhileShown, type Page } from "./shell/looking.ts";
 import { useRefresh } from "./shell/refresh.ts";
+import { agentList, agentStates, windowsAgentList } from "./words/agents.ts";
 
 export const shownValues = [
   "ready",
@@ -20,6 +22,8 @@ export const shownValues = [
 
 export type Shown = (typeof shownValues)[number];
 
+export type EndAction = "stop" | "remove";
+
 export type AgentLine = {
   id: string;
   label: string;
@@ -30,7 +34,7 @@ export type AgentLine = {
   shown: Shown;
   inTerminal: boolean;
   canResume: boolean;
-  endAction: string | null;
+  endAction: EndAction | null;
   attachCommand: string | null;
   resumeCommand: string | null;
   opensTerminal: boolean;
@@ -74,6 +78,11 @@ function parseShown(value: unknown): Shown | null {
   return shownValues.find((shown) => shown === value) ?? null;
 }
 
+function parseEnd(value: unknown): EndAction | null | undefined {
+  if (value === null || value === undefined) return null;
+  return value === "stop" || value === "remove" ? value : undefined;
+}
+
 function parseRole(value: unknown): Role | null | undefined {
   if (value === null || value === undefined) return null;
   return roles.find((role) => role === value) ?? undefined;
@@ -89,7 +98,7 @@ export function parseLine(value: unknown): AgentLine | null {
   const sessionId = optionalText(value["sessionId"]);
   const attachCommand = optionalText(value["attachCommand"]);
   const resumeCommand = optionalText(value["resumeCommand"]);
-  const endAction = optionalText(value["endAction"]);
+  const endAction = parseEnd(value["endAction"]);
   const parked = optionalText(value["parked"]);
   const runningSinceMs = optionalStamp(value["runningSinceMs"]);
   const shown = parseShown(value["shown"]);
@@ -137,18 +146,8 @@ export function parseLine(value: unknown): AgentLine | null {
   };
 }
 
-export const runningHint = "Há quanto tempo este agente está rodando";
-
 export function runningWords(seconds: number): string {
-  const s = Math.max(0, Math.floor(seconds));
-  if (s < 60) return "agora";
-  if (s < 3600) return `${Math.floor(s / 60)} min`;
-  if (s < 86_400) {
-    const minutes = Math.floor((s % 3600) / 60);
-    const hours = Math.floor(s / 3600);
-    return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`;
-  }
-  return `${Math.floor(s / 86_400)} d ${Math.floor((s % 86_400) / 3600)} h`;
+  return running(Math.max(0, Math.floor(seconds)));
 }
 
 export function lookKey(answer: unknown, now: number): string {
@@ -220,28 +219,11 @@ export function moodOf(shown: Shown): Mood {
 }
 
 export function shownWords(shown: Shown): string {
-  switch (shown) {
-    case "ready":
-      return "pronto";
-    case "working":
-      return "trabalhando";
-    case "waiting":
-      return "esperando";
-    case "needsYou":
-      return "precisa de você";
-    case "asleep":
-      return "dormindo";
-    case "stopped":
-      return "parado";
-    case "failed":
-      return "falhou";
-    case "unknown":
-      return "sem estado";
-  }
+  return agentStates[shown]();
 }
 
 export function shownHint(shown: Shown): string | undefined {
-  return shown === "ready" ? "Aberto, esperando a primeira mensagem." : undefined;
+  return shown === "ready" ? agentStates.readyHint() : undefined;
 }
 
 export function shownTint(shown: Shown): "green" | "orange" | "red" | "gray" {
@@ -262,31 +244,33 @@ export function shownTint(shown: Shown): "green" | "orange" | "red" | "gray" {
 }
 
 export function sessionCount(background: number, terminal: number): string {
-  const sessions = background === 1 ? "1 agente" : `${background} agentes`;
-  if (terminal > 0) return `${sessions} · ${terminal} num terminal`;
-  return background === 0 ? "nenhum agente" : sessions;
+  const agents = agentList.agents({ count: background });
+  if (terminal > 0) return agentList.withTerminal({ agents, open: `${terminal}` });
+  return background === 0 ? agentList.noAgents() : agents;
 }
 
 export type Tally = { name: string; agents: number };
 
 export function agentsLine(here: Tally, away: Tally | null): string {
-  const first = `${here.agents} ${here.agents === 1 ? "agente" : "agentes"} no ${here.name}`;
-  return away ? `${first}, ${away.agents} no ${away.name}.` : `${first}.`;
+  const count = here.agents;
+  return away
+    ? agentList.agentsOnBoth({ count, here: here.name, others: `${away.agents}`, there: away.name })
+    : agentList.agentsOn({ count, there: here.name });
 }
 
 function why(error: unknown): string {
   if (typeof error === "string" && error.trim() !== "") return error;
-  return "A Bridge não conseguiu falar com o núcleo. Feche e abra de novo.";
+  return windowsAgentList.noCore();
 }
 
 export type Copy = { label: string; text: string };
 
 export function copyChoices(line: AgentLine): Copy[] {
   const choices: (Copy | null)[] = [
-    line.attachCommand ? { label: "Copiar comando de abrir", text: line.attachCommand } : null,
-    { label: "Copiar a pasta", text: line.folder },
-    line.sessionId ? { label: "Copiar o id da conversa", text: line.sessionId } : null,
-    line.resumeCommand ? { label: "Copiar comando de retomar", text: line.resumeCommand } : null,
+    line.attachCommand ? { label: windowsAgentList.copyOpen(), text: line.attachCommand } : null,
+    { label: agentList.copyFolder(), text: line.folder },
+    line.sessionId ? { label: agentList.copyConversation(), text: line.sessionId } : null,
+    line.resumeCommand ? { label: agentList.copyResume(), text: line.resumeCommand } : null,
   ];
   return choices.filter((choice): choice is Copy => choice !== null);
 }
@@ -303,8 +287,6 @@ export type AgentActions = {
 };
 
 export type LineNotes = Record<string, Note | undefined>;
-
-const unknownAnswer = "O núcleo respondeu num formato que a tela não conhece.";
 
 export function useAgents(
   every = 10_000,
@@ -332,7 +314,11 @@ export function useAgents(
       const now = Date.now();
       if (!changed.current(lookKey(answer, now))) return;
       const view = parseAgents(answer);
-      setAgents(view ? { state: "seen", view, now } : { state: "failed", why: unknownAnswer });
+      setAgents(
+        view
+          ? { state: "seen", view, now }
+          : { state: "failed", why: windowsAgentList.strangeCore() },
+      );
     } catch (error) {
       const failed = why(error);
       if (!changed.current(`${failedKey}:${failed}`)) return;
@@ -374,7 +360,7 @@ export function useAgents(
       if (line.sessionId)
         void act(line, async () => {
           await invoke("resume_agent", { sessionId: line.sessionId });
-          return { text: "Retomado.", problem: false };
+          return { text: windowsAgentList.resumed(), problem: false };
         });
     },
     terminal: (line) => {
@@ -384,7 +370,7 @@ export function useAgents(
           const opened: unknown = await invoke("open_in_terminal", { shortId });
           return typeof opened === "string"
             ? { text: opened, problem: false }
-            : { text: unknownAnswer, problem: true };
+            : { text: windowsAgentList.strangeCore(), problem: true };
         });
     },
     goToTerminal: (line) => {
@@ -396,7 +382,7 @@ export function useAgents(
           });
           return typeof brought === "string"
             ? { text: brought, problem: false }
-            : { text: unknownAnswer, problem: true };
+            : { text: windowsAgentList.strangeCore(), problem: true };
         });
     },
     end: (line) => {
@@ -411,7 +397,7 @@ export function useAgents(
             else
               setNotes((now) => ({
                 ...now,
-                [line.id]: { text: unknownAnswer, problem: true },
+                [line.id]: { text: windowsAgentList.strangeCore(), problem: true },
               }));
           },
           (error: unknown) =>
@@ -437,7 +423,8 @@ export function useAgents(
       setBusy((now) => new Set(now).add(line.id));
       invoke("end_agent", { shortId })
         .then(
-          (answer) => setNotice(parseNote(answer) ?? { text: unknownAnswer, problem: true }),
+          (answer) =>
+            setNotice(parseNote(answer) ?? { text: windowsAgentList.strangeCore(), problem: true }),
           (error: unknown) => setNotice({ text: why(error), problem: true }),
         )
         .finally(() => {
@@ -455,12 +442,12 @@ export function useAgents(
         () =>
           setNotes((now) => ({
             ...now,
-            [line.id]: { text: `Copiado: ${choice.text}`, problem: false },
+            [line.id]: { text: windowsAgentList.copied({ text: choice.text }), problem: false },
           })),
         () =>
           setNotes((now) => ({
             ...now,
-            [line.id]: { text: "Não consegui copiar.", problem: true },
+            [line.id]: { text: windowsAgentList.notCopied(), problem: true },
           })),
       );
     },

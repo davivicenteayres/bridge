@@ -4,8 +4,8 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::two_computers::{
-    Computer, PROJECT, Place, Programs, Windows, asks_first, given, is_listed, is_untouched, join,
-    seen, step, text, until_true,
+    Computer, PROJECT, Place, Programs, Windows, asks_first, given, is_copied_and_caught,
+    is_listed, is_untouched, join, seen, step, text, until_true,
 };
 
 const ENDS_KEPT: &str = "one\r\ntwo\r\n";
@@ -13,6 +13,8 @@ const ENDS_NEW: &str = "one\r\ntwo\nthree\r\n";
 const BIG: usize = 3 * 1024 * 1024;
 const LITTLE: u64 = 512 * 1024;
 const UNTIL_DIRECT: Duration = Duration::from_secs(60);
+pub(super) const UNTIL_NOTICED: Duration = Duration::from_secs(90);
+pub(super) const UNTIL_BACK: Duration = Duration::from_mins(1);
 const STAYS_RELAYED: Duration = Duration::from_secs(20);
 
 fn relayed() -> u64 {
@@ -99,13 +101,31 @@ fn becomes_direct(home: &mut Computer, on: &str) {
     }
 }
 
-fn router(wanted: &str) {
+pub(super) fn router(wanted: &str) {
     let folder = given("KB_TWO_FOLDER");
     std::fs::write(folder.join("road"), wanted).unwrap();
     until_true("the router changed", || {
         let now = std::fs::read_to_string(folder.join("road-now"));
         now.is_ok_and(|now| now.trim() == wanted)
     });
+}
+
+fn changes_network(home: &mut Computer, on: &str, to: &str, seen_from: &str) {
+    home.forgets_what_was_said();
+    router("away");
+    let took = home.is_told(on, &["none"], UNTIL_NOTICED);
+    step(&format!("sem rede, a tela soube em {took:.0?}"));
+    let asked = home.does(&json!({"agents": {"on": on}}));
+    assert!(
+        asked["done"].is_null(),
+        "it answered with no network: {asked}"
+    );
+    home.forgets_what_was_said();
+    router(to);
+    let seen = std::fs::read_to_string(given("KB_TWO_FOLDER").join("road-seen")).unwrap();
+    assert_eq!(seen.trim(), format!("heard {seen_from}"));
+    let took = home.is_told(on, &["direct", "internet"], UNTIL_BACK);
+    step(&format!("na outra rede, religou sozinho em {took:.0?}"));
 }
 
 fn only_goes_by_the_relay(home: &mut Computer, on: &str) {
@@ -282,9 +302,41 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
     router("direct");
     becomes_direct(&mut home, &on);
 
+    step("o Linux muda de rede com tudo aberto, e volta à de antes");
+    for (to, seen_from) in [("second", "10.88.0.3"), ("first", "10.88.0.2")] {
+        changes_network(&mut home, &on, to, seen_from);
+        assert!(is_listed(&home.reaches(&on), &first));
+        let saying = json!({"agent": first, "text": format!("olá de {to}")});
+        let said = home.does(&json!({"say": {"on": on, "saying": saying}}));
+        assert_eq!(said["done"]["said"], "delivered", "{said}");
+        assert!(server.place.talk(&first).contains(&format!("olá de {to}")));
+    }
+
+    step("a janela verdadeira do Windows mostra o Linux e o agente dele, e deixa de o contar");
+    let name = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap();
+    let [mut home, server] = home.shows_in_the_window(server, name.trim(), "docs-1");
+    assert!(is_listed(&home.reaches(&on), &first));
+
     step("fechar e reabrir os dois, e parar");
     let (mut home, server) = (home.reopens(), server.reopens());
     assert!(is_listed(&home.reaches(&on), &first));
+
+    step("o programa do Windows fechado à força a meio de trazer: o agente fica só no Linux");
+    server.place.write(".claude/settings.json", "{}\n");
+    let code = seen(&mut home, &json!(on), &first);
+    let bring = json!({"bringHere": {"from": on, "agent": first, "landing": here, "code": code}});
+    let errand = home.wants(&bring);
+    let (word, said) = asks_first(&mut home, errand);
+    assert_eq!(word, "ordersClaude", "{said}");
+    let is_awake = |it: Option<Value>| it.is_some_and(|it| !it["pid"].is_null());
+    assert!(!is_awake(server.agent("docs-1")), "it was not halfway");
+    let mut home = home.dies_and_reopens();
+    until_true("the agent is back", || is_awake(server.agent("docs-1")));
+    assert_eq!(server.id_of("docs-1"), first);
+    assert_eq!(home.agent("docs-1"), None);
+    is_untouched(&home);
+    assert!(is_listed(&home.reaches(&on), &first));
+    std::fs::remove_file(there_now.join(".claude/settings.json")).unwrap();
 
     step(
         "sem servidor nem relé: os dois abrem, com os agentes deles, e nenhum tira o outro da lista",
@@ -294,12 +346,21 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
     home.still_has(&on);
     server.still_has(&ours);
     assert_eq!(server.id_of("docs-1"), first);
-    let alone = home.does(&json!({"agents": {"on": on}}));
-    step(&format!(
-        "sem servidor, perguntar ao outro deu {}",
-        alone["done"]["agents"].is_object()
-    ));
-    assert_ne!(alone, "forgotten");
+    step("sem servidor nem relé, abrir no outro, mandar mensagem e parar");
+    assert!(is_listed(&home.reaches(&on), &first));
+    let opened = home.does(&open("sem-servidor"));
+    assert_eq!(opened["done"]["opened"]["name"], "sem-servidor", "{opened}");
+    let alone = server.id_of("sem-servidor");
+    let saying = json!({"agent": alone, "text": "sem ninguém no meio"});
+    let said = home.does(&json!({"say": {"on": on, "saying": saying}}));
+    assert_eq!(said["done"]["said"], "delivered", "{said}");
+    assert!(server.place.talk(&alone).contains("sem ninguém no meio"));
+    let stopped = home.does(&json!({"stop": {"on": on, "agent": {"agent": alone}}}));
+    assert!(stopped["done"]["stopped"].is_object(), "{stopped}");
+    until_true("it stopped with no server", || {
+        let left = server.agent("sem-servidor");
+        left.is_none_or(|it| it["pid"].is_null())
+    });
     router("direct");
     assert!(is_listed(&home.reaches(&on), &first));
     let stopped = home.does(&json!({"stop": {"on": on, "agent": {"agent": first}}}));
@@ -309,11 +370,16 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
         left.is_none_or(|it| it["pid"].is_null())
     });
 
+    let caught = is_copied_and_caught(home, server, &on);
+    let (mut home, mut server, on) = caught.the_good_one_comes_back();
+    let opening = json!({"kind": "claude", "preset": preset, "project": PROJECT, "name": "depois", "message": "olá"});
+    let open = json!({"open": {"on": on, "opening": opening}});
+
     step("esquecer no Linux: o Windows deixa de lhe chegar");
     assert_eq!(server.does(&json!({"forget": {"machine": ours}})), "forgot");
-    assert_eq!(home.does(&open("depois")), "forgotten");
+    assert_eq!(home.does(&open), "forgotten");
     let (mut home, server) = (home.reopens(), server.reopens());
-    let refused = home.does(&open("depois"));
+    let refused = home.does(&open);
     assert!(refused == "noRoad" || refused == "forgotten", "{refused}");
     assert_eq!(server.agent("depois"), None);
 }

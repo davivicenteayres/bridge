@@ -13,6 +13,8 @@ private actor NumberedDesk: HostDesk {
     init() { (events, _) = AsyncStream.makeStream() }
 
     func start() {}
+    func stop() {}
+    func resume() {}
     func number() -> UInt64 {
         last += 1
         return last
@@ -46,7 +48,7 @@ struct HostBoxTests {
     init() throws {
         let resources = URL(filePath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "Resources")
-        phrases = try #require(HostPhrases.load(resources.appending(path: "\(HostPhrases.fileName).json")))
+        phrases = try #require(HostPhrases.load(resources.appending(path: "\(HostPhrases.folder)/\(HostPhrases.fileName).json")))
         server = try #require(HostComputer.demo)
         bridge = try #require(BridgeName(String(repeating: "ab", count: 16)))
     }

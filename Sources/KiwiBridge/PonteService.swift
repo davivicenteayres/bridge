@@ -68,7 +68,7 @@ extension WindowsBridge {
         let stuck = await liveEngine.stuck()
         let ids = Set(stuck.map(\.agent.sessionID))
         let problems = result.filter { !ids.contains($0.key) }.flatMap { session, problems in
-            problems.map { "Travessia \(session.prefix(8)): \($0)" }
+            problems.map { Words.Crossing.ofSession(session: "\(session.prefix(8))", why: $0) }
         }
         let unread = [CrossingStore().unreadLine].compactMap(\.self)
         return CrossingRecovery(
@@ -99,7 +99,7 @@ extension DemoService {
     func resolveCrossing(_ agent: Agent) async -> Result<CrossingAgent, CrossingRefusal> {
         .success(
             CrossingAgent(
-                handle: agent.name, sessionID: "demo-\(agent.pid)", pid: agent.pid, project: agent.project,
+                handle: agent.name, sessionID: "\(agent.pid)-demo", pid: agent.pid, project: agent.project,
                 macFolder: "/Users/dev/code/\(agent.project)", tab: agent.name,
                 filesStay: CommandLine.arguments.contains("--demo-default-folder")))
     }
@@ -168,7 +168,7 @@ extension DemoService {
                 try? await Task.sleep(for: .milliseconds(step == .startOnWindows ? 800 : 260) * self.pace)
                 if Task.isCancelled { stopped = .cancelled; break }
                 if fails, step == .sendCode {
-                    stopped = .failedBack(step, "o branch no Windows tem commits que o do Mac não tem")
+                    stopped = .failedBack(step, Words.Crossing.commitsOnlyWindows)
                     break
                 }
                 done.append(step)
@@ -183,7 +183,7 @@ extension DemoService {
             } else if let record = await state.leave(sessionID) {
                 continuation.yield(.back(record, warnings: []))
             } else {
-                continuation.yield(.stayed(.refused("Esse agente não veio do Windows pela Ponte: não há o que devolver.", twin: false), undoProblems: []))
+                continuation.yield(.stayed(.refused(Words.Crossing.notFromWindows, twin: false), undoProblems: []))
             }
             continuation.finish()
         }
@@ -198,7 +198,7 @@ extension DemoService {
                 StuckCrossing(
                     record: $0,
                     problems: [
-                        "Não desfiz nada: a conversa do \($0.agent.handle) mudou no Mac e no Windows depois da travessia, e desfazer perderia turnos de um dos lados."
+                        Words.Crossing.notUndoneDiverged(agent: $0.agent.handle)
                     ])
             })
     }

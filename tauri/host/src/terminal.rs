@@ -11,6 +11,8 @@ use crate::claude_path::Search;
 use crate::client::System;
 use crate::door::{Knock, NoAnswer, Says, Speaks, Tells};
 use crate::login::Provider;
+use bridge_core::words::erasing::erase_terminal;
+use bridge_core::words::linux::{linux_account, linux_not, linux_start_over, linux_status};
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -18,6 +20,7 @@ pub(crate) mod tests;
 const TRIES: usize = 20;
 const TRIES_EVERY: Duration = Duration::from_millis(100);
 const DIGITS: usize = 6;
+const ASKS_AGAIN: usize = 5;
 
 pub trait Screen {
     fn say(&self, line: &str);
@@ -76,8 +79,8 @@ pub async fn login(
     match one(place, Says::Login { with }, screen).await {
         Some(Done::Entered { name }) => {
             screen.say(&match name {
-                Some(name) => format!("Este computador entrou na conta de {name}."),
-                None => "Este computador entrou na conta.".to_owned(),
+                Some(name) => linux_account::entered_as(&name),
+                None => linux_account::entered().to_owned(),
             });
             Ended::Entered
         }
@@ -94,12 +97,12 @@ pub async fn join(
     loop {
         match one(place, Says::Join, screen).await {
             Some(Done::Joined { .. }) => {
-                screen.say("Os dois computadores estão juntos.");
+                screen.say(linux_account::joined());
                 return Ended::Joined;
             }
             Some(Done::NotDone(Why::NotInAnAccount)) if !has_entered => {
                 has_entered = true;
-                screen.say("Primeiro, este computador entra na sua conta.");
+                screen.say(linux_account::enters_first());
                 if login(place, None, &known, screen).await != Ended::Entered {
                     return Ended::Not;
                 }
@@ -110,83 +113,114 @@ pub async fn join(
 }
 
 pub async fn agrees_to_start_over(screen: &impl Screen) -> bool {
-    screen
-        .say("As pontes deste computador caem, e ele sai da conta. Os agentes abertos continuam.");
-    let typed = screen.ask("Para recomeçar, escreva sim:").await;
-    let agrees = typed.is_some_and(|typed| typed.trim().to_lowercase() == "sim");
+    screen.say(linux_start_over::warns());
+    let typed = screen.ask(linux_start_over::type_yes()).await;
+    let agrees =
+        typed.is_some_and(|typed| matches!(typed.trim().to_lowercase().as_str(), "sim" | "yes"));
     if !agrees {
-        screen.say("Nada mudou.");
+        screen.say(linux_start_over::nothing_changed());
     }
     agrees
 }
 
-pub async fn start_over(place: &Path, screen: &impl Screen) -> Ended {
-    let has_left = match knock(place).await {
-        Err(why) => {
-            screen.say(why_not(why));
-            return Ended::Not;
-        }
-        Ok(knock) => {
-            let (mut hears, mut speaks) = knock.split();
-            speaks.say(&Says::StartOver).await;
-            match hears.next().await {
-                Some(Tells::StartedOver { has_left }) => has_left,
-                Some(Tells::Ended(done)) => return not(Some(done), screen),
-                _ => {
-                    screen.say(
-                        "O bridge-host fechou a meio e não sei se recomeçou. Corra outra vez: bridge-host start-over",
-                    );
-                    return Ended::Not;
-                }
+pub async fn agrees_to_erase(screen: &impl Screen) -> bool {
+    screen.say(erase_terminal::goes());
+    screen.say(erase_terminal::stays());
+    let typed = screen.ask(erase_terminal::type_yes()).await;
+    let agrees =
+        typed.is_some_and(|typed| matches!(typed.trim().to_lowercase().as_str(), "sim" | "yes"));
+    if !agrees {
+        screen.say(linux_start_over::nothing_changed());
+    }
+    agrees
+}
+
+async fn asks_to_start_over(
+    place: &Path,
+    anyway: bool,
+    screen: &impl Screen,
+) -> Result<bool, Ended> {
+    let mut first = Says::StartOver;
+    for _ in 0..ASKS_AGAIN {
+        let knock = match knock(place).await {
+            Ok(knock) => knock,
+            Err(why) => {
+                screen.say(why_not(why));
+                return Err(Ended::Not);
+            }
+        };
+        let (mut hears, mut speaks) = knock.split();
+        speaks.say(&first).await;
+        let asks = match hears.next().await {
+            Some(Tells::StartedOver { has_left }) => return Ok(has_left),
+            Some(Tells::Ended(done)) => return Err(not(Some(done), screen)),
+            Some(Tells::AsksFirst(asks)) => asks,
+            _ => {
+                screen.say(linux_start_over::cut_halfway());
+                return Err(Ended::Not);
+            }
+        };
+        asks.lines.iter().for_each(|it| screen.say(it));
+        if !anyway {
+            let says = decides(linux_start_over::anyway(), screen).await;
+            if says != Some(true) {
+                screen.say(if says.is_none() {
+                    linux_start_over::nobody_to_ask()
+                } else {
+                    linux_start_over::nothing_changed()
+                });
+                return Err(Ended::Not);
             }
         }
-    };
-    screen.say("Este computador recomeçou, e as pontes dele caíram.");
-    if !has_left {
-        screen.say("O servidor não respondeu, por isso o antigo ainda aparece na conta.");
+        first = Says::StartOverAnyway { seen: asks.seen };
     }
-    screen.say(
-        "Nos seus outros computadores ele ainda aparece, sem ligação. Escolha Esquecer nele, em cada um, antes de juntar de novo.",
-    );
-    screen.say("Para juntar este de novo: bridge-host join");
+    screen.say(linux_start_over::keeps_changing());
+    Err(Ended::Not)
+}
+
+pub async fn start_over(place: &Path, anyway: bool, screen: &impl Screen) -> Ended {
+    let has_left = match asks_to_start_over(place, anyway, screen).await {
+        Ok(has_left) => has_left,
+        Err(ended) => return ended,
+    };
+    screen.say(linux_start_over::done());
+    if !has_left {
+        screen.say(linux_start_over::still_in_the_account());
+    }
+    screen.say(linux_start_over::forget_it());
+    screen.say(linux_start_over::join_again());
     Ended::StartedOver
 }
 
 pub fn say_search(search: &Search, joins: bool, screen: &impl Screen) {
     match search {
         Search::Found(_) if joins => {}
-        Search::Found(place) => screen.say(&format!("Achei o Claude em {}.", place.display())),
-        Search::OthersMayChange(place) => screen.say(&format!(
-            "Achei o Claude em {}, mas outros usuários deste computador podem alterá-lo, e por isso não o uso.",
-            place.display()
+        Search::Found(place) => {
+            screen.say(&linux_status::found_claude(&place.display().to_string()))
+        }
+        Search::OthersMayChange(place) => screen.say(&linux_status::others_may_change(
+            &place.display().to_string(),
         )),
-        Search::Nowhere if joins => screen.say(
-            "Não achei o Claude neste computador. A ponte fica feita, mas os agentes só aparecem com ele. Depois de o instalar, corra bridge-host find-claude.",
-        ),
-        Search::Nowhere => screen.say(
-            "Não achei o Claude neste computador. Depois de o instalar, corra outra vez: bridge-host find-claude",
-        ),
+        Search::Nowhere if joins => screen.say(linux_status::nowhere_joining()),
+        Search::Nowhere => screen.say(linux_status::nowhere()),
     }
 }
-
-const ONLY_GITHUB: &str = "Entrar com o GitHub, a única entrada que o servidor tem. Se nos outros computadores você entrou com o Google, esta é outra conta.";
-const UNTOLD: &str = "Não consegui saber que entradas o servidor tem. Vou pelo GitHub; para entrar com o Google: bridge-host login google";
 
 async fn provider(known: &[Provider], screen: &impl Screen) -> Option<Provider> {
     if !known.contains(&Provider::Google) {
         screen.say(if known.is_empty() {
-            UNTOLD
+            linux_account::untold()
         } else {
-            ONLY_GITHUB
+            linux_account::only_github()
         });
         return Some(Provider::GitHub);
     }
     loop {
-        let typed = screen.ask("Entrar com: 1 GitHub, 2 Google.").await?;
+        let typed = screen.ask(linux_account::which()).await?;
         match typed.trim().to_lowercase().as_str() {
             "1" | "github" => return Some(Provider::GitHub),
             "2" | "google" => return Some(Provider::Google),
-            _ => screen.say("Digite 1 ou 2."),
+            _ => screen.say(linux_account::one_or_two()),
         }
     }
 }
@@ -197,10 +231,10 @@ pub async fn yes(question: &str, screen: &impl Screen) -> bool {
 
 pub async fn decides(question: &str, screen: &impl Screen) -> Option<bool> {
     loop {
-        let typed = screen.ask(&format!("{question} (s/n)")).await?;
+        let typed = screen.ask(&linux_account::yes_or_no(question)).await?;
         match typed.trim().to_lowercase().as_str() {
-            "s" | "sim" => return Some(true),
-            "n" | "não" | "nao" => return Some(false),
+            "s" | "sim" | "y" | "yes" => return Some(true),
+            "n" | "não" | "nao" | "no" => return Some(false),
             _ => {}
         }
     }
@@ -219,16 +253,12 @@ pub async fn knock(place: &Path) -> Result<Knock, NoAnswer> {
     Err(why)
 }
 
-pub const fn why_not(why: NoAnswer) -> &'static str {
+pub fn why_not(why: NoAnswer) -> &'static str {
     match why {
-        NoAnswer::NobodyThere => "O bridge-host fechou. Tente outra vez.",
-        NoAnswer::NotUs => {
-            "Quem responde aqui não é o seu usuário. Nada foi feito, e nada foi digitado para ele."
-        }
-        NoAnswer::Busy => "Já há outro terminal juntando ou entrando neste computador.",
-        NoAnswer::OtherVersion => {
-            "O serviço aberto é de outra versão. Abra-o outra vez: systemctl --user restart bridge-host"
-        }
+        NoAnswer::NobodyThere => linux_not::nobody_there(),
+        NoAnswer::NotUs => linux_not::not_us(),
+        NoAnswer::Busy => linux_not::door_busy(),
+        NoAnswer::OtherVersion => linux_not::other_version(),
     }
 }
 
@@ -240,7 +270,7 @@ async fn one(place: &Path, first: Says, screen: &impl Screen) -> Option<Done> {
             return None;
         }
     };
-    screen.say("Falando com o servidor…");
+    screen.say(linux_account::talking());
     let (mut hears, mut speaks) = knock.split();
     let (tells, mut told) = mpsc::unbounded_channel();
     let listens = async move {
@@ -285,104 +315,85 @@ async fn talk(
         match what {
             Tells::Code(code) => {
                 let minutes = code.life / 60;
-                screen.say(&format!(
-                    "Abra {} em qualquer aparelho e digite este código: {}",
-                    code.page, code.code
-                ));
-                screen.say(&format!(
-                    "Vale {minutes} minutos. Nunca digite um código que outra pessoa mandou."
+                screen.say(&linux_account::open_page(&code.page, &code.code));
+                screen.say(&linux_account::lasts(
+                    usize::try_from(minutes).unwrap_or(usize::MAX),
                 ));
             }
             Tells::WaitsForOther => {
-                screen.say("À espera do outro computador, até 5 minutos.");
-                screen.say("Nele, abra a Bridge, na aba Ponte, e escolha \"Juntar computador\".");
+                screen.say(linux_account::waits_for_other());
+                screen.say(linux_account::on_the_other());
             }
             Tells::Met { number, with, .. } => {
                 let system = match with.says_it_is {
-                    System::Mac => "um Mac",
-                    System::Windows => "um Windows",
-                    System::Linux => "um Linux",
-                    System::Unknown => "um computador",
+                    System::Mac => linux_account::a_mac(),
+                    System::Windows => linux_account::a_windows(),
+                    System::Linux => linux_account::a_linux(),
+                    System::Unknown => linux_account::a_computer(),
                 };
-                screen.say(&format!("Encontrei {system} da sua conta."));
-                screen.say(&format!("Digite no outro computador este número: {number}"));
-                screen.say("Digite aqui só um número que você está vendo num computador seu.");
+                screen.say(&linux_account::met(system));
+                screen.say(&linux_account::type_there(&number));
+                screen.say(linux_account::type_only_yours());
                 asks = true;
             }
-            Tells::WaitsForTheirYes => screen.say("À espera do sim no outro computador."),
-            Tells::WaitsForAVouch => screen.say(
-                "Este Servidor já tem outro computador ligado. Agora abra a Bridge nesse e digite lá o número que o computador novo mostra.",
-            ),
+            Tells::WaitsForTheirYes => screen.say(linux_account::waits_for_their_yes()),
+            Tells::WaitsForAVouch => screen.say(linux_account::waits_for_a_vouch()),
             Tells::Ended(done) => return Some(done),
-            Tells::Open { .. } | Tells::Busy | Tells::StartedOver { .. } | Tells::Ready(_) => {}
+            Tells::Open { .. }
+            | Tells::Busy
+            | Tells::StartedOver { .. }
+            | Tells::AsksFirst(_)
+            | Tells::Ready(_)
+            | Tells::Closed
+            | Tells::Moving => {}
         }
     }
 }
 
 async fn number(screen: &impl Screen) -> Option<String> {
     loop {
-        let typed = screen.ask("O número que o outro mostra:").await?;
+        let typed = screen.ask(linux_account::their_number()).await?;
         let digits: String = typed.chars().filter(|it| !it.is_whitespace()).collect();
         if digits.len() == DIGITS && digits.bytes().all(|it| it.is_ascii_digit()) {
             return Some(digits);
         }
-        screen.say("São 6 algarismos.");
+        screen.say(linux_account::six_digits());
     }
 }
 
 fn not(done: Option<Done>, screen: &impl Screen) -> Ended {
     match done {
         Some(Done::NotDone(why)) => screen.say(said(why)),
-        Some(Done::GivenUp) => screen.say("Desistiu. Nada mudou."),
-        Some(_) => screen.say(
-            "A ligação caiu a meio e não sei se ficou feito. Veja na Bridge do outro computador.",
-        ),
+        Some(Done::GivenUp) => screen.say(linux_account::gave_up()),
+        Some(_) => screen.say(linux_account::cut_halfway()),
         None => {}
     }
     Ended::Not
 }
 
-const fn said(why: Why) -> &'static str {
+fn said(why: Why) -> &'static str {
     match why {
-        Why::NoServer => "Esta versão do bridge-host ainda não tem login.",
-        Why::NoAnswer => "O servidor da Bridge não respondeu. Veja a internet e tente outra vez.",
-        Why::ProviderBusy | Why::ProviderNoAnswer => {
-            "O GitHub ou o Google não respondeu. Tente daqui a pouco."
-        }
-        Why::ProviderClosed => {
-            "Esta entrada ainda não está disponível. Use a outra: bridge-host login"
-        }
-        Why::Expired => "O tempo acabou. Nada mudou; comece de novo.",
-        Why::SaidNo => "O login foi recusado na página. Nada mudou.",
-        Why::Busy => "Há outro pedido a andar. Tente daqui a pouco.",
-        Why::InAnotherAccount | Why::AnotherAccount => {
-            "Este computador já está noutra conta. Para trocar, corra bridge-host start-over e junte de novo."
-        }
-        Why::NotOpenYet => "A Bridge ainda não está aberta a novas contas.",
-        Why::NotInAnAccount => "Este computador ainda não está na conta: bridge-host login",
-        Why::TwoOthers => "Há mais de um computador à espera. Deixe só o que quer juntar.",
-        Why::OnlyReceives => {
-            "Os dois computadores só recebem. Junte este com um Mac ou um Windows com a Bridge."
-        }
-        Why::WrongNumber => {
-            "Os números não são iguais. Nada foi ligado. Se foi engano, comece de novo nos dois."
-        }
-        Why::WrongNumberThere => {
-            "O número digitado no outro computador não confere. Nada foi ligado. Comece de novo nos dois."
-        }
-        Why::NotVouched => "Disseram que não no computador que já estava ligado. Nada foi ligado.",
-        Why::OtherStopped => "O outro computador parou. Nada foi ligado.",
-        Why::NotAccepted => "O outro computador não aceitou. Nada foi ligado.",
-        Why::Incomplete => {
-            "Este aceitou, mas não sei se o outro terminou. Veja nele e, se for preciso, junte os dois de novo."
-        }
-        Why::ForgottenHere | Why::Forgotten => {
-            "Este computador foi esquecido na sua conta. Para voltar, corra bridge-host start-over e junte de novo."
-        }
-        Why::Moving => "Há um agente mudando de computador. Espere ele chegar e tente de novo.",
-        Why::TooManyMachines | Why::TooManyToday | Why::TooManyTries => {
-            "Foram tentativas ou computadores demais. Tente mais tarde."
-        }
-        _ => "Não deu certo, e nada mudou. Tente outra vez.",
+        Why::NoServer => linux_not::no_server(),
+        Why::NoAnswer => linux_not::no_answer(),
+        Why::ProviderBusy | Why::ProviderNoAnswer => linux_not::provider_no_answer(),
+        Why::ProviderClosed => linux_not::provider_closed(),
+        Why::Expired => linux_not::expired(),
+        Why::SaidNo => linux_not::said_no(),
+        Why::Busy => linux_not::busy(),
+        Why::InAnotherAccount | Why::AnotherAccount => linux_not::another_account(),
+        Why::NotOpenYet => linux_not::not_open_yet(),
+        Why::NotInAnAccount => linux_not::not_in_an_account(),
+        Why::TwoOthers => linux_not::two_others(),
+        Why::OnlyReceives => linux_not::only_receives(),
+        Why::WrongNumber => linux_not::wrong_number(),
+        Why::WrongNumberThere => linux_not::wrong_number_there(),
+        Why::NotVouched => linux_not::not_vouched(),
+        Why::OtherStopped => linux_not::other_stopped(),
+        Why::NotAccepted => linux_not::not_accepted(),
+        Why::Incomplete => linux_not::incomplete(),
+        Why::ForgottenHere | Why::Forgotten => linux_not::forgotten(),
+        Why::Moving => linux_not::moving(),
+        Why::TooManyMachines | Why::TooManyToday | Why::TooManyTries => linux_not::too_many(),
+        _ => linux_not::other(),
     }
 }

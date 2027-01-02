@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -7,7 +8,7 @@ use bridge_core::autostart::{
 };
 use bridge_core::instance::Alone;
 use bridge_core::log::{self, Area, Level, exit_reason};
-use bridge_core::tray_menu::{TrayAsk, TrayAskMessage, TrayAsks, quit_text};
+use bridge_core::tray_menu::{Leaving, TrayAsk, TrayAskMessage, TrayAsks, open_text, quit_text};
 use tauri::ipc::Channel;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -21,6 +22,9 @@ const WINDOW: &str = "main";
 const OPEN: &str = "abrir";
 const MODE: &str = "modo";
 const QUIT: &str = "sair";
+const TRAY: &str = "bridge";
+
+static IS_ASKING: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
 pub struct Tray(AtomicBool);
@@ -41,7 +45,7 @@ impl PageHidden {
 pub struct ModeItem(Mutex<Option<MenuItem<Wry>>>);
 
 #[derive(Default)]
-pub struct QuitItem(Mutex<Option<MenuItem<Wry>>>);
+pub struct OthersItems(Mutex<Vec<MenuItem<Wry>>>);
 
 #[derive(Default)]
 pub struct Asks(Mutex<TrayAsks<Channel<TrayAskMessage>>>);
@@ -84,23 +88,43 @@ pub fn refresh_mode(app: &AppHandle) {
     }
 }
 
-fn refresh_quit(app: &AppHandle) {
-    let answers = app
-        .try_state::<Host>()
-        .is_some_and(|host| host.answers_others());
-    let item = app.try_state::<QuitItem>().and_then(|item| {
-        item.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-    });
-    if let Some(item) = item
-        && let Err(error) = item.set_text(quit_text(answers))
-    {
+pub fn refresh_others_soon(app: &AppHandle) {
+    let tray = app.clone();
+    log_if_wrong(app.run_on_main_thread(move || refresh_others(&tray)));
+}
+
+fn refresh_others(app: &AppHandle) {
+    let host = app.try_state::<Host>();
+    let says = host.as_ref().map(|host| host.others());
+    let Some(others) = says else { return };
+    let item = |id: &str| {
+        let items = app.try_state::<OthersItems>()?;
+        let items = items.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let found = items.iter().find(|item| item.id().as_ref() == id);
+        let found = found.cloned();
+        drop(items);
+        found
+    };
+    let texts = [
+        (QUIT, quit_text(others.answers)),
+        (OPEN, open_text(others.waits.is_some())),
+    ];
+    for (id, text) in texts {
+        if let Some(item) = item(id) {
+            log_if_wrong(item.set_text(text));
+        }
+    }
+    if let Some(tray) = app.tray_by_id(TRAY) {
+        log_if_wrong(tray.set_tooltip(Some(others.line)));
+    }
+}
+
+fn log_if_wrong(done: tauri::Result<()>) {
+    if let Err(error) = done {
         log::write(
             Level::Error,
             Area::App,
-            &format!("Não deu pra trocar o item Sair da bandeja: {error}"),
+            &format!("Não deu pra atualizar a bandeja: {error}"),
         );
     }
 }
@@ -113,7 +137,7 @@ pub fn ask_from_tray(app: &AppHandle) {
     log::write(
         Level::Info,
         Area::App,
-        &format!("Pela bandeja: {}.", ask.item_text()),
+        &format!("Pela bandeja: {}.", ask.in_the_log()),
     );
     if let Some(asks) = app.try_state::<Asks>() {
         asks.0
@@ -152,6 +176,11 @@ pub fn show(app: &AppHandle) {
     }
 }
 
+pub fn is_in_front(app: &AppHandle) -> bool {
+    app.get_webview_window(WINDOW)
+        .is_some_and(|window| window.is_focused().unwrap_or(false))
+}
+
 fn hide(window: &WebviewWindow) -> tauri::Result<()> {
     let page: &Webview = window.as_ref();
     if let Err(error) = page.hide() {
@@ -170,22 +199,67 @@ fn begin_closing(app: &AppHandle) {
     }
 }
 
-fn install(app: &AppHandle) -> tauri::Result<(MenuItem<Wry>, MenuItem<Wry>)> {
-    let open = MenuItem::with_id(app, OPEN, "Abrir a Bridge", true, None::<&str>)?;
+fn leave(app: &AppHandle) {
+    begin_closing(app);
+    app.exit(0);
+}
+
+fn ask_then_quit(app: &AppHandle) {
+    let told = app.path().data_dir().ok();
+    let told = told.map(|data| data.join("KiwiBridge").join("told-leaving"));
+    let was_told = told.as_deref().is_some_and(Path::exists);
+    let leaving = app
+        .try_state::<Host>()
+        .map_or(Leaving::AtOnce, |host| host.leaving(was_told));
+    let Some(question) = leaving.asks() else {
+        return leave(app);
+    };
+    if IS_ASKING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let leaves = says_yes("Bridge", question);
+        IS_ASKING.store(false, Ordering::SeqCst);
+        if !leaves {
+            return;
+        }
+        if leaving == Leaving::TellsTheOthers
+            && let Some(Err(error)) = told.map(|told| std::fs::write(told, ""))
+        {
+            log::write(
+                Level::Error,
+                Area::App,
+                &format!("Não guardei que o aviso de sair já foi dado: {error}"),
+            );
+        }
+        leave(&app);
+    });
+}
+
+#[cfg(windows)]
+fn says_yes(title: &str, question: &str) -> bool {
+    bridge_win_sys::says_yes(title, question)
+}
+
+#[cfg(not(windows))]
+const fn says_yes(_title: &str, _question: &str) -> bool {
+    true
+}
+
+fn install(app: &AppHandle) -> tauri::Result<(MenuItem<Wry>, Vec<MenuItem<Wry>>)> {
+    let open = MenuItem::with_id(app, OPEN, open_text(false), true, None::<&str>)?;
     let mode = MenuItem::with_id(app, MODE, TrayAsk::Free.item_text(), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, QUIT, quit_text(false), true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &mode, &quit])?;
-    let mut tray = TrayIconBuilder::with_id("bridge")
+    let mut tray = TrayIconBuilder::with_id(TRAY)
         .tooltip("Bridge")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             OPEN => show(app),
             MODE => ask_from_tray(app),
-            QUIT => {
-                begin_closing(app);
-                app.exit(0);
-            }
+            QUIT => ask_then_quit(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -199,17 +273,19 @@ fn install(app: &AppHandle) -> tauri::Result<(MenuItem<Wry>, MenuItem<Wry>)> {
                     (MouseButton::Left, MouseButtonState::Up) => show(tray.app_handle()),
                     (MouseButton::Right, MouseButtonState::Down) => {
                         refresh_mode(tray.app_handle());
-                        refresh_quit(tray.app_handle());
+                        refresh_others(tray.app_handle());
                     }
                     _ => {}
                 }
+            } else if let TrayIconEvent::Enter { .. } = event {
+                refresh_others(tray.app_handle());
             }
         });
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
-    Ok((mode, quit))
+    Ok((mode, vec![open, quit]))
 }
 
 pub fn start(app: &AppHandle, demo: bool) {
@@ -219,12 +295,15 @@ pub fn start(app: &AppHandle, demo: bool) {
         starts_in_the_tray(std::env::args()),
     );
     let mode_item = ModeItem::default();
-    let quit_item = QuitItem::default();
+    let others_items = OthersItems::default();
     let has_tray = wanted
         && match install(app) {
-            Ok((mode, quit)) => {
+            Ok((mode, others)) => {
                 *mode_item.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(mode);
-                *quit_item.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(quit);
+                *others_items
+                    .0
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) = others;
                 true
             }
             Err(error) => {
@@ -241,7 +320,7 @@ pub fn start(app: &AppHandle, demo: bool) {
     app.manage(Tray(AtomicBool::new(has_tray)));
     app.manage(PageHidden::default());
     app.manage(mode_item);
-    app.manage(quit_item);
+    app.manage(others_items);
     app.manage(Asks::default());
     if wanted && !has_tray && starts_in_the_tray(std::env::args()) {
         show(app);

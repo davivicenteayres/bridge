@@ -12,10 +12,12 @@ use tokio::time::{Instant, sleep};
 
 use crate::about_you::{AboutYou, Entered};
 use crate::client::{Line, Nothing, Server, ServerError, System, Unanswered, Web};
+#[cfg(unix)]
+use crate::in_the_way::Asks;
 use crate::inside::{Inside, Word};
 use crate::joins::{Joins, of_list};
 use crate::keyring::Keyring;
-use crate::login::page::{DELETE, LOGIN, Words};
+use crate::login::page::{Words, after_deleting, after_login};
 use crate::login::{Code, LoginError, Proof, Provider, through_the_browser};
 use crate::peers::MachineId;
 use crate::roster::{Roster, RosterError};
@@ -31,8 +33,9 @@ const LONGEST_NAME: usize = 100;
 
 pub type Signs = Box<dyn Fn(&str) -> Vec<u8> + Send + Sync>;
 
-pub type StartsOver =
-    Box<dyn Fn() -> Pin<Box<dyn Future<Output = Result<(), RosterError>> + Send>> + Send + Sync>;
+pub type StartsOver = Box<dyn Fn(Option<String>) -> Started + Send + Sync>;
+
+type Started = Pin<Box<dyn Future<Output = Result<(), RosterError>> + Send>>;
 
 #[cfg(unix)]
 pub type Looks =
@@ -43,16 +46,20 @@ pub struct Here {
     pub joins: Joins<Web, Arc<Mutex<Roster<Keyring>>>>,
     pub entered: Arc<Notify>,
     pub starts_over: StartsOver,
+    #[cfg(unix)]
+    pub asks_first: Box<dyn Fn() -> Option<Asks> + Send + Sync>,
     pub about: Option<Arc<AboutYou>>,
     pub inside: Option<Arc<Inside>>,
     #[cfg(unix)]
     pub looks: Looks,
+    #[cfg(unix)]
+    pub closes: Box<dyn Fn() -> bool + Send + Sync>,
     pub vouches: Option<Arc<Vouches<Keyring>>>,
 }
 
 impl Here {
-    pub async fn switch_account(&self) -> Result<bool, Why> {
-        (self.starts_over)().await.map_err(of_list)?;
+    pub async fn switch_account(&self, seen: Option<String>) -> Result<bool, Why> {
+        (self.starts_over)(seen).await.map_err(of_list)?;
         if let Some(about) = &self.about {
             about.is_over();
         }
@@ -256,7 +263,14 @@ impl<L: Line> Desk<L> {
         is_given_up: impl Fn() -> bool,
     ) -> Done {
         let system = Some(System::here());
-        let ended = self.browser("login-finish", LOGIN, with, system, opens, is_given_up);
+        let ended = self.browser(
+            "login-finish",
+            after_login(),
+            with,
+            system,
+            opens,
+            is_given_up,
+        );
         self.entered(ended.await, with).await
     }
 
@@ -365,7 +379,7 @@ impl<L: Line> Desk<L> {
         opens: impl Fn(String),
         is_given_up: impl Fn() -> bool,
     ) -> Done {
-        let ended = self.browser("delete", DELETE, with, None, opens, is_given_up);
+        let ended = self.browser("delete", after_deleting(), with, None, opens, is_given_up);
         let done = self.deleted(ended.await).await;
         if done == Done::AccountDeleted {
             if let Some(about) = &self.about {

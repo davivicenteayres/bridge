@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useState } from "react";
 import type { MacView } from "./macView.ts";
+import { starting } from "../words/computers.ts";
+import { buttons } from "../words/shared.ts";
 
 export type StartForm = {
   preset: string;
@@ -10,21 +12,46 @@ export type StartForm = {
 };
 
 export const startTexts = {
-  button: "Agente",
-  title: "Novo agente no Mac",
-  lead: "Abre em segundo plano no Mac, com um preset que o Mac deixa abrir de fora.",
-  preset: "Preset",
-  project: "Pasta",
-  standard: (folder: string) => `Pasta padrão (${folder})`,
-  name: "Nome",
-  nameHint: "automático",
-  message: "Mensagem inicial",
-  messageNote: "Opcional. Vazia, o agente abre e espera.",
-  open: "Abrir",
-  cancel: "Cancelar",
-  badName:
-    "O nome usa só letras, números, ponto, hífen e sublinhado, até 64, e não começa com - nem com ponto.",
-  failed: "A Bridge não conseguiu pedir o agente ao Mac.",
+  get button() {
+    return starting.button();
+  },
+  get title() {
+    return starting.title();
+  },
+  get lead() {
+    return starting.lead();
+  },
+  get preset() {
+    return starting.preset();
+  },
+  get project() {
+    return starting.folder();
+  },
+  get name() {
+    return starting.name();
+  },
+  get nameHint() {
+    return starting.nameHint();
+  },
+  get message() {
+    return starting.message();
+  },
+  get messageNote() {
+    return starting.messageNote();
+  },
+  get open() {
+    return starting.open();
+  },
+  get badName() {
+    return starting.badName();
+  },
+  get failed() {
+    return starting.failed();
+  },
+  get cancel() {
+    return buttons.cancel();
+  },
+  standard: (folder: string) => starting.standard({ folder }),
 };
 
 export function canStart(mac: MacView | null): boolean {

@@ -3,9 +3,9 @@ import BridgeCore
 import Observation
 
 extension HostComputer: Identifiable {
-    static let another = "outro computador"
+    static var another: String { Words.People.another }
     static let demo = HostMachine(String(repeating: "02", count: 32)).map {
-        HostComputer(machine: $0, name: "Servidor", system: .linux, controls: false, waiting: false)
+        HostComputer(machine: $0, name: Words.DemoNames.server, system: .linux, controls: false, waiting: false)
     }
 
     public var id: String { machine.text }
@@ -41,6 +41,7 @@ struct HostWarning: Equatable, Identifiable {
     private(set) var errands = HostErrands()
     private(set) var computers: [HostComputer] = []
     private(set) var lists: [HostMachine: HostAgentList] = [:]
+    private(set) var listedAt: [HostMachine: Date] = [:]
     private(set) var lookProblems: [HostMachine: String] = [:]
     private(set) var withoutClaude: Set<HostMachine> = []
     private(set) var paths: [HostMachine: HostPath] = [:]
@@ -60,6 +61,8 @@ struct HostWarning: Equatable, Identifiable {
     private var following: Task<Void, Never>?
     private var watching: Task<Void, Never>?
     private var askingAgain: Task<Void, Never>?
+    @ObservationIgnored var erases: (() async -> Erasing.Told)?
+    @ObservationIgnored var endsTheRest: (() async -> Void)?
     @ObservationIgnored private(set) var account: AccountModel?
 
     init(desk: any HostDesk, phrases: HostPhrases) {
@@ -74,7 +77,7 @@ struct HostWarning: Equatable, Identifiable {
     static func here(
         in folder: URL = .applicationSupportDirectory.appending(path: "KiwiBridge/computers"),
         program: URL? = Bundle.main.url(forAuxiliaryExecutable: "bridge-host"),
-        phrases: HostPhrases? = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json")),
+        phrases: HostPhrases? = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json", subdirectory: HostPhrases.folder)),
         accounts: HostAccounts? = HostAccounts(Bundle.main.object(forInfoDictionaryKey: "KBAccounts") as? String)
     ) -> HostModel? {
         guard let program, let phrases else { return nil }
@@ -85,6 +88,9 @@ struct HostWarning: Equatable, Identifiable {
             open: { joining in HostTalk.open(program, joining: joining, keys: keys, accounts: accounts) { BridgeLog.write(.info, .elo, $0) } })
         let model = HostModel(desk: keeper, phrases: phrases)
         asker.model = model
+        model.erases = { await Erasing.run(program) }
+        let data = folder.deletingLastPathComponent().deletingLastPathComponent()
+        model.endsTheRest = { if Erasing.hasRest(in: data) { await Erasing.endTheRest(program) } }
         if accounts != nil {
             model.hasAccounts()
             model.account?.asksLogins = { HostLogins.ask(program) }
@@ -100,7 +106,20 @@ struct HostWarning: Equatable, Identifiable {
         account?.look()
     }
 
+    func eraseHere() async -> Erasing.Told {
+        guard let erases else { return .stayed([Words.EraseTold.notOpened]) }
+        await desk.stop()
+        let log = BridgeLog.stop()
+        let told = await erases()
+        if case .stayed = told {
+            if let log { BridgeLog.start(log) }
+            await desk.resume()
+        }
+        return told
+    }
+
     func follow() async {
+        await endsTheRest?()
         await desk.start()
         for await event in desk.events { hear(event) }
     }
@@ -109,10 +128,21 @@ struct HostWarning: Equatable, Identifiable {
         computers.contains { !$0.waiting } && ComputerHub.cutWord(account?.standing ?? .fine) == nil
     }
 
+    var inSight: String? { InSight.line(computers, paths: paths, standing: account?.standing ?? .fine) }
+
+    var isMoving: Bool {
+        computers.flatMap { errands(with: $0.machine) }.contains { one in
+            switch one.request {
+            case .sendAway, .bringHere: !one.isOver
+            default: false
+            }
+        }
+    }
+
     func name(of machine: HostMachine) -> String { computers.first { $0.machine == machine }?.called ?? HostComputer.another }
 
     private func shown(_ who: HostWho?) -> HostShown {
-        guard let who else { return HostShown(agent: "um agente", there: HostComputer.another) }
+        guard let who else { return HostShown(agent: Words.People.someAgent, there: HostComputer.another) }
         let computer = computers.first { $0.machine == who.machine }
         return HostShown(agent: who.shown.agent, there: computer?.name ?? who.shown.there)
     }
@@ -138,7 +168,7 @@ struct HostWarning: Equatable, Identifiable {
     var unreadable: Int { errands.inSight.contains { !$0.isOver && $0.request == .setUnreadableAside } ? 0 : keptUnreadable }
 
     func shown(_ stuck: HostStuck) -> HostShown {
-        HostShown(agent: stuck.name ?? "um agente", there: name(of: stuck.with))
+        HostShown(agent: stuck.name ?? Words.People.someAgent, there: name(of: stuck.with))
     }
 
     func unstick(_ stuck: HostStuck) { ask(stuck.request, shown(stuck)) }
@@ -156,10 +186,10 @@ struct HostWarning: Equatable, Identifiable {
 
         var line: String {
             switch self {
-            case .waits: "Um pedido no Windows espera a sua resposta."
-            case .going: "Um pedido no Windows ainda está em andamento."
-            case .over: "Um pedido no Windows terminou. Veja o resultado."
-            case .draft: "Você começou uma mensagem para um agente do Windows."
+            case .waits: Words.DoingElsewhere.waits
+            case .going: Words.DoingElsewhere.going
+            case .over: Words.DoingElsewhere.over
+            case .draft: Words.DoingElsewhere.draft
             }
         }
     }
@@ -329,6 +359,7 @@ struct HostWarning: Equatable, Identifiable {
                 if case .done(.notDone(let why)) = errand.ended, why.isNoClaude { withoutClaude.insert(machine) }
                 if case .done(.agents(let list)) = errand.ended {
                     lists[machine] = list
+                    listedAt[machine] = .now
                     lookProblems[machine] = nil
                 } else {
                     lookProblems[machine] = line(errand)
@@ -337,7 +368,7 @@ struct HostWarning: Equatable, Identifiable {
             if case .crossings(let known) = errand.ended {
                 (kept, keptUnreadable, keptAside) = (known.stuck, known.unreadable, known.kept)
                 for crossing in known.known {
-                    let shown = HostShown(agent: crossing.landing?.name ?? "um agente", there: HostComputer.another)
+                    let shown = HostShown(agent: crossing.landing?.name ?? Words.People.someAgent, there: HostComputer.another)
                     errands.name(crossing.id, HostWho(shown, on: crossing.with))
                 }
             }

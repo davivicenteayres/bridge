@@ -198,7 +198,7 @@ fn nothing_opens_without_a_list_until_there_is_one() {
     let asked = Instant::now();
     assert_eq!(
         kept.keeper.ask(1, &json!("crossings")),
-        Err(Unasked::NotOpen)
+        Err(Unasked::NothingKept)
     );
     assert!(asked.elapsed() < Duration::from_secs(5));
     assert_eq!(kept.times_opened(), 0);
@@ -208,6 +208,18 @@ fn nothing_opens_without_a_list_until_there_is_one() {
     kept.keeper.wake();
     assert_eq!(kept.keeper.ask(1, &json!("crossings")), Ok(()));
     assert_eq!(kept.times_opened(), 1);
+}
+
+#[test]
+fn someone_in_an_account_without_a_computer_opens_it_too() {
+    let kept = Kept::with(&format!("{READY}; cat"), false);
+    std::fs::write(kept.folder.join(ABOUT_YOU), "{}").unwrap();
+    kept.keeper.wake();
+    assert_eq!(kept.next(), Told::Ready);
+    assert_eq!(kept.keeper.ask(1, &json!("account")), Ok(()));
+    assert_eq!(kept.times_opened(), 1);
+    let arguments = std::fs::read_to_string(kept.folder.join("opened")).unwrap();
+    assert_eq!(arguments, "x\n");
 }
 
 #[test]
@@ -282,6 +294,17 @@ fn stopping_closes_the_host_for_good() {
     kept.keeper.wake();
     std::thread::sleep(Duration::from_millis(200));
     assert_eq!(kept.times_opened(), 1);
+}
+
+#[test]
+fn a_host_stopped_for_something_that_was_refused_opens_again() {
+    let kept = Kept::with(&format!("{READY}; cat >/dev/null"), true);
+    kept.keeper.wake();
+    assert_eq!(kept.next(), Told::Ready);
+    kept.keeper.stop();
+    kept.keeper.resume();
+    while kept.next() != Told::Ready {}
+    assert_eq!(kept.times_opened(), 2);
 }
 
 #[test]
@@ -362,11 +385,24 @@ fn the_first_entry_opens_it_without_a_list() {
     for what in [json!({"login": {"with": "github"}}), json!("join")] {
         let kept = Kept::with(&format!("{READY}; cat >/dev/null"), false);
         kept.keeper.wake();
-        assert_eq!(kept.keeper.ask(1, &json!("account")), Err(Unasked::NotOpen));
+        let account = kept.keeper.ask(1, &json!("account"));
+        assert_eq!(account, Err(Unasked::NothingKept));
         assert_eq!(kept.times_opened(), 0);
         assert_eq!(kept.keeper.ask(2, &what), Ok(()));
         assert_eq!(kept.keeper.ask(3, &json!("account")), Ok(()));
         assert_eq!(kept.openings(), ["x--join"]);
+    }
+}
+
+#[test]
+fn what_is_kept_and_does_not_open_is_not_the_same_as_nothing_kept() {
+    for name in ["computers.json", "you.json"] {
+        let kept = Kept::with("exit 1", false);
+        let account = kept.keeper.ask(1, &json!("account"));
+        assert_eq!(account, Err(Unasked::NothingKept), "{name}");
+        std::fs::write(kept.folder.join(name), "{}").unwrap();
+        let account = kept.keeper.ask(2, &json!("account"));
+        assert_eq!(account, Err(Unasked::NotOpen), "{name}");
     }
 }
 

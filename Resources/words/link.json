@@ -1,0 +1,416 @@
+{
+  "linkLines": {
+    "sessionsUnread": {
+      "pt": "Não consegui ler os agentes do Mac.",
+      "en": "The agents on your Mac couldn't be read."
+    },
+    "historyUnread": {
+      "pt": "Não consegui ler parte do histórico do Mac.",
+      "en": "Part of the history on your Mac couldn't be read."
+    },
+    "warningsOnMac": {
+      "pt": "Ficaram avisos no Mac: abra a Ponte lá.",
+      "en": "There are notices on your Mac: open Computers there."
+    },
+    "tooLong": {
+      "pt": "A linha passou de 64 KiB.",
+      "en": "The line is over 64 KiB."
+    },
+    "notALine": {
+      "pt": "A linha não é uma mensagem do elo.",
+      "en": "The line isn't a message of this link."
+    },
+    "badID": {
+      "pt": "O id do pedido não tem uma forma que o Mac aceite.",
+      "en": "The request's ID isn't in a form your Mac accepts."
+    },
+    "badArgs": {
+      "pt": "Os dados do pedido não têm a forma dessa ação.",
+      "en": "The request's data doesn't fit this action."
+    },
+    "unknown": {
+      "pt": "Essa ação não existe no elo.",
+      "en": "This action doesn't exist on this link."
+    },
+    "notServed": {
+      "pt": "Este Mac ainda não atende essa ação.",
+      "en": "This Mac can't do this action yet."
+    },
+    "noApproval": {
+      "pt": "Essa ação muda o Mac e precisa da aprovação pelo Windows Hello.",
+      "en": "This action changes your Mac and needs approval with Windows Hello."
+    },
+    "approvalOnRead": {
+      "pt": "Uma leitura não leva aprovação.",
+      "en": "A read takes no approval."
+    },
+    "notGreeted": {
+      "pt": "Falta a apresentação do Windows.",
+      "en": "Windows hasn't introduced itself yet."
+    },
+    "tooMany": {
+      "pt": "O Mac já tem 8 pedidos na fila. Tente de novo daqui a pouco.",
+      "en": "Your Mac already has 8 requests waiting. Try again in a moment."
+    },
+    "noKey": {
+      "pt": "Nenhuma chave do Windows Hello está registrada neste Mac.",
+      "en": "No Windows Hello key is registered on this Mac."
+    },
+    "badApproval": {
+      "pt": "A aprovação não confere: assinatura, chave ou nonce (vencido, já usado ou de outro pedido).",
+      "en": "The approval doesn't check out: signature, key or nonce (expired, already used or from another request)."
+    },
+    "badKey": {
+      "pt": "A chave tem que ser RSA de 2048 a 4096 bits, em SPKI DER.",
+      "en": "The key has to be RSA, 2048 to 4096 bits, in SPKI DER."
+    },
+    "pairClash": {
+      "pt": "Chegaram dois pedidos de registro ao mesmo tempo. Nenhum foi aceito: peça de novo na Bridge do Windows.",
+      "en": "Two registration requests arrived at the same time. Neither was approved: ask again in Bridge on Windows."
+    },
+    "keyNotSaved": {
+      "pt": "Não consegui gravar a chave ({why}).",
+      "en": "Bridge couldn't save the key ({why})."
+    },
+    "oldWindows": {
+      "pt": "A Bridge do Windows está desatualizada. Atualize lá pra abrir um agente neste Mac.",
+      "en": "Bridge on Windows is out of date. Update it there to start an agent on this Mac."
+    }
+  },
+  "linkMoves": {
+    "nobodyToPause": {
+      "pt": "Não há agente rodando no Mac pra desligar.",
+      "en": "No agent is running on your Mac to pause."
+    },
+    "nobodyToResume": {
+      "pt": "Não há agente desligado no Mac pra religar.",
+      "en": "No agent is paused on your Mac to resume."
+    },
+    "locked": {
+      "pt": "A Ponte está travada: {why}.",
+      "en": "Moving is locked: {why}."
+    },
+    "untested": {
+      "pt": "a travessia ainda não foi testada com o Windows de verdade",
+      "en": "moving hasn't been tested with the real Windows yet"
+    },
+    "goesToWindows": {
+      "pt": "{agent} ({project}) vai do Mac pro Windows.",
+      "en": "{agent} ({project}) moves from your Mac to Windows."
+    },
+    "goesToMac": {
+      "pt": "{agent} ({project}) vai do Windows pro Mac.",
+      "en": "{agent} ({project}) moves from Windows to your Mac."
+    },
+    "filesOnMac": {
+      "pt": " Só a conversa: os arquivos ficam no Mac.",
+      "en": " Only the conversation: the files stay on your Mac."
+    },
+    "filesOnWindows": {
+      "pt": " Só a conversa: os arquivos ficam no Windows.",
+      "en": " Only the conversation: the files stay on Windows."
+    },
+    "inBatch": {
+      "pt": "Agente {at} de {all}: {why}",
+      "en": "Agent {at} of {all}: {why}"
+    },
+    "stayUnread": {
+      "pt": "Não consegui ler a lista \"nunca sai daqui\": ninguém muda de computador até ela voltar.",
+      "en": "The “Never leaves this computer” list couldn't be read: no agent moves until it's back."
+    },
+    "staysThere": {
+      "pt": "O {agent} trabalha numa pasta marcada como \"nunca sai daqui\" no Mac: nem os arquivos nem a conversa dele vão pro Windows.",
+      "en": "{agent} works in a folder marked “Never leaves this computer” on your Mac: neither its files nor its conversation go to Windows."
+    },
+    "notOnWindows": {
+      "pt": "Esse agente não está no Windows agora.",
+      "en": "That agent isn't on Windows now."
+    },
+    "notOnMac": {
+      "pt": "Esse agente não está no Mac agora.",
+      "en": "That agent isn't on your Mac now."
+    },
+    "notBack": {
+      "pt": "{agent} não voltou.",
+      "en": "{agent} didn't come back."
+    },
+    "notAllBack": {
+      "pt": "Não consegui religar tudo no Mac.",
+      "en": "Not everything on your Mac could be resumed."
+    },
+    "holdMoving": {
+      "pt": "os agentes estão mudando de computador, desligando ou religando. Espera terminar e manda de novo.",
+      "en": "the agents are moving, pausing or resuming. Wait for that to finish and send it again."
+    },
+    "holdUnread": {
+      "pt": "não consegui ler quem o \"{button}\" guardou.",
+      "en": "Bridge couldn't read which agents “{button}” kept."
+    },
+    "holdKept": {
+      "pt": "o \"{button}\" guardou esse agente. Religa antes de mandar.",
+      "en": "“{button}” paused this agent. Resume it before sending."
+    },
+    "windowsPauses": {
+      "pt": "O Windows está estacionando os agentes do Mac. Os botões voltam quando ele terminar.",
+      "en": "Windows is pausing the agents on this Mac. The buttons come back when it finishes."
+    },
+    "windowsResumes": {
+      "pt": "O Windows está retomando os agentes do Mac. Os botões voltam quando ele terminar.",
+      "en": "Windows is resuming the agents on this Mac. The buttons come back when it finishes."
+    },
+    "windowsTakes": {
+      "pt": "O Windows está levando um agente do Mac pra lá. Os botões voltam quando ele terminar.",
+      "en": "Windows is moving an agent there from this Mac. The buttons come back when it finishes."
+    },
+    "windowsSends": {
+      "pt": "O Windows está mandando um agente pra cá. Os botões voltam quando ele terminar.",
+      "en": "Windows is moving an agent here. The buttons come back when it finishes."
+    },
+    "working": {
+      "pt": "trabalhando",
+      "en": "working"
+    },
+    "pausing": {
+      "pt": "desligando os agentes",
+      "en": "pausing the agents"
+    },
+    "waitsFor": {
+      "pt": "esperando o turno de {agent}",
+      "en": "waiting for {agent} to finish its turn"
+    },
+    "waitsForMany": {
+      "pt": "esperando o turno de {total} agentes",
+      "en": "waiting for {total} agents to finish their turns"
+    },
+    "stopped": {
+      "pt": "{agent} parou",
+      "en": "{agent} stopped"
+    },
+    "stillRuns": {
+      "pt": "{agent} continua rodando no Mac.",
+      "en": "{agent} is still running on your Mac."
+    },
+    "refused": {
+      "pt": "O Mac não deixou essa travessia. {look}",
+      "en": "Your Mac didn't allow this move. {look}"
+    },
+    "untrusted": {
+      "pt": "O Claude do Mac ainda não confia na pasta padrão do Mac. No Mac, abra um agente nela uma vez e diga que confia.",
+      "en": "Claude Code on your Mac doesn't trust the default folder there yet. On your Mac, start an agent in it once and say you trust it."
+    },
+    "untrustedOr": {
+      "pt": "O Claude do Mac ainda não confia na pasta padrão do Mac. No Mac, abra um agente nela uma vez e diga que confia, ou traga este pela Bridge do Mac.",
+      "en": "Claude Code on your Mac doesn't trust the default folder there yet. On your Mac, start an agent in it once and say you trust it, or move this one from Bridge on your Mac."
+    },
+    "stepFailed": {
+      "pt": "{step}: não deu certo no Mac. {look}",
+      "en": "{step}: it didn't work on your Mac. {look}"
+    },
+    "canceled": {
+      "pt": "A travessia foi cancelada.",
+      "en": "The move was canceled."
+    },
+    "pausesNow": {
+      "one": {
+        "pt": "Desligar agora no Mac: {count} agente param já, sem esperar um ponto seguro.",
+        "en": "Pause all on your Mac now: {count} agent stops right away, without waiting for a safe point."
+      },
+      "other": {
+        "pt": "Desligar agora no Mac: {count} agentes param já, sem esperar um ponto seguro.",
+        "en": "Pause all on your Mac now: {count} agents stop right away, without waiting for a safe point."
+      }
+    },
+    "pauses": {
+      "one": {
+        "pt": "Desligar tudo no Mac: {count} agente param num ponto seguro.",
+        "en": "Pause all on your Mac: {count} agent stops at a safe point."
+      },
+      "other": {
+        "pt": "Desligar tudo no Mac: {count} agentes param num ponto seguro.",
+        "en": "Pause all on your Mac: {count} agents stop at a safe point."
+      }
+    },
+    "resumes": {
+      "one": {
+        "pt": "Religar o Mac: {count} agente voltam de onde pararam.",
+        "en": "Resume all on your Mac: {count} agent picks up where it left off."
+      },
+      "other": {
+        "pt": "Religar o Mac: {count} agentes voltam de onde pararam.",
+        "en": "Resume all on your Mac: {count} agents pick up where they left off."
+      }
+    }
+  },
+  "linkSessions": {
+    "unknownPreset": {
+      "pt": "Esse preset não existe neste Mac.",
+      "en": "This preset doesn't exist on this Mac."
+    },
+    "presetClosed": {
+      "pt": "Esse preset não pode ser aberto pelo Windows.",
+      "en": "This preset can't be started from Windows."
+    },
+    "projectOutside": {
+      "pt": "Esse projeto não está nas Pastas dos projetos do Mac.",
+      "en": "This project isn't in the Project folders on your Mac."
+    },
+    "standardMoved": {
+      "pt": "A pasta padrão do Mac mudou depois do pedido. Peça de novo.",
+      "en": "The default folder on your Mac changed after the request. Ask again."
+    },
+    "standardGone": {
+      "pt": "A pasta padrão do Mac não existe mais. Troque nos Ajustes de lá.",
+      "en": "The default folder on your Mac no longer exists. Change it in Settings there."
+    },
+    "standardUnread": {
+      "pt": "O Mac não conseguiu ler ou criar a pasta padrão dele. Veja nos Ajustes de lá.",
+      "en": "Your Mac couldn't read or create its default folder. Check Settings there."
+    },
+    "noSession": {
+      "pt": "Esse agente não está na lista do Mac.",
+      "en": "This agent isn't in the list on your Mac."
+    },
+    "notBackground": {
+      "pt": "Pelo Windows só dá pra parar um agente em segundo plano.",
+      "en": "From Windows, only a background agent can be stopped."
+    },
+    "needsPerson": {
+      "pt": "Esse agente precisa de você no Mac pra aceitar o aviso.",
+      "en": "This agent needs you on your Mac to accept the warning."
+    },
+    "listUnread": {
+      "pt": "Não consegui conferir os agentes que já rodam no Mac, então não abri nada.",
+      "en": "The agents already running on your Mac couldn't be checked, so nothing was started."
+    },
+    "nameTaken": {
+      "pt": "Já existe um agente rodando com o nome {name} no Mac.",
+      "en": "An agent named {name} is already running on your Mac."
+    },
+    "start": {
+      "pt": "Abrir um agente no Mac",
+      "en": "Start an agent on your Mac"
+    },
+    "preset": {
+      "pt": "Preset: {name}",
+      "en": "Preset: {name}"
+    },
+    "named": {
+      "pt": "Nome: {name}",
+      "en": "Name: {name}"
+    },
+    "withMessage": {
+      "pt": "Com mensagem inicial, de {total} caracteres",
+      "en": "With a first message of {total} characters"
+    },
+    "withoutMessage": {
+      "pt": "Sem mensagem inicial: o agente abre e espera",
+      "en": "Without a first message: the agent starts and waits"
+    },
+    "standardFolder": {
+      "pt": "Pasta padrão do Mac: {folder}",
+      "en": "Default folder on your Mac: {folder}"
+    },
+    "projectFolder": {
+      "pt": "Pasta do projeto: {project}",
+      "en": "Project folder: {project}"
+    },
+    "stop": {
+      "pt": "Parar o agente {name} no Mac",
+      "en": "Stop agent {name} on your Mac"
+    },
+    "remove": {
+      "pt": "Tirar da lista o agente {name} no Mac",
+      "en": "Remove agent {name} from the list on your Mac"
+    },
+    "folder": {
+      "pt": "Pasta: {folder}",
+      "en": "Folder: {folder}"
+    },
+    "agentChanged": {
+      "pt": "O agente mudou depois do pedido. Peça de novo.",
+      "en": "The agent changed after the request. Ask again."
+    },
+    "notForMessages": {
+      "pt": "Pelo Windows só dá pra mandar mensagem a um agente em segundo plano.",
+      "en": "From Windows, only a background agent can get a message."
+    },
+    "skips": {
+      "pt": " (age sem pedir confirmação)",
+      "en": " (works without asking for confirmation)"
+    },
+    "reads": {
+      "pt": " (abre sem pedir qualquer arquivo da sua pasta de usuário no Mac, chaves também)",
+      "en": " (opens any file in your home folder on your Mac without asking, keys too)"
+    },
+    "skipsAlone": {
+      "pt": "Age sem pedir confirmação",
+      "en": "Works without asking for confirmation"
+    },
+    "asksAlone": {
+      "pt": "Abriu sem o ⚡",
+      "en": "Started without ⚡"
+    },
+    "unknownPower": {
+      "pt": "Não sei se ele pede confirmação antes de agir",
+      "en": "It isn't known whether it asks for confirmation before acting"
+    },
+    "notNow": {
+      "pt": "Agora não dá: {why}",
+      "en": "Not possible now: {why}"
+    },
+    "message": {
+      "pt": "Enviar uma mensagem ao agente {name} no Mac",
+      "en": "Send a message to agent {name} on your Mac"
+    },
+    "messageSize": {
+      "pt": "Mensagem de {total} caracteres",
+      "en": "Message of {total} characters"
+    },
+    "notStarted": {
+      "pt": "O Claude Code não abriu o agente no Mac.",
+      "en": "Claude Code didn't start the agent on your Mac."
+    },
+    "removed": {
+      "pt": "O agente {name} saiu da lista do Mac.",
+      "en": "Agent {name} is off the list on your Mac."
+    },
+    "stoppedButListed": {
+      "pt": "O agente {name} parou, mas continua na lista do Mac.",
+      "en": "Agent {name} stopped, but it's still in the list on your Mac."
+    },
+    "notStopped": {
+      "pt": "Não parei o agente {name} no Mac.",
+      "en": "Agent {name} wasn't stopped on your Mac."
+    },
+    "projectGone": {
+      "pt": "A pasta do projeto {project} não existe no Mac.",
+      "en": "The folder of project {project} doesn't exist on your Mac."
+    },
+    "startedNote": {
+      "pt": "O agente {name} abriu no Mac. {note}",
+      "en": "Agent {name} started on your Mac. {note}"
+    }
+  },
+  "linkState": {
+    "off": {
+      "pt": "Desligado: o Mac não abre a conexão.",
+      "en": "Off: your Mac doesn't open the connection."
+    },
+    "connecting": {
+      "pt": "Abrindo a conexão com o Windows…",
+      "en": "Opening the connection to Windows…"
+    },
+    "waiting": {
+      "pt": "Conectado ao Windows. Esperando a Bridge de lá abrir.",
+      "en": "Connected to Windows. Waiting for Bridge to open there."
+    },
+    "linked": {
+      "pt": "Ligado à Bridge do Windows ({version}).",
+      "en": "Linked to Bridge on Windows ({version})."
+    },
+    "retrying": {
+      "pt": "O Windows não respondeu. Tento de novo em {seconds} s.",
+      "en": "Windows didn't answer. Trying again in {seconds} s."
+    }
+  }
+}

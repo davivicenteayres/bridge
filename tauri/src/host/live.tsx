@@ -8,6 +8,9 @@ import { shownAs } from "./words.ts";
 import { AccountStore } from "./accountStore.ts";
 import { openOfAccount } from "../profile/photo.ts";
 import { homeRoad } from "./homeRoad.ts";
+import { panel } from "../words/joining.ts";
+import { tabs } from "../words/shared.ts";
+import { demoNames } from "../words/demo.ts";
 
 export const hostStore = new HostStore(coreDesk);
 export const accountStore = new AccountStore(coreDesk, "windows", Date.now, openOfAccount, () => {
@@ -20,6 +23,7 @@ const words = [
   "list",
   "moving",
   "orders",
+  "silent",
   "open",
   "bring",
   "send",
@@ -39,8 +43,10 @@ const words = [
   "hubBox",
   "hubNoClaude",
   "hubNobody",
+  "hubOpens",
   "hubHomeForget",
   "hubHomeOff",
+  "hubStopped",
   "startAgain",
   "startAgainAll",
   "startAgainServer",
@@ -62,16 +68,19 @@ const words = [
   "profileRemoved",
   "profileSwitch",
   "profilePhoto",
+  "profileAway",
   "enter",
   "enterOther",
   "enterSwitched",
+  "enterGithub",
+  "noticesOff",
 ] as const;
 export type DemoComputer = (typeof words)[number];
 
 export const parseDemoComputer = (value: unknown): DemoComputer | null =>
   words.find((word) => word === value) ?? null;
 
-const computer: HostComputer = { machine: "02".repeat(32), name: "Servidor" };
+const computer: HostComputer = { machine: "02".repeat(32), name: demoNames.server() };
 
 export const demoHere: HostHere = {
   agents: [{ sessionId: "aa11bb22-0000-4000-8000-00000000b001", name: "side-project-b1" }],
@@ -90,14 +99,19 @@ function demoForm(word: DemoComputer): HostForm | null {
 
 export function DemoPonte({ word }: { word: DemoComputer }) {
   const [store] = useState(
-    () => new HostStore(demoDesk(undefined, word === "orders" ? "orders" : null)),
+    () => new HostStore(demoDesk(undefined, word === "orders" || word === "silent" ? word : null)),
   );
   const [isReady, setReady] = useState(false);
   useEffect(() => {
     store.follow();
     store.look(computer);
     const wait = store.subscribe(() => {
-      if (store.read().lists[computer.machine]) setReady(true);
+      const { lists, problems, looking } = store.read();
+      if (!lists[computer.machine]) return;
+      setReady(true);
+      const isSilent = problems[computer.machine] !== undefined;
+      if (word === "silent" && !isSilent && !looking.includes(computer.machine))
+        store.look(computer);
     });
     if (word === "moving" || word === "orders") {
       const landing = {
@@ -114,7 +128,7 @@ export function DemoPonte({ word }: { word: DemoComputer }) {
     return wait;
   }, [store, word]);
   return (
-    <Page title="Ponte" lines={[{ text: `Os agentes de ${computer.name}, vistos daqui.` }]}>
+    <Page title={tabs.ponte()} lines={[{ text: panel.subtitle({ name: computer.name }) }]}>
       <HostNotices store={store} className="host-panel" />
       {isReady ? (
         <HostPanel

@@ -42,7 +42,9 @@ impl Elo {
 
     pub fn mover(&self) -> Option<Arc<dyn MacMover>> {
         if self.demo {
-            return Some(Arc::new(DemoMover));
+            return Some(Arc::new(DemoMover {
+                fails: bridge_core::demo::wants_demo_fail(std::env::args()),
+            }));
         }
         self.link
             .client()
@@ -312,9 +314,36 @@ mod hello {
     use std::sync::Arc;
 
     use bridge_core::elo::{EloClient, HelloKeys, KeyState, PairProblem, SignFailure};
+    use bridge_core::words::asking::{hello_errors, hello_went};
     use bridge_win_sys::HelloError;
 
     struct WindowsHello;
+
+    pub struct Told(HelloError);
+
+    impl std::fmt::Display for Told {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            match &self.0 {
+                HelloError::Unsupported => f.write_str(hello_errors::unsupported()),
+                HelloError::Exists => f.write_str(hello_errors::exists()),
+                HelloError::NoKey => f.write_str(hello_errors::no_key()),
+                HelloError::Canceled => f.write_str(hello_errors::canceled()),
+                HelloError::Locked => f.write_str(hello_errors::locked()),
+                HelloError::Failed(why) => f.write_str(&hello_errors::failed(why)),
+            }
+        }
+    }
+
+    fn what_happened(why: &HelloError) -> String {
+        match why {
+            HelloError::Unsupported => hello_went::unsupported().to_owned(),
+            HelloError::Exists => hello_went::exists().to_owned(),
+            HelloError::NoKey => hello_went::no_key().to_owned(),
+            HelloError::Canceled => hello_went::canceled().to_owned(),
+            HelloError::Locked => hello_went::locked().to_owned(),
+            HelloError::Failed(why) => hello_went::failed(why),
+        }
+    }
 
     pub struct Hello;
 
@@ -322,30 +351,30 @@ mod hello {
         fn sign(&self, text: &[u8]) -> Result<Vec<u8>, SignFailure> {
             bridge_win_sys::sign(text).map_err(|why| match why {
                 HelloError::Canceled => SignFailure::Canceled,
-                other => SignFailure::Failed(other.what_happened()),
+                other => SignFailure::Failed(what_happened(&other)),
             })
         }
     }
 
     impl HelloKeys for WindowsHello {
-        type Error = HelloError;
+        type Error = Told;
 
         fn supported(&self) -> bool {
             bridge_win_sys::hello_supported().unwrap_or(false)
         }
 
-        fn public_key(&self) -> Result<Option<Vec<u8>>, HelloError> {
-            bridge_win_sys::public_key()
+        fn public_key(&self) -> Result<Option<Vec<u8>>, Told> {
+            bridge_win_sys::public_key().map_err(Told)
         }
 
-        fn create_key(&self) -> Result<Vec<u8>, HelloError> {
-            bridge_win_sys::create_key()
+        fn create_key(&self) -> Result<Vec<u8>, Told> {
+            bridge_win_sys::create_key().map_err(Told)
         }
 
-        fn delete_key(&self) -> Result<(), HelloError> {
+        fn delete_key(&self) -> Result<(), Told> {
             match bridge_win_sys::delete_key() {
                 Err(HelloError::NoKey) => Ok(()),
-                done => done,
+                done => done.map_err(Told),
             }
         }
     }

@@ -8,9 +8,11 @@ use tokio::time::timeout;
 
 use super::*;
 use crate::client::Short;
+use crate::door::Held;
 use crate::door::tests::READY;
 use crate::door::{Door, People};
 use crate::errands::News;
+use crate::in_the_way::Asks;
 use crate::joins::Asked;
 use crate::login::Code;
 use crate::peers::MachineId;
@@ -54,6 +56,7 @@ struct Fake {
     typed: RefCell<Vec<String>>,
     waits: bool,
     over: Result<bool, Why>,
+    asks: Vec<Asks>,
 }
 
 impl People for Fake {
@@ -101,12 +104,23 @@ impl People for Fake {
         }
     }
 
-    async fn start_over(&self) -> Result<bool, Why> {
-        self.over
+    async fn start_over(&self, seen: Option<String>) -> Result<bool, Held> {
+        let was = self
+            .asks
+            .iter()
+            .position(|it| Some(&it.seen) == seen.as_ref());
+        match self.asks.get(was.map_or(0, |at| at + 1)) {
+            Some(asks) => Err(Held::UntilAsked(asks.clone())),
+            None => self.over.map_err(Held::Because),
+        }
     }
 
     async fn ready(&self) -> Ready {
         READY
+    }
+
+    fn closes_to_moves(&self) -> bool {
+        self.over.is_ok()
     }
 }
 
@@ -122,6 +136,7 @@ async fn joining(joins: &[Done], types: &[&'static str], waits: bool) -> (Ended,
         typed: RefCell::default(),
         waits,
         over: Err(Why::Failed),
+        asks: Vec::new(),
     };
     let paper = Paper::that_types(types);
     let both = async {
@@ -173,8 +188,13 @@ async fn it_only_asks_which_login_when_the_server_has_both() {
     for (known, types, with, says) in [
         (&BOTH[..], &["2"][..], Some(Provider::Google), asks),
         (&BOTH[..], &[], None, asks),
-        (&BOTH[..1], &[], Some(Provider::GitHub), ONLY_GITHUB),
-        (&[], &[], Some(Provider::GitHub), UNTOLD),
+        (
+            &BOTH[..1],
+            &[],
+            Some(Provider::GitHub),
+            linux_account::only_github(),
+        ),
+        (&[], &[], Some(Provider::GitHub), linux_account::untold()),
     ] {
         let paper = Paper::that_types(types);
         assert_eq!(provider(known, &paper).await, with);
@@ -243,6 +263,7 @@ async fn starting_over_says_what_is_left_to_do() {
             typed: RefCell::default(),
             waits: false,
             over,
+            asks: Vec::new(),
         };
         let paper = Paper {
             types: RefCell::default(),
@@ -251,7 +272,7 @@ async fn starting_over_says_what_is_left_to_do() {
         let both = async {
             tokio::select! {
                 biased;
-                ended = start_over(&place, &paper) => ended,
+                ended = start_over(&place, false, &paper) => ended,
                 () = async { door.keep(&people).await; pending().await } => unreachable!(),
             }
         };
@@ -261,5 +282,60 @@ async fn starting_over_says_what_is_left_to_do() {
         assert_eq!(text.contains("Escolha Esquecer nele"), over.is_ok());
         assert_eq!(text.contains("ainda aparece na conta"), over == Ok(false));
         assert_eq!(text.contains("mudando de computador"), over.is_err());
+    }
+}
+
+fn asks(seen: &str) -> Asks {
+    Asks {
+        lines: vec![format!("O agente {seen} está mudando para: Mac.")],
+        seen: seen.to_owned(),
+    }
+}
+
+#[tokio::test]
+async fn whoever_is_halfway_is_named_and_only_a_yes_to_everyone_shown_starts_over() {
+    let nobody = "--anyway";
+    for (types, anyway, goes, asked, last) in [
+        (vec!["s", "s"], false, true, 2, "bridge-host join"),
+        (vec!["s", "n"], false, false, 2, "Nada mudou."),
+        (vec!["n"], false, false, 1, "Nada mudou."),
+        (vec![], false, false, 1, nobody),
+        (vec![], true, true, 0, "bridge-host join"),
+    ] {
+        let folder = Folder::new();
+        fs::create_dir(&folder.0).unwrap();
+        let place = folder.0.join("door");
+        let door = Door::open(&place).unwrap();
+        let people = Fake {
+            joins: RefCell::default(),
+            logins: RefCell::default(),
+            typed: RefCell::default(),
+            waits: false,
+            over: Ok(true),
+            asks: vec![asks("docs"), asks("loja")],
+        };
+        let paper = Paper::that_types(&types);
+        let both = async {
+            tokio::select! {
+                biased;
+                ended = start_over(&place, anyway, &paper) => ended,
+                () = async { door.keep(&people).await; pending().await } => unreachable!(),
+            }
+        };
+        let ended = timeout(Duration::from_secs(5), both).await.unwrap();
+        let said = paper.said.borrow();
+        assert_eq!(ended == Ended::StartedOver, goes, "{types:?}");
+        let times = said
+            .iter()
+            .filter(|it| it.contains("Recomeçar mesmo assim?"));
+        assert_eq!(times.count(), asked, "{types:?}");
+        assert!(
+            said[0].contains("docs") && said.last().unwrap().contains(last),
+            "{said:?}"
+        );
+        assert_eq!(
+            said.iter().any(|it| it.contains("loja")),
+            goes || types.len() > 1
+        );
     }
 }

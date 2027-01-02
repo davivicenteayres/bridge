@@ -8,12 +8,12 @@ import type { EloLinkState } from "../elo/link.ts";
 import { hereComputer, type Here } from "../here.ts";
 import { type MacView } from "../mac/macView.ts";
 import {
+  explanation,
   codeParts,
   coreSettings,
   pageLine,
   problemOf,
   settingsGroups,
-  texts,
   type LogView,
   type Row,
   type SettingsSource,
@@ -25,9 +25,15 @@ import { DefaultFolderRow } from "../settings/DefaultFolderRow.tsx";
 import { coreFolder, type FolderSource } from "../settings/defaultFolder.ts";
 import { ProjectFolderRows } from "../settings/ProjectFolderRows.tsx";
 import { coreProjects, type ProjectsSource } from "../settings/projectFolders.ts";
+import { EraseCard } from "../settings/EraseCard.tsx";
+import { coreErasing, type ErasingSource } from "../settings/erasing.ts";
+import { NoticesRow, type NoticesSource } from "../settings/NoticesRow.tsx";
 import { GlassRow } from "../settings/GlassRow.tsx";
 import { coreGlass, type GlassSource } from "../settings/windowGlass.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
+import { settingsPage } from "../words/settings.ts";
+import { acceptsAlone } from "../words/opening.ts";
+import { tabs } from "../words/shared.ts";
 
 function Switch({
   name,
@@ -93,13 +99,13 @@ function SettingsRow({
         ))}
         {row.more ? (
           <button type="button" className="link" aria-expanded={open} onClick={onMore}>
-            Saiba mais
+            {settingsPage.learnMore()}
           </button>
         ) : null}
         {row.more && open ? (
-          <div className="more" aria-label={texts.question}>
-            <strong>{texts.question}</strong>
-            {texts.explanation.map((paragraph) => (
+          <div className="more" aria-label={acceptsAlone.question()}>
+            <strong>{acceptsAlone.question()}</strong>
+            {explanation().map((paragraph) => (
               <small key={paragraph} className="secondary">
                 {paragraph}
               </small>
@@ -134,6 +140,7 @@ export function SettingsScreen({
   folder,
   projects,
   appearance,
+  erase,
 }: {
   here: Here;
   view: SettingsView;
@@ -149,10 +156,11 @@ export function SettingsScreen({
   folder?: ReactNode;
   projects?: ReactNode;
   appearance?: ReactNode;
+  erase?: ReactNode;
 }) {
   const [open, setOpen] = useState(startOpen);
   return (
-    <Page title="Ajustes" lines={[{ text: pageLine(here) }]}>
+    <Page title={tabs.settings()} lines={[{ text: pageLine(here) }]}>
       {settingsGroups(here, view, log, mac, answersOthers).map((group) => (
         <Glass key={group.id} className="card settings" label={group.title}>
           <h2>{group.title}</h2>
@@ -188,6 +196,7 @@ export function SettingsScreen({
         </Glass>
       ))}
       {appearance}
+      {erase}
       <p className="tertiary">{versionLine(ours)}</p>
     </Page>
   );
@@ -199,18 +208,22 @@ export function SettingsTab({
   answersOthers = false,
   source = coreSettings,
   glass = coreGlass,
+  notices,
   folderSource = coreFolder,
   projectsSource = coreProjects,
   appearanceSource = coreAppearance,
+  erasing = coreErasing,
 }: {
   here: Here;
   link?: EloLinkState | null;
   answersOthers?: boolean;
   source?: SettingsSource;
   glass?: GlassSource;
+  notices?: NoticesSource | undefined;
   folderSource?: FolderSource;
   projectsSource?: ProjectsSource;
   appearanceSource?: AppearanceSource;
+  erasing?: ErasingSource;
 }) {
   const [view, setView] = useState<SettingsView>({ state: "reading" });
   const mac = useSharedMacView();
@@ -288,7 +301,12 @@ export function SettingsTab({
   ) : (
     <LivePairCard link={link} onMac={mac?.settings?.windowsHello ?? null} />
   );
-  const look = onWindows ? <GlassRow source={glass} /> : undefined;
+  const look = onWindows ? (
+    <>
+      {answersOthers ? <NoticesRow source={notices} /> : null}
+      <GlassRow source={glass} />
+    </>
+  ) : undefined;
   const appearance = onWindows ? <AppearanceCard source={appearanceSource} /> : undefined;
   return (
     <SettingsScreen
@@ -305,6 +323,7 @@ export function SettingsTab({
       folder={<DefaultFolderRow source={folderSource} />}
       projects={<ProjectFolderRows source={projectsSource} />}
       appearance={appearance}
+      erase={<EraseCard source={erasing} />}
     />
   );
 }

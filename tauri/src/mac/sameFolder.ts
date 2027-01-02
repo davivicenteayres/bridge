@@ -1,13 +1,7 @@
-export const sameFolderTexts = {
-  title: "Há outro agente na mesma pasta",
-  bringAnyway: "Trazer mesmo assim",
-  cancel: "Cancelar",
-};
+import { owners, placeOf, subject } from "../words/lists.ts";
+import { sameFolder as said } from "../words/computers.ts";
 
 export type InFolder = { name: string; folder: string };
-
-const joined = (names: string[]): string =>
-  names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} e ${names.at(-1) ?? ""}`;
 
 export function sameFolderLines(
   moving: readonly InFolder[],
@@ -20,13 +14,20 @@ export function sameFolderLines(
     const stay = others.filter((one) => one.folder === folder);
     const [first] = group;
     if (!first || stay.length === 0) return [];
-    const isOne = stay.length === 1;
-    const who = joined(stay.map((one, at) => `${at === 0 ? "O" : "o"} ${one.name}`));
-    const pasta = joined(group.map((one) => `do ${one.name}`));
-    const owners = group.length + stay.length === 2 ? "dos dois" : "de todos";
-    return [
-      `${who} também ${isOne ? "trabalha" : "trabalham"} na pasta ${pasta} e ${isOne ? "fica" : "ficam"} no ${from}. ` +
-        `As mudanças sem commit ${owners} ${comes ? "vêm" : "vão"} com o ${first.name}.`,
-    ];
+    const named = {
+      who: subject(stay.map(({ name }) => name)),
+      owners: owners(group.map(({ name }) => name)),
+      computer: placeOf(from),
+    };
+    const stays = stay.length === 1 ? said.staysOne(named) : said.staysMany(named);
+    const isBoth = group.length + stay.length === 2;
+    const changes = comes
+      ? isBoth
+        ? said.bothCome
+        : said.allCome
+      : isBoth
+        ? said.bothGo
+        : said.allGo;
+    return [`${stays} ${changes({ agent: first.name })}`];
   });
 }

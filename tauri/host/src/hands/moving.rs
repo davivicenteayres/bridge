@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::carrying::{Digest, Wanted};
 use super::receiving::{Comes, Taking};
+use super::starting::let_go_what_was_left;
 use super::{AgentKind, Core, Outcome, Still, Why, go, held};
 use crate::crossing::arrival::{ArrivalError, Arrivals};
 use crate::crossing::bundle::{BundleError, Total, pack, weigh};
@@ -726,13 +727,19 @@ impl Look {
 }
 
 impl Moves {
-    pub fn here(crossings: &Path, home: Option<&str>, runner: Arc<dyn CommandRunner>) -> Self {
+    pub fn here(
+        crossings: &Path,
+        list: &Path,
+        home: Option<&str>,
+        runner: Arc<dyn CommandRunner>,
+    ) -> Self {
         let Some(projects) = projects_of(home) else {
             return Self::Unread;
         };
-        let crossings = crossings.to_owned();
+        let (crossings, list) = (crossings.to_owned(), list.to_owned());
         Self::opening(Box::new(move || {
             let arrivals = Arrivals::open(&crossings, Home::at(projects.clone()), now())?;
+            let_go_what_was_left(&arrivals, &list);
             Ok(Mover {
                 arrivals: Arc::new(arrivals),
                 look: Look {

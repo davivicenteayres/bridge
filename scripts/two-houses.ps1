@@ -16,11 +16,16 @@ function Invoke-Checked([string]$what, [scriptblock]$does) {
   if ($LASTEXITCODE -ne 0) { throw "$what saiu com $LASTEXITCODE." }
 }
 
-New-Item -ItemType Directory -Force -Path "$place\bin", "$place\home", "$place\linux" | Out-Null
+New-Item -ItemType Directory -Force -Path "$place\bin", "$place\home", "$place\linux", "$place\window" | Out-Null
 try {
   New-LocalUser -Name $name -Password (ConvertTo-SecureString $secret -AsPlainText -Force) -AccountNeverExpires | Out-Null
   Add-LocalGroupMember -SID "S-1-5-32-545" -Member $name -ErrorAction SilentlyContinue
   Copy-Item -LiteralPath (Join-Path $Windows "bridge-host.exe"), (Join-Path $Windows "fake-claude.exe") -Destination "$place\bin"
+  Copy-Item -LiteralPath (Join-Path $Windows "bridge.exe") -Destination "$place\window"
+  Copy-Item -LiteralPath (Join-Path $Windows "keys-from-afar.exe") -Destination "$place\window\bridge-host.exe"
+  Copy-Item -LiteralPath (Join-Path $Windows "bridge-host.exe") -Destination "$place\window\bridge-host-real.exe"
+  Set-Content -LiteralPath "$place\window\home.txt" -Value "$place\home" -Encoding ascii -NoNewline
+  foreach ($file in "ponte-windows.ps1", "window-hands.ps1", "windows-clear.ps1") { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination "$place\window" }
   Copy-Item -Path (Join-Path $Linux "*") -Destination "$place\linux"
   Set-Content -LiteralPath "$place\bin\secret.txt" -Value $secret -Encoding ascii -NoNewline
   Invoke-Checked "o icacls do segredo" { icacls "$place\bin\secret.txt" /inheritance:r /grant "*S-1-5-32-544:F" "*S-1-5-18:F" /Q | Out-Null }
@@ -35,7 +40,7 @@ try {
   Invoke-Checked "a prova das duas casas" { wsl -d $distro -u root --cd / -- env GITHUB_ACTIONS=true bash /mnt/c/kb-two/linux/two-houses.sh }
 }
 finally {
-  Get-Process -Name "bridge-host" -ErrorAction SilentlyContinue | Stop-Process -Force
+  Get-Process -Name "bridge", "bridge-host", "bridge-host-real" -ErrorAction SilentlyContinue | Stop-Process -Force
   wsl --unregister $distro | Out-Null
   [System.IO.File]::WriteAllBytes($hosts, $hostsBefore)
   Remove-LocalUser -Name $name -ErrorAction SilentlyContinue

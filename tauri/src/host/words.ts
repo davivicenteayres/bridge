@@ -1,6 +1,9 @@
-import bundled from "../../../Resources/host-phrases.json";
+import pairs from "../../../Resources/words/host.json";
 import { shownValues, type Shown } from "../agents.ts";
+import { clock, day, spokenOf } from "../words/language.ts";
+import { people } from "../words/shared.ts";
 
+const bundled = spokenOf(pairs);
 type Phrases = typeof bundled;
 export type Why = keyof Phrases["why"];
 export type Arrival = "awake" | "asleep" | "copyAwake";
@@ -69,6 +72,15 @@ export type KeptAside = {
   commit: string | null;
 };
 export type HostSystem = "mac" | "windows" | "linux" | "unknown";
+export const stops = [
+  "twoOfIt",
+  "oneWentBack",
+  "unreadable",
+  "olderThere",
+  "noDiskThere",
+  "noDiskHere",
+] as const;
+export type Stopped = (typeof stops)[number];
 export type HostListed = {
   machine: string;
   name: string | null;
@@ -76,6 +88,7 @@ export type HostListed = {
   controls: boolean;
   waiting: boolean;
   vouched?: string[];
+  stopped?: Stopped | null;
 };
 
 export type ClaudeLine = { sign: "comes" | "goes" | "stays" | "skips"; text: string };
@@ -153,7 +166,7 @@ export type Request =
   | { kind: "sawKeptAside"; crossing: string; isTalk: boolean }
   | { kind: "crossings" };
 
-export type Unasked = "notOpen" | "tooLong" | "alreadyAsked";
+export type Unasked = "notOpen" | "nothingKept" | "tooLong" | "alreadyAsked";
 export type Big = { bytes: number; slowUntil: number | null };
 
 export type Step =
@@ -516,6 +529,7 @@ export function readComputers(value: unknown): HostListed[] {
       controls: flag(read["controls"]),
       waiting: flag(read["waiting"]),
       vouched: list(read["vouched"]).map(text),
+      stopped: orNull((stopped) => among(stops, stopped), read["stopped"]),
     };
   });
 }
@@ -552,7 +566,7 @@ export function readNews(value: unknown): News {
 }
 
 const longestName = 60;
-export const NAMELESS = "sem nome";
+export const nameless = people.nameless;
 
 export function clean(name: string): string {
   const kept = [...name]
@@ -563,7 +577,7 @@ export function clean(name: string): string {
     .replace(/^ /, "");
   const letters = [...kept];
   const words = letters.slice(0, longestName).join("").trim();
-  if (words === "") return NAMELESS;
+  if (words === "") return nameless();
   return letters.length > longestName ? `${words}…` : words;
 }
 
@@ -577,9 +591,11 @@ function fill(phrase: string, shown: HostShown, more: Record<string, string> = {
   return phrase.replace(/\{(\w+)\}/g, (_, name: string) => words[name] ?? "");
 }
 
-const { steps, ends, leftOut: left, because: reasons } = bundled;
+const { steps, ends, leftOut: left, because: reasons, bits } = bundled;
 
-const day = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", timeZone: "UTC" });
+const nobody = shownAs("", "");
+const counted = (phrase: { one: string; other: string }, howMany: number) =>
+  fill(howMany === 1 ? phrase.one : phrase.other, nobody, { count: String(howMany) });
 
 export function stepLine(step: Step, request: Request, shown: HostShown): string {
   const asksFirst =
@@ -591,10 +607,10 @@ export function stepLine(step: Step, request: Request, shown: HostShown): string
     const { bytes, slowUntil } = step.big;
     const size = Math.ceil(bytes / 1048576);
     const minutes = Math.max(1, Math.ceil((slowUntil === null ? size : size * 4) / 60));
-    const time = minutes === 1 ? "1 minuto" : `${minutes} minutos`;
+    const time = counted(bits.minutes, minutes);
     const asks = fill(steps.big, shown, { size: String(size), time });
     if (slowUntil === null) return asks;
-    return `${asks} ${fill(steps.slow, shown, { day: day.format(slowUntil * 1000) })}`;
+    return `${asks} ${fill(steps.slow, shown, { day: day(new Date(slowUntil * 1000), "UTC") })}`;
   }
   const percent = step.of === 0 ? 0 : Math.trunc((Math.min(step.at, step.of) / step.of) * 100);
   return fill(request.kind === "bringHere" ? steps.coming : steps.going, shown, {
@@ -605,7 +621,7 @@ export function stepLine(step: Step, request: Request, shown: HostShown): string
 export function leftLines(
   out: LeftOut,
   shown: HostShown,
-  called: (machine: string) => string = () => another,
+  called: (machine: string) => string = another,
 ): string[] {
   const said = [
     ...(out.skipsPermissions ? [fill(left.skipsPermissions, shown)] : []),
@@ -616,7 +632,7 @@ export function leftLines(
   return [...said, fill(left.through, shown, { through: clean(called(out.why.through)) })];
 }
 
-export const another = "outro computador";
+export const another = people.another;
 
 function becauseWords(value: Because, shown: HostShown): string {
   return typeof value === "string"
@@ -625,7 +641,7 @@ function becauseWords(value: Because, shown: HostShown): string {
 }
 
 function movedLine(moved: Moved, request: Request, shown: HostShown): string {
-  const [here, there] = ["aqui", `em ${shown.there}`];
+  const [here, there] = [bits.here, fill(bits.on, shown)];
   const places =
     request.kind === "bringHere" ? { where: here, origin: there } : { where: there, origin: here };
   if ("arrived" in moved) {
@@ -694,8 +710,6 @@ export function endLine(end: Ended, request: Request, shown: HostShown): string 
 }
 
 export const codeWords = bundled.code;
-
-const nobody = shownAs("", "");
 
 export const newProjectLine = (project: string) =>
   fill(codeWords.newProject, nobody, { project: clean(project) });
@@ -775,22 +789,21 @@ export const updateForPresetsLine = (there: string) =>
 export const noPresetsLine = (system: HostSystem | null, there: string) =>
   fill(bundled.noPresets[system === "linux" ? "linux" : "other"], shownAs("", there));
 
-const clock = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
-const date = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long" });
-
 export function whenLine(seconds: number, now = new Date()): string {
   const at = new Date(seconds * 1000);
   const before = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
   const isOn = (that: Date) => that.toDateString() === at.toDateString();
-  const when = isOn(now) ? "hoje" : isOn(before) ? "ontem" : `em ${date.format(at)}`;
-  return `${when} às ${clock.format(at)}`;
+  const when = isOn(now)
+    ? bits.today
+    : isOn(before)
+      ? bits.yesterday
+      : fill(bits.onDay, nobody, { day: day(at) });
+  return fill(bits.at, nobody, { day: when, clock: clock(at) });
 }
 
 function moreLine(messages: number | null): string {
   if (messages === null) return "";
-  if (messages === 0) return ", sem mensagens novas desde que se separaram";
-  const many = messages === 1 ? "1 mensagem nova" : `${messages} mensagens novas`;
-  return `, com ${many} desde que se separaram`;
+  return messages === 0 ? bits.noneNew : counted(bits.moreNew, messages);
 }
 
 function talkLines(two: Stuck["two"], shown: HostShown): string[] {
@@ -813,8 +826,8 @@ export const unreadableLine = (howMany: number) =>
 
 export const keptAsideLine = ({ name, folder, commit }: KeptAside) =>
   commit === null
-    ? fill(bundled.stuck.keptTalk, shownAs(name ?? "um agente", ""), { folder })
-    : fill(bundled.stuck.keptAside, shownAs(name ?? "um agente", ""), { folder, commit });
+    ? fill(bundled.stuck.keptTalk, shownAs(name ?? people.someAgent(), ""), { folder })
+    : fill(bundled.stuck.keptAside, shownAs(name ?? people.someAgent(), ""), { folder, commit });
 
 export const twoAwakeLine = (shown: HostShown) => fill(ends.twoAwake, shown);
 

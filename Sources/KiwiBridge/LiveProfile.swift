@@ -2,7 +2,7 @@ import BridgeCore
 import SwiftUI
 
 struct EnterView: View {
-    static let inBrowser = "Termine de entrar no navegador. Esta tela espera por você."
+    static var inBrowser: String { Words.ProfilePage.inBrowser }
 
     let login: AccountModel.Login?
     var logins: [HostProvider] = [.github, .google]
@@ -16,8 +16,7 @@ struct EnterView: View {
     @State private var isChanging = false
 
     static func leftOld(_ hasLeft: Bool) -> String {
-        (hasLeft ? "" : "O servidor não respondeu, e ele ainda aparece na conta antiga. ")
-            + "Nos seus outros computadores ele ainda aparece, sem ligação. Escolha Esquecer nele, em cada um, antes de juntar de novo."
+        (hasLeft ? "" : Words.ProfilePage.stillListed + " ") + Words.ProfilePage.forgetFirst
     }
 
     private var failure: (HostProvider, LoginFailure)? {
@@ -26,7 +25,7 @@ struct EnterView: View {
 
     static func says(_ login: AccountModel.Login) -> [String] {
         switch login {
-        case .asking(let provider): ["Abrindo o \(provider.site)…"]
+        case .asking(let provider): [Words.ProfilePage.opening(site: provider.site)]
         case .browser: [inBrowser]
         case .failed(let provider, let failure): failure.lines(provider)
         }
@@ -34,27 +33,27 @@ struct EnterView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Perfil").scaledFont(.largeTitle) { $0.bold() }
+            Text(Words.Tabs.profile).scaledFont(.largeTitle) { $0.bold() }
             if let hasLeftOld {
                 card {
-                    Text("Este computador saiu da conta antiga").scaledFont(.headline)
+                    Text(Words.ProfilePage.leftOld).scaledFont(.headline)
                     Text(Self.leftOld(hasLeftOld))
                 }
             }
             card {
-                Text("Entre com a mesma conta em todos os seus computadores, e eles se encontram.").scaledFont(.headline)
+                Text(Words.ProfilePage.sameAccount).scaledFont(.headline)
                 if let standing { Text(standing) }
-                Text("Sem entrar, a Bridge só chega aos outros computadores pela rede de casa.")
+                Text(Words.ProfilePage.without)
                 if let closedLine { Text(closedLine) }
                 ForEach(login.map(Self.says) ?? [], id: \.self) { Text($0) }
                 HStack(spacing: 8) {
                     if login == nil || failure != nil {
-                        ForEach(logins, id: \.self) { provider in GrowingButton("Entrar com \(provider.site)") { enter(provider) } }
+                        ForEach(logins, id: \.self) { provider in GrowingButton(Words.ProfilePage.enterWith(site: provider.site)) { enter(provider) } }
                     } else {
-                        GrowingButton("Cancelar", action: giveUp)
+                        GrowingButton(Words.Buttons.cancel, action: giveUp)
                     }
-                    if failure?.1.why == .said(.inAnotherAccount) { GrowingButton("Trocar de conta…") { isChanging = true } }
-                    if failure?.1.mayNeedTheLog == true { GrowingButton("Abrir o log", action: openLog) }
+                    if failure?.1.why == .said(.inAnotherAccount) { GrowingButton(Words.ProfilePage.change) { isChanging = true } }
+                    if failure?.1.mayNeedTheLog == true { GrowingButton(Words.ProfilePage.openLog, action: openLog) }
                 }
                 .buttonStyle(.bordered)
             }
@@ -78,7 +77,32 @@ struct EnterView: View {
     }
 }
 
+struct AwayView: View {
+    let owner: AccountOwner
+    let silent: AccountModel.Silent
+    let isLooking: Bool
+    let look: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            PageHeader(title: Words.Tabs.profile, subtitle: silent.line)
+            HStack(spacing: 14) {
+                Face(letter: owner.letter, photo: owner.photo, size: 58)
+                Text(verbatim: owner.name.isEmpty ? Words.ProfilePage.yours : owner.name).scaledFont(.title3) { $0.bold() }.lineLimit(1)
+                Spacer(minLength: 0)
+                GrowingButton(Words.Buttons.again, action: look).buttonStyle(.bordered).disabled(isLooking)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardGlass(in: .rect(cornerRadius: 20))
+        }
+        .preference(key: QuietFooter.self, value: true)
+    }
+}
+
 struct LiveProfile: View {
+    private static let looksAgain = Duration.seconds(15)
     let host: HostModel
     let account: AccountModel
 
@@ -89,7 +113,7 @@ struct LiveProfile: View {
     }
 
     private var busy: String? {
-        account.isInBrowser ? EnterView.inBrowser : account.doing == nil ? nil : "Falando com o servidor…"
+        account.isInBrowser ? EnterView.inBrowser : account.doing == nil ? nil : Words.ProfilePage.talking
     }
 
     var body: some View {
@@ -112,8 +136,15 @@ struct LiveProfile: View {
                 change: { account.act(.switchAccount) }, openLog: { LogFile().show() }
             )
             .task { await account.seeLogins() }
+        } else if let silent = account.silent {
+            AwayView(owner: account.owner, silent: silent, isLooking: account.isLooking, look: account.look)
+                .task {
+                    while (try? await Task.sleep(for: Self.looksAgain)) != nil {
+                        if NSApplication.shared.occlusionState.contains(.visible) { account.look() }
+                    }
+                }
         } else {
-            PageHeader(title: "Perfil", subtitle: "Falando com o servidor…")
+            PageHeader(title: Words.Tabs.profile, subtitle: Words.ProfilePage.talking)
         }
     }
 

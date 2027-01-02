@@ -16,6 +16,7 @@ const LONGEST_LINE: usize = 256 * 1024;
 const LONGEST_REQUEST: usize = 32 * 1024;
 const PHOTO_LETTERS: usize = 64 * 1024;
 const LIST: &str = "computers.json";
+const ABOUT_YOU: &str = "you.json";
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -53,6 +54,7 @@ pub enum Closing {
 #[serde(rename_all = "camelCase")]
 pub enum Unasked {
     NotOpen,
+    NothingKept,
     TooLong,
     AlreadyAsked,
 }
@@ -164,8 +166,14 @@ type Kill = Box<dyn FnOnce() + Send>;
 type Open = Box<dyn Fn(Opening) -> io::Result<Opened> + Send + Sync>;
 type Tell = Box<dyn Fn(Told) + Send + Sync>;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct ListSeen(Option<SystemTime>, u64);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Facts(Option<SystemTime>, u64);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ListSeen {
+    list: Option<Facts>,
+    about_you: Option<Facts>,
+}
 
 struct Talk {
     writes: mpsc::Sender<String>,
@@ -286,6 +294,17 @@ impl HostKeeper {
     }
 
     pub fn ask(&self, errand: u64, what: &Value) -> Result<(), Unasked> {
+        self.sends(errand, what).map_err(|why| {
+            let is_kept = self.0.joins(what) || self.0.list().is_some();
+            if why == Unasked::NotOpen && !is_kept {
+                Unasked::NothingKept
+            } else {
+                why
+            }
+        })
+    }
+
+    fn sends(&self, errand: u64, what: &Value) -> Result<(), Unasked> {
         let line = json!({"wants": {"errand": errand, "what": what}}).to_string();
         if !fits(what) || line.len() >= LONGEST_LINE {
             return Err(Unasked::TooLong);
@@ -406,6 +425,12 @@ impl HostKeeper {
             drop(shared.until_it_leaves(state));
         }
     }
+
+    pub fn resume(&self) {
+        let mut state = self.0.held();
+        state.is_stopped = false;
+        self.0.wake(&mut state);
+    }
 }
 
 impl Talk {
@@ -462,11 +487,13 @@ impl Shared {
     }
 
     fn list(&self) -> Option<ListSeen> {
-        match std::fs::symlink_metadata(self.folder.join(LIST)) {
-            Ok(facts) => Some(ListSeen(facts.modified().ok(), facts.len())),
+        let facts = |name| match std::fs::symlink_metadata(self.folder.join(name)) {
+            Ok(facts) => Some(Facts(facts.modified().ok(), facts.len())),
             Err(why) if why.kind() == io::ErrorKind::NotFound => None,
-            Err(_) => Some(ListSeen(None, 0)),
-        }
+            Err(_) => Some(Facts(None, 0)),
+        };
+        let (list, about_you) = (facts(LIST), facts(ABOUT_YOU));
+        (list.is_some() || about_you.is_some()).then_some(ListSeen { list, about_you })
     }
 
     fn joins(&self, what: &Value) -> bool {

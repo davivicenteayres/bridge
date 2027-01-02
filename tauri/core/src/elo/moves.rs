@@ -1,3 +1,5 @@
+use crate::words::asking::asks;
+use crate::words::demo::demo_asks;
 use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
@@ -84,27 +86,27 @@ impl MacMove {
     }
 
     pub fn what(&self, name: Option<&str>) -> String {
-        let who = name.unwrap_or("o agente");
+        let who = name.unwrap_or_else(|| asks::the_agent());
         match self {
-            Self::ToWindows { .. } => format!("Trazer {who} pra cá"),
-            Self::ToMac { .. } => format!("Mandar {who} pro Mac"),
-            Self::Stop { .. } => format!("Parar {who} no Mac"),
-            Self::Message(_) => format!("Enviar uma mensagem pra {who} no Mac"),
-            Self::Park => "Desligar tudo no Mac".to_owned(),
-            Self::ParkNow => "Desligar tudo no Mac agora, sem esperar".to_owned(),
-            Self::Resume => "Religar o Mac".to_owned(),
-            Self::Start(start) => match name {
-                Some(preset) => format!("Abrir um agente {preset} {}", place_of(start)),
-                None => format!("Abrir um agente {}", place_of(start)),
-            },
+            Self::ToWindows { .. } => asks::to_windows(who),
+            Self::ToMac { .. } => asks::to_mac(who),
+            Self::Stop { .. } => asks::stop(who),
+            Self::Message(_) => asks::message(who),
+            Self::Park => asks::park().to_owned(),
+            Self::ParkNow => asks::park_now().to_owned(),
+            Self::Resume => asks::resume().to_owned(),
+            Self::Start(start) => name.map_or_else(
+                || asks::start(&place_of(start)),
+                |preset| asks::start_preset(preset, &place_of(start)),
+            ),
         }
     }
 }
 
 fn place_of(start: &Start) -> String {
     start.project.as_ref().map_or_else(
-        || "na pasta padrão do Mac".to_owned(),
-        |project| format!("em {project} no Mac"),
+        || asks::in_default().to_owned(),
+        |project| asks::in_project(project),
     )
 }
 
@@ -137,10 +139,16 @@ impl Drop for MoveTurn<'_> {
     }
 }
 
-pub const MOVING: &str = "Já tem uma ação no Mac em andamento. Espere ela terminar.";
+pub fn moving() -> &'static str {
+    asks::busy()
+}
 
-#[derive(Default)]
-pub struct DemoMover;
+const DEMO_FAILURE: &str = "A pasta docs no Windows tem mudanças sem commit.";
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DemoMover {
+    pub fails: bool,
+}
 
 impl MacMover for DemoMover {
     fn announced(&self) -> Vec<String> {
@@ -163,24 +171,19 @@ impl MacMover for DemoMover {
 
     fn challenge<'a>(&'a self, command: &'a Command) -> MoverFuture<'a, Challenge> {
         let summary = match command {
-            Command::CrossingToWindows(_) => "O agente sai do Mac e abre no Windows.",
-            Command::CrossingToWindowsBatch(_) => "Os agentes saem do Mac e abrem no Windows.",
-            Command::CrossingToMac(_) => "O agente sai do Windows e abre no Mac.",
-            Command::SessionStop(_) => "O agente para no Mac.",
-            Command::SessionMessage(_) => "O agente do Mac recebe a mensagem.",
-            Command::MacPark(Park { now: Some(true) }) => {
-                "Os agentes do Mac param já, sem esperar um ponto seguro, e ficam guardados pra religar."
-            }
-            Command::MacPark(_) => "Os agentes do Mac param e ficam guardados pra religar.",
-            Command::SessionStart(_) => "Um agente novo abre em segundo plano no Mac.",
-            _ => "Os agentes guardados voltam a rodar no Mac.",
+            Command::CrossingToWindows(_) => demo_asks::to_windows(),
+            Command::CrossingToWindowsBatch(_) => demo_asks::several_to_windows(),
+            Command::CrossingToMac(_) => demo_asks::to_mac(),
+            Command::SessionStop(_) => demo_asks::stops(),
+            Command::SessionMessage(_) => demo_asks::message(),
+            Command::MacPark(Park { now: Some(true) }) => demo_asks::park_now(),
+            Command::MacPark(_) => demo_asks::park(),
+            Command::SessionStart(_) => demo_asks::start(),
+            _ => demo_asks::resume(),
         };
         Box::pin(std::future::ready(Ok(Challenge {
             nonce: "A".repeat(43),
-            summary: vec![
-                summary.to_owned(),
-                "Demonstração: nada muda no Mac.".to_owned(),
-            ],
+            summary: vec![summary.to_owned(), demo_asks::nothing_changes().to_owned()],
             signed: Vec::new(),
             message: message_of(command).cloned(),
         })))
@@ -218,9 +221,15 @@ impl MacMover for DemoMover {
             serde_json::to_string(&DemoBatch {
                 agents: sessions
                     .iter()
-                    .map(|session| DemoCrossed {
+                    .enumerate()
+                    .map(|(at, session)| DemoCrossed {
                         session,
-                        outcome: "crossed",
+                        outcome: match at {
+                            1 if self.fails => "failed",
+                            2.. if self.fails => "notTried",
+                            _ => "crossed",
+                        },
+                        message: (at == 1 && self.fails).then_some(DEMO_FAILURE),
                     })
                     .collect(),
             })
@@ -236,6 +245,8 @@ impl MacMover for DemoMover {
 struct DemoCrossed<'a> {
     session: &'a str,
     outcome: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    message: Option<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -293,13 +304,26 @@ impl MacMover for EloClient {
     }
 }
 
-pub const LINK_DOWN: &str = "O elo com o Mac caiu.";
-pub const NO_ANSWER: &str = "O Mac não respondeu a tempo.";
-pub const UNKNOWN_ANSWER: &str = "O Mac respondeu num formato que esta Bridge não conhece.";
-pub const NOT_SIGNABLE: &str = "O Mac mandou uma aprovação que esta Bridge não sabe assinar.";
+pub fn link_down() -> &'static str {
+    asks::link_down()
+}
 
-pub const OLD_MAC: &str =
-    "A Bridge do Mac está desatualizada. Atualize lá pra abrir um agente daqui.";
+pub fn no_answer() -> &'static str {
+    asks::no_answer()
+}
+
+pub fn unknown_answer() -> &'static str {
+    asks::unknown_answer()
+}
+
+pub fn not_signable() -> &'static str {
+    asks::not_signable()
+}
+
+pub fn old_mac() -> &'static str {
+    asks::old_mac()
+}
+
 const OLD_BAD_ARGS: &str = "Os dados do pedido não têm a forma dessa ação.";
 
 const fn message_of(command: &Command) -> Option<&Message> {
@@ -315,7 +339,7 @@ fn challenge_words(command: &Command, error: EloError) -> String {
         (Command::SessionStart(_), EloError::Refused(failure))
             if failure.code == "bad_args" && failure.message == OLD_BAD_ARGS =>
         {
-            OLD_MAC.to_owned()
+            old_mac().to_owned()
         }
         _ => words(error),
     }
@@ -328,11 +352,11 @@ fn words(error: EloError) -> String {
         | EloError::Bye(_)
         | EloError::Io(_)
         | EloError::Silent
-        | EloError::Replaced => LINK_DOWN.to_owned(),
-        EloError::TimedOut => NO_ANSWER.to_owned(),
-        EloError::NotSignable => NOT_SIGNABLE.to_owned(),
+        | EloError::Replaced => link_down().to_owned(),
+        EloError::TimedOut => no_answer().to_owned(),
+        EloError::NotSignable => not_signable().to_owned(),
         EloError::TooLong | EloError::BadLine | EloError::OtherVersion | EloError::BadResult => {
-            UNKNOWN_ANSWER.to_owned()
+            unknown_answer().to_owned()
         }
     }
 }
@@ -355,6 +379,7 @@ pub fn agents_in(command: &Command) -> usize {
         | Command::MacStuck(_)
         | Command::EloChallenge(_)
         | Command::EloPing(_)
+        | Command::EloLanguage(_)
         | Command::EloComputer(_)
         | Command::EloPair(_)
         | Command::MacPark(_)
@@ -450,7 +475,7 @@ async fn run_command_within(
         Err(error) => return MoveOutcome::Failed(challenge_words(&command, error)),
     };
     if challenge.message.as_ref() != message_of(&command) {
-        return MoveOutcome::Failed(NOT_SIGNABLE.to_owned());
+        return MoveOutcome::Failed(not_signable().to_owned());
     }
     let deadline = Instant::now() + within;
     let text = match text_to_sign(&command, &challenge) {
@@ -504,7 +529,7 @@ pub struct Asked {
 
 pub fn numbered(what: String, at: usize, of: usize) -> String {
     if of > 1 {
-        format!("{what} ({at} de {of})")
+        asks::step(&what, &at.to_string(), &of.to_string())
     } else {
         what
     }
@@ -513,7 +538,7 @@ pub fn numbered(what: String, at: usize, of: usize) -> String {
 pub fn batch_title(asked: &[Asked]) -> String {
     match asked {
         [one] => one.kind.what(one.name.as_deref()),
-        many => format!("Trazer {} agentes pra cá", many.len()),
+        many => asks::many(&many.len().to_string()),
     }
 }
 

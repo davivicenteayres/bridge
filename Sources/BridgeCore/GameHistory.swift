@@ -68,7 +68,7 @@ extension WindowsBridge {
             do {
                 try history.closeOpen(at: now)
             } catch {
-                problems.append("Não consegui fechar as entradas abertas do histórico: \(error.localizedDescription)")
+                problems.append(Words.PastPauses.notClosed(why: error.localizedDescription))
             }
         }
         return GameHistory(sessions: history.load(), problems: problems)

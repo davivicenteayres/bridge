@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { agentList, sending as words } from "../words/agents.ts";
 import { sendsNow, type MessageAnswer, type SendMessage } from "./message.ts";
 
 export function MessageBalloon({
@@ -53,7 +54,7 @@ export function MessageBalloon({
         if (event.key === "Escape" && !sending) onClose();
       }}
     >
-      <label htmlFor={id}>Mensagem pra {label}</label>
+      <label htmlFor={id}>{words.messageFor({ name: label })}</label>
       <textarea
         id={id}
         ref={field}
@@ -72,19 +73,19 @@ export function MessageBalloon({
         }}
       />
       <p className={`message-answer ${answer?.tone ?? "tertiary"}`} role="status">
-        {answer ? answer.says : sending ? "Enviando…" : ""}
+        {answer ? answer.says : sending ? words.sendingNow() : ""}
       </p>
       <div className="message-buttons">
         {answer?.needsAnswer && onTerminal ? (
           <button type="button" className="capsule" onClick={onTerminal}>
-            Ir pro terminal
+            {agentList.goToTerminal()}
           </button>
         ) : null}
         <button type="button" className="capsule" disabled={sending} onClick={onClose}>
-          Fechar
+          {agentList.close()}
         </button>
         <button type="submit" className="capsule primary" disabled={!canSend} title="Ctrl+Enter">
-          Enviar
+          {words.sendIt()}
         </button>
       </div>
     </form>

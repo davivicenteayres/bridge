@@ -1,0 +1,866 @@
+{
+  "linuxAccount": {
+    "entered": {
+      "pt": "Este computador entrou na conta.",
+      "en": "This computer is signed in."
+    },
+    "enteredAs": {
+      "pt": "Este computador entrou na conta de {name}.",
+      "en": "This computer is signed in to {name}'s account."
+    },
+    "joined": {
+      "pt": "Os dois computadores estão juntos.",
+      "en": "The two computers are linked."
+    },
+    "entersFirst": {
+      "pt": "Primeiro, este computador entra na sua conta.",
+      "en": "First, this computer signs in to your account."
+    },
+    "onlyGithub": {
+      "pt": "Entrar com o GitHub, a única entrada que o servidor tem. Se nos outros computadores você entrou com o Google, esta é outra conta.",
+      "en": "Signing in with GitHub, the only sign-in the server has. If you signed in with Google on your other computers, this is a different account."
+    },
+    "untold": {
+      "pt": "Não consegui saber que entradas o servidor tem. Vou pelo GitHub; para entrar com o Google: bridge-host login google",
+      "en": "Bridge couldn't find out which sign-ins the server has, so it's using GitHub. To sign in with Google: bridge-host login google"
+    },
+    "which": {
+      "pt": "Entrar com: 1 GitHub, 2 Google.",
+      "en": "Sign in with: 1 GitHub, 2 Google."
+    },
+    "oneOrTwo": {
+      "pt": "Digite 1 ou 2.",
+      "en": "Type 1 or 2."
+    },
+    "yesOrNo": {
+      "pt": "{question} (s/n)",
+      "en": "{question} (y/n)"
+    },
+    "talking": {
+      "pt": "Falando com o servidor…",
+      "en": "Contacting the server…"
+    },
+    "openPage": {
+      "pt": "Abra {page} em qualquer aparelho e digite este código: {code}",
+      "en": "Open {page} on any device and type this code: {code}"
+    },
+    "lasts": {
+      "one": {
+        "pt": "Vale 1 minuto. Nunca digite um código que outra pessoa mandou.",
+        "en": "It lasts 1 minute. Never type a code someone else sent you."
+      },
+      "other": {
+        "pt": "Vale {count} minutos. Nunca digite um código que outra pessoa mandou.",
+        "en": "It lasts {count} minutes. Never type a code someone else sent you."
+      }
+    },
+    "waitsForOther": {
+      "pt": "À espera do outro computador, até 5 minutos.",
+      "en": "Waiting for the other computer, for up to 5 minutes."
+    },
+    "onTheOther": {
+      "pt": "Nele, abra a Bridge, na aba Ponte, e escolha \"Juntar computador\".",
+      "en": "On it, open Bridge, go to the Computers tab and choose \"Add computer\"."
+    },
+    "aMac": {
+      "pt": "um Mac",
+      "en": "a Mac"
+    },
+    "aWindows": {
+      "pt": "um Windows",
+      "en": "a Windows computer"
+    },
+    "aLinux": {
+      "pt": "um Linux",
+      "en": "a Linux computer"
+    },
+    "aComputer": {
+      "pt": "um computador",
+      "en": "a computer"
+    },
+    "met": {
+      "pt": "Encontrei {system} da sua conta.",
+      "en": "Found {system} in your account."
+    },
+    "typeThere": {
+      "pt": "Digite no outro computador este número: {number}",
+      "en": "Type this number on the other computer: {number}"
+    },
+    "typeOnlyYours": {
+      "pt": "Digite aqui só um número que você está vendo num computador seu.",
+      "en": "Only type a number here that you can see on a computer of yours."
+    },
+    "waitsForTheirYes": {
+      "pt": "À espera do sim no outro computador.",
+      "en": "Waiting for approval on the other computer."
+    },
+    "waitsForAVouch": {
+      "pt": "Este Servidor já tem outro computador ligado. Agora abra a Bridge nesse e digite lá o número que o computador novo mostra.",
+      "en": "This server already has another computer linked. Now open Bridge on that one and type the number the new computer shows."
+    },
+    "theirNumber": {
+      "pt": "O número que o outro mostra:",
+      "en": "The number the other computer shows:"
+    },
+    "sixDigits": {
+      "pt": "São 6 algarismos.",
+      "en": "It has 6 digits."
+    },
+    "gaveUp": {
+      "pt": "Desistiu. Nada mudou.",
+      "en": "Canceled. Nothing changed."
+    },
+    "cutHalfway": {
+      "pt": "A ligação caiu a meio e não sei se ficou feito. Veja na Bridge do outro computador.",
+      "en": "The connection dropped halfway, and it may or may not be done. Check Bridge on the other computer."
+    }
+  },
+  "linuxNot": {
+    "noServer": {
+      "pt": "Esta versão do bridge-host ainda não tem login.",
+      "en": "This version of bridge-host doesn't have sign-in yet."
+    },
+    "noAnswer": {
+      "pt": "O servidor da Bridge não respondeu. Veja a internet e tente outra vez.",
+      "en": "The Bridge server didn't answer. Check your internet connection and try again."
+    },
+    "providerNoAnswer": {
+      "pt": "O GitHub ou o Google não respondeu. Tente daqui a pouco.",
+      "en": "GitHub or Google didn't answer. Try again in a moment."
+    },
+    "providerClosed": {
+      "pt": "Esta entrada ainda não está disponível. Use a outra: bridge-host login",
+      "en": "This sign-in isn't available yet. Use the other one: bridge-host login"
+    },
+    "expired": {
+      "pt": "O tempo acabou. Nada mudou; comece de novo.",
+      "en": "Time ran out. Nothing changed; start over."
+    },
+    "saidNo": {
+      "pt": "O login foi recusado na página. Nada mudou.",
+      "en": "Sign-in was declined on the page. Nothing changed."
+    },
+    "busy": {
+      "pt": "Há outro pedido a andar. Tente daqui a pouco.",
+      "en": "Another request is in progress. Try again in a moment."
+    },
+    "anotherAccount": {
+      "pt": "Este computador já está noutra conta. Para trocar, corra bridge-host start-over e junte de novo.",
+      "en": "This computer is already in another account. To switch, run bridge-host start-over and link it again."
+    },
+    "notOpenYet": {
+      "pt": "A Bridge ainda não está aberta a novas contas.",
+      "en": "Bridge isn't open to new accounts yet."
+    },
+    "notInAnAccount": {
+      "pt": "Este computador ainda não está na conta: bridge-host login",
+      "en": "This computer isn't signed in yet: bridge-host login"
+    },
+    "twoOthers": {
+      "pt": "Há mais de um computador à espera. Deixe só o que quer juntar.",
+      "en": "More than one computer is waiting. Leave only the one you want to link."
+    },
+    "onlyReceives": {
+      "pt": "Os dois computadores só recebem. Junte este com um Mac ou um Windows com a Bridge.",
+      "en": "Both computers only receive. Link this one with a Mac or a Windows computer that has Bridge."
+    },
+    "wrongNumber": {
+      "pt": "Os números não são iguais. Nada foi ligado. Se foi engano, comece de novo nos dois.",
+      "en": "The numbers don't match. Nothing was linked. If it was a typo, start over on both."
+    },
+    "wrongNumberThere": {
+      "pt": "O número digitado no outro computador não confere. Nada foi ligado. Comece de novo nos dois.",
+      "en": "The number typed on the other computer doesn't match. Nothing was linked. Start over on both."
+    },
+    "notVouched": {
+      "pt": "Disseram que não no computador que já estava ligado. Nada foi ligado.",
+      "en": "The computer that was already linked said no. Nothing was linked."
+    },
+    "otherStopped": {
+      "pt": "O outro computador parou. Nada foi ligado.",
+      "en": "The other computer stopped. Nothing was linked."
+    },
+    "notAccepted": {
+      "pt": "O outro computador não aceitou. Nada foi ligado.",
+      "en": "The other computer didn't accept. Nothing was linked."
+    },
+    "incomplete": {
+      "pt": "Este aceitou, mas não sei se o outro terminou. Veja nele e, se for preciso, junte os dois de novo.",
+      "en": "This one accepted, but the other may not have finished. Check it and, if needed, link the two again."
+    },
+    "forgotten": {
+      "pt": "Este computador foi esquecido na sua conta. Para voltar, corra bridge-host start-over e junte de novo.",
+      "en": "This computer was forgotten in your account. To come back, run bridge-host start-over and link it again."
+    },
+    "moving": {
+      "pt": "Há um agente mudando de computador. Espere ele chegar e tente de novo.",
+      "en": "An agent is moving between computers. Wait for it to arrive and try again."
+    },
+    "tooMany": {
+      "pt": "Foram tentativas ou computadores demais. Tente mais tarde.",
+      "en": "Too many tries or too many computers. Try again later."
+    },
+    "other": {
+      "pt": "Não deu certo, e nada mudou. Tente outra vez.",
+      "en": "It didn't work, and nothing changed. Try again."
+    },
+    "nobodyThere": {
+      "pt": "O bridge-host fechou. Tente outra vez.",
+      "en": "bridge-host closed. Try again."
+    },
+    "notUs": {
+      "pt": "Quem responde aqui não é o seu usuário. Nada foi feito, e nada foi digitado para ele.",
+      "en": "Whoever answers here isn't your user. Nothing was done, and nothing was typed to them."
+    },
+    "doorBusy": {
+      "pt": "Já há outro terminal juntando ou entrando neste computador.",
+      "en": "Another terminal is already linking or signing in on this computer."
+    },
+    "otherVersion": {
+      "pt": "O serviço aberto é de outra versão. Abra-o outra vez: systemctl --user restart bridge-host",
+      "en": "The service that's open is another version. Open it again: systemctl --user restart bridge-host"
+    },
+    "noSession": {
+      "pt": "não há uma pasta temporária deste usuário (XDG_RUNTIME_DIR). Entre por SSH ou pela tela com o próprio usuário, sem su nem sudo.",
+      "en": "this user has no temporary folder (XDG_RUNTIME_DIR). Log in over SSH or on the screen as the user itself, without su or sudo."
+    },
+    "sessionOfOthers": {
+      "pt": "a pasta temporária (XDG_RUNTIME_DIR) não é só deste usuário, e por isso não a uso.",
+      "en": "the temporary folder (XDG_RUNTIME_DIR) isn't only this user's, so Bridge won't use it."
+    }
+  },
+  "linuxStartOver": {
+    "warns": {
+      "pt": "As pontes deste computador caem, e ele sai da conta. Os agentes abertos continuam.",
+      "en": "This computer's links are removed, and it signs out. Running agents keep going."
+    },
+    "typeYes": {
+      "pt": "Para recomeçar, escreva sim:",
+      "en": "To start over, type yes:"
+    },
+    "nothingChanged": {
+      "pt": "Nada mudou.",
+      "en": "Nothing changed."
+    },
+    "anyway": {
+      "pt": "Recomeçar mesmo assim?",
+      "en": "Start over anyway?"
+    },
+    "nobodyToAsk": {
+      "pt": "Nada mudou. Para recomeçar sem perguntas: bridge-host start-over --anyway",
+      "en": "Nothing changed. To start over without questions: bridge-host start-over --anyway"
+    },
+    "keepsChanging": {
+      "pt": "Nada mudou: os agentes continuam mudando de computador. Tente daqui a pouco.",
+      "en": "Nothing changed: agents are still moving between computers. Try again in a moment."
+    },
+    "cutHalfway": {
+      "pt": "O bridge-host fechou a meio e não sei se recomeçou. Corra outra vez: bridge-host start-over",
+      "en": "bridge-host closed halfway and may not have started over. Run it again: bridge-host start-over"
+    },
+    "done": {
+      "pt": "Este computador recomeçou, e as pontes dele caíram.",
+      "en": "This computer started over, and its links are gone."
+    },
+    "stillInTheAccount": {
+      "pt": "O servidor não respondeu, por isso o antigo ainda aparece na conta.",
+      "en": "The server didn't answer, so the old one still shows in the account."
+    },
+    "forgetIt": {
+      "pt": "Nos seus outros computadores ele ainda aparece, sem ligação. Escolha Esquecer nele, em cada um, antes de juntar de novo.",
+      "en": "It still shows on your other computers, not linked. Choose Forget on it, on each one, before linking again."
+    },
+    "joinAgain": {
+      "pt": "Para juntar este de novo: bridge-host join",
+      "en": "To link this one again: bridge-host join"
+    },
+    "oldStillOpen": {
+      "pt": "O programa antigo ainda não fechou. Espere um minuto antes de juntar.",
+      "en": "The old program hasn't closed yet. Wait a minute before linking."
+    }
+  },
+  "linuxMoves": {
+    "someAgent": {
+      "pt": "Um agente",
+      "en": "An agent"
+    },
+    "agent": {
+      "pt": "O agente {name}",
+      "en": "Agent {name}"
+    },
+    "another": {
+      "pt": "outro computador",
+      "en": "another computer"
+    },
+    "neverArrived": {
+      "pt": "{agent} não chegou a este computador. Falta avisar: {there}.",
+      "en": "{agent} didn't reach this computer. Still to be told: {there}."
+    },
+    "arrived": {
+      "pt": "{agent} chegou a este computador. Falta avisar: {there}.",
+      "en": "{agent} reached this computer. Still to be told: {there}."
+    },
+    "cameBack": {
+      "pt": "{agent} voltou para este computador. Falta avisar: {there}.",
+      "en": "{agent} came back to this computer. Still to be told: {there}."
+    },
+    "leaving": {
+      "pt": "{agent} está mudando para: {there}.",
+      "en": "{agent} is moving to: {there}."
+    },
+    "arriving": {
+      "pt": "{agent} está chegando de: {there}.",
+      "en": "{agent} is arriving from: {there}."
+    },
+    "more": {
+      "one": {
+        "pt": "E mais um agente, na mesma situação.",
+        "en": "And one more agent in the same situation."
+      },
+      "other": {
+        "pt": "E mais {count} agentes, na mesma situação.",
+        "en": "And {count} more agents in the same situation."
+      }
+    },
+    "notSure": {
+      "pt": "Não consegui confirmar que não há um agente mudando de computador. Se houver, ele pode ficar parado neste computador.",
+      "en": "Bridge couldn't confirm that no agent is moving between computers. If one is, it may stay stopped on this computer."
+    },
+    "notLeft": {
+      "pt": "Ele ainda não saiu. Se recomeçar agora e ele estiver parado, só volta a abrir quando a Bridge abrir outra vez, com bridge-host join.",
+      "en": "It hasn't left yet. If you start over now and it's stopped, it only resumes when Bridge opens again, with bridge-host join."
+    },
+    "stays": {
+      "pt": "Se recomeçar agora, ele fica parado neste computador.",
+      "en": "If you start over now, it stays stopped on this computer."
+    },
+    "inBoth": {
+      "pt": "Se recomeçar agora, o outro computador fica sem saber, e ele pode acabar aberto nos dois.",
+      "en": "If you start over now, the other computer won't know, and it may end up running on both."
+    },
+    "stoppedThere": {
+      "pt": "Se recomeçar agora, ele pode ficar parado no outro computador.",
+      "en": "If you start over now, it may stay stopped on the other computer."
+    },
+    "tellsIt": {
+      "pt": "Para avisar, ligue o outro e espere um pouco antes de recomeçar.",
+      "en": "To let it know, turn the other one on and wait a little before starting over."
+    },
+    "unlessJoins": {
+      "pt": "Se não vai juntar de novo",
+      "en": "If you won't link it again"
+    },
+    "unlessOpen": {
+      "pt": "Se não estiver aberto no outro",
+      "en": "If it isn't running on the other one"
+    },
+    "inTheProject": {
+      "pt": "na pasta do projeto",
+      "en": "in the project's folder"
+    },
+    "inFolder": {
+      "pt": "na pasta {folder}",
+      "en": "in the folder {folder}"
+    },
+    "resumeHere": {
+      "pt": "{says} {unless}, abra-o aqui, {place}: claude --resume {agent}",
+      "en": "{says} {unless}, resume it here, {place}: claude --resume {agent}"
+    }
+  },
+  "linuxAllow": {
+    "mayThey": {
+      "pt": "Os seus outros computadores podem abrir agentes aqui?",
+      "en": "Can your other computers start agents here?"
+    },
+    "mayTheyAll": {
+      "pt": "Os seus outros computadores podem abrir agentes aqui? Eles agem sem pedir confirmação: {presets}.",
+      "en": "Can your other computers start agents here? They work without asking for confirmation: {presets}."
+    },
+    "theseToo": {
+      "pt": "Estes também? Eles agem sem pedir confirmação.",
+      "en": "These too? They work without asking for confirmation."
+    },
+    "actAlone": {
+      "pt": "Agem sem pedir confirmação: {presets}.",
+      "en": "They work without asking for confirmation: {presets}."
+    },
+    "nothingChanged": {
+      "pt": "Nada mudou. Para decidir depois: bridge-host allow",
+      "en": "Nothing changed. To decide later: bridge-host allow"
+    },
+    "later": {
+      "pt": "Certo. Para mudar depois, rode bridge-host allow.",
+      "en": "Done. To change it later, run bridge-host allow."
+    },
+    "none": {
+      "pt": "Nenhum outro computador abre agentes aqui. Para mudar isso: bridge-host allow",
+      "en": "No other computer can start agents here. To change that: bridge-host allow"
+    },
+    "unread": {
+      "pt": "Não consegui ler os presets deste computador, e por isso não mudei nada.",
+      "en": "Bridge couldn't read this computer's presets, so nothing was changed."
+    },
+    "unwritten": {
+      "pt": "Não consegui guardar a escolha toda, e alguns presets podem continuar abertos. Corra outra vez: bridge-host {command}",
+      "en": "Bridge couldn't save the whole choice, and some presets may still be allowed. Run it again: bridge-host {command}"
+    },
+    "allowed": {
+      "pt": "Os seus outros computadores já podem abrir agentes aqui, com: {presets}.",
+      "en": "Your other computers can now start agents here, with: {presets}."
+    },
+    "toStop": {
+      "pt": "Para tirar: bridge-host allow --off",
+      "en": "To turn it off: bridge-host allow --off"
+    },
+    "bypass": {
+      "pt": "Preset que age sem pedir confirmação: na primeira vez em cada computador, ele mostra o aviso do modo sem confirmação. Aceitar vale para todos os agentes que agem sem pedir confirmação neste computador: eles rodam comandos e mexem em arquivos sem perguntar. O próprio aviso diz que esse modo é pra um ambiente isolado.",
+      "en": "Preset that works without asking for confirmation: the first time on each computer, it shows the warning for the mode without confirmation. Accepting covers every agent that works without asking on this computer: they run commands and change files without asking. The warning itself says this mode is for an isolated environment."
+    },
+    "choice": {
+      "pt": "Com o sim, a Bridge aceita os dois sozinha, e só na pasta padrão e nas Pastas dos projetos.",
+      "en": "With yes, Bridge accepts both by itself, and only in the default folder and the Project folders."
+    },
+    "noMore": {
+      "pt": "A Bridge deixa de responder por você. O que o Claude Code já aceitou continua aceito.",
+      "en": "Bridge no longer answers for you. What Claude Code already accepted stays accepted."
+    },
+    "stillAnswers": {
+      "pt": "Não consegui tirar o sim aos avisos do Claude Code: a Bridge ainda responde por você. Corra outra vez: bridge-host allow --off",
+      "en": "Bridge couldn't undo the yes to Claude Code's warnings, so it still answers for you. Run it again: bridge-host allow --off"
+    },
+    "notKept": {
+      "pt": "Não consegui guardar a resposta sobre os avisos. Corra outra vez: bridge-host allow",
+      "en": "Bridge couldn't save the answer about the warnings. Run it again: bridge-host allow"
+    },
+    "answerOnce": {
+      "pt": "Então, antes de abrir um agente numa pasta, rode isto nela uma vez e responda: {command}",
+      "en": "Then, before starting an agent in a folder, run this in it once and answer: {command}"
+    }
+  },
+  "linuxFolders": {
+    "kept": {
+      "pt": "{name} fica em {folder}.",
+      "en": "{name} is in {folder}."
+    },
+    "foundByName": {
+      "pt": "É por este nome que os outros computadores acham o projeto.",
+      "en": "Your other computers find the project by this name."
+    },
+    "standard": {
+      "pt": "Sem projeto escolhido, um agente abre em {folder}.",
+      "en": "With no project chosen, an agent starts in {folder}."
+    },
+    "likeThis": {
+      "pt": "Assim: bridge-host folder add CAMINHO NOME",
+      "en": "Like this: bridge-host folder add PATH NAME"
+    },
+    "bad": {
+      "pt": "Pasta inválida: {folder}",
+      "en": "Invalid folder: {folder}"
+    },
+    "unknown": {
+      "pt": "Não há um projeto chamado {name} na lista.",
+      "en": "There is no project called {name} in the list."
+    },
+    "forgotten": {
+      "pt": "{name} saiu da lista. A pasta e os arquivos continuam no computador.",
+      "en": "{name} is off the list. The folder and its files are still on the computer."
+    },
+    "standardIs": {
+      "pt": "Pasta padrão: {folder}",
+      "en": "Default folder: {folder}"
+    },
+    "noProject": {
+      "pt": "Nenhum projeto. Para juntar um: bridge-host folder add CAMINHO",
+      "en": "No projects. To add one: bridge-host folder add PATH"
+    }
+  },
+  "linuxStatus": {
+    "notJoined": {
+      "pt": "Este computador ainda não está junto de nenhum outro. Rode: bridge-host join",
+      "en": "This computer isn't linked to any other yet. Run: bridge-host join"
+    },
+    "halfway": {
+      "pt": "Uma instalação ficou pela metade. Para a terminar, rode outra vez, no programa que baixou: bridge-host install",
+      "en": "An installation stopped halfway. To finish it, run this again with the program you downloaded: bridge-host install"
+    },
+    "title": {
+      "pt": "O que falta para os seus outros computadores abrirem um agente aqui:",
+      "en": "What your other computers need to start an agent here:"
+    },
+    "notSeen": {
+      "pt": "Não consegui ver {what}.",
+      "en": "Bridge couldn't check {what}."
+    },
+    "open": {
+      "pt": "A Bridge está aberta neste computador.",
+      "en": "Bridge is open on this computer."
+    },
+    "notOpen": {
+      "pt": "A Bridge não está aberta. Rode: bridge-host install",
+      "en": "Bridge isn't open. Run: bridge-host install"
+    },
+    "ifOpen": {
+      "pt": "se a Bridge está aberta",
+      "en": "whether Bridge is open"
+    },
+    "starts": {
+      "pt": "Ela abre sozinha com este computador.",
+      "en": "It opens by itself with this computer."
+    },
+    "doesNotStart": {
+      "pt": "Ela só fica aberta com o terminal. Rode: bridge-host install",
+      "en": "It's only open while the terminal is. Run: bridge-host install"
+    },
+    "ifStarts": {
+      "pt": "se ela abre sozinha",
+      "en": "whether it opens by itself"
+    },
+    "lingers": {
+      "pt": "Ela continua aberta quando você sai, e volta depois de reiniciar.",
+      "en": "It stays open when you log out, and comes back after a restart."
+    },
+    "doesNotLinger": {
+      "pt": "O sistema fecha-a quando você sai. Rode: sudo loginctl enable-linger \"$USER\"",
+      "en": "The system closes it when you log out. Run: sudo loginctl enable-linger \"$USER\""
+    },
+    "ifLingers": {
+      "pt": "se ela continua aberta quando você sai",
+      "en": "whether it stays open when you log out"
+    },
+    "claude": {
+      "pt": "Achei o Claude.",
+      "en": "Claude Code was found."
+    },
+    "noClaude": {
+      "pt": "Não achei o Claude. Depois de o instalar, rode: bridge-host find-claude",
+      "en": "Claude Code wasn't found. After installing it, run: bridge-host find-claude"
+    },
+    "ifClaude": {
+      "pt": "se o Claude está instalado",
+      "en": "whether Claude Code is installed"
+    },
+    "account": {
+      "pt": "O Claude está na conta dele.",
+      "en": "Claude Code is signed in."
+    },
+    "noAccount": {
+      "pt": "O Claude ainda não entrou na conta dele. Rode claude uma vez e entre na sua conta.",
+      "en": "Claude Code isn't signed in yet. Run claude once and sign in to your account."
+    },
+    "ifAccount": {
+      "pt": "se o Claude está na conta dele. Rode claude uma vez e veja",
+      "en": "whether Claude Code is signed in. Run claude once to see"
+    },
+    "presets": {
+      "pt": "Os seus outros computadores podem abrir agentes aqui.",
+      "en": "Your other computers can start agents here."
+    },
+    "noPresets": {
+      "pt": "Nenhum preset abre a partir de outro computador. Rode: bridge-host allow",
+      "en": "No preset can be started from another computer. Run: bridge-host allow"
+    },
+    "ifPresets": {
+      "pt": "que presets podem abrir a partir de outro computador",
+      "en": "which presets can be started from another computer"
+    },
+    "answers": {
+      "pt": "A Bridge responde aos avisos do Claude Code por você.",
+      "en": "Bridge answers Claude Code's warnings for you."
+    },
+    "noAnswers": {
+      "pt": "A Bridge não responde aos avisos do Claude Code por você: responda em cada pasta, ou rode bridge-host allow",
+      "en": "Bridge doesn't answer Claude Code's warnings for you: answer in each folder, or run bridge-host allow"
+    },
+    "ifAnswers": {
+      "pt": "se a Bridge responde aos avisos do Claude Code por você",
+      "en": "whether Bridge answers Claude Code's warnings for you"
+    },
+    "foundClaude": {
+      "pt": "Achei o Claude em {place}.",
+      "en": "Claude Code was found at {place}."
+    },
+    "othersMayChange": {
+      "pt": "Achei o Claude em {place}, mas outros usuários deste computador podem alterá-lo, e por isso não o uso.",
+      "en": "Claude Code was found at {place}, but other users of this computer can change it, so Bridge won't use it."
+    },
+    "nowhereJoining": {
+      "pt": "Não achei o Claude neste computador. A ponte fica feita, mas os agentes só aparecem com ele. Depois de o instalar, corra bridge-host find-claude.",
+      "en": "Claude Code wasn't found on this computer. The link is still made, but agents only show up with it. After installing it, run bridge-host find-claude."
+    },
+    "nowhere": {
+      "pt": "Não achei o Claude neste computador. Depois de o instalar, corra outra vez: bridge-host find-claude",
+      "en": "Claude Code wasn't found on this computer. After installing it, run this again: bridge-host find-claude"
+    },
+    "placeNotKept": {
+      "pt": "achei o Claude, mas não consegui guardar o caminho dele.",
+      "en": "Claude Code was found, but Bridge couldn't save its path."
+    }
+  },
+  "linuxInstall": {
+    "asks": {
+      "pt": "Deixar a Bridge sempre aberta neste computador, como serviço do seu usuário? Sem isso, este computador só responde com este terminal aberto.",
+      "en": "Keep Bridge always open on this computer, as a service of your user? Without it, this computer only answers while this terminal is open."
+    },
+    "mayNeedSudo": {
+      "pt": "Para continuar depois de sair do SSH, este sistema pode pedir administrador. Se pedir, digo o comando.",
+      "en": "To keep running after you leave SSH, this system may ask for an administrator. If it does, the command will be shown here."
+    },
+    "noServer": {
+      "pt": "Esta versão foi feita sem o endereço do servidor da Bridge, e por isso não se instala. Nada mudou.",
+      "en": "This version was built without the Bridge server's address, so it can't be installed. Nothing changed."
+    },
+    "needsSudo": {
+      "pt": "Falta uma coisa: quando você sair, o sistema fecha a Bridge. Para ela continuar: sudo loginctl enable-linger \"$USER\"",
+      "en": "One thing is missing: when you log out, the system closes Bridge. To keep it open: sudo loginctl enable-linger \"$USER\""
+    },
+    "whileOpen": {
+      "pt": "Este computador responde enquanto este terminal estiver aberto.",
+      "en": "This computer answers while this terminal is open."
+    },
+    "stays": {
+      "pt": "A Bridge fica aberta neste computador.",
+      "en": "Bridge stays open on this computer."
+    },
+    "place": {
+      "pt": "O programa ficou em {program}: pode apagar o que baixou.",
+      "en": "The program is now at {program}: you can delete the one you downloaded."
+    },
+    "toRemove": {
+      "pt": "Para a tirar: bridge-host uninstall",
+      "en": "To remove it: bridge-host uninstall"
+    },
+    "already": {
+      "pt": "Esta versão já está instalada e aberta.",
+      "en": "This version is already installed and open."
+    },
+    "wentBack": {
+      "pt": "A versão nova não abriu, e por isso voltou a anterior, que está aberta.",
+      "en": "The new version didn't open, so the previous one is back, and it's open."
+    },
+    "busy": {
+      "pt": "Já há outra instalação rodando neste computador.",
+      "en": "Another installation is already running on this computer."
+    },
+    "doesNotRead": {
+      "pt": "Esta versão não lê o que está guardado neste computador. A versão nova não entrou.",
+      "en": "This version can't read what's saved on this computer. The new version wasn't installed."
+    },
+    "torn": {
+      "pt": "O registro de uma mudança de agente está estragado, e sem o ler não atualizo. A versão nova não entrou.",
+      "en": "The record of an agent's move is damaged, and Bridge can't update without reading it. The new version wasn't installed."
+    },
+    "older": {
+      "pt": "Já está instalada uma versão mais nova. Esta não entrou.",
+      "en": "A newer version is already installed. This one wasn't installed."
+    },
+    "crossing": {
+      "pt": "Um agente está mudando de computador, ou não deu para confirmar que não está. Espere que acabe e tente outra vez. A versão nova não entrou.",
+      "en": "An agent is moving between computers, or Bridge couldn't confirm that none is. Wait for it to finish and try again. The new version wasn't installed."
+    },
+    "programNotOurs": {
+      "pt": "Já existe um bridge-host em ~/.local/bin que não fui eu que instalei. Não lhe toquei.",
+      "en": "There is already a bridge-host in ~/.local/bin that Bridge didn't install. It was left as it is."
+    },
+    "unknown": {
+      "pt": "O programa instalado não é nenhum dos que eu conheço. Não lhe toquei.",
+      "en": "Bridge doesn't recognize the installed program. It was left as it is."
+    },
+    "notWritten": {
+      "pt": "O disco não deixou gravar. Veja se há espaço e tente outra vez.",
+      "en": "The disk couldn't be written to. Check that there is space and try again."
+    },
+    "didNotOpen": {
+      "pt": "A Bridge não abriu. Veja: journalctl --user -u bridge-host",
+      "en": "Bridge didn't open. See: journalctl --user -u bridge-host"
+    },
+    "noWayBack": {
+      "pt": "A versão nova não abriu, e já não dá para voltar à anterior. Veja: journalctl --user -u bridge-host",
+      "en": "The new version didn't open, and going back to the previous one is no longer possible. See: journalctl --user -u bridge-host"
+    },
+    "noFolder": {
+      "pt": "Não achei a pasta dos serviços deste usuário. Nada mudou.",
+      "en": "This user's services folder wasn't found. Nothing changed."
+    },
+    "oddPath": {
+      "pt": "O programa está numa pasta com um nome que o systemd leria mal. Mude-o de pasta e tente outra vez.",
+      "en": "The program is in a folder whose name systemd would misread. Put it in another folder and try again."
+    },
+    "serviceNotOurs": {
+      "pt": "Já existe um bridge-host.service que não fui eu que escrevi. Não lhe toquei.",
+      "en": "There is already a bridge-host.service that Bridge didn't write. It was left as it is."
+    },
+    "serviceNotWritten": {
+      "pt": "Não consegui escrever ou apagar o arquivo do serviço.",
+      "en": "Bridge couldn't write or delete the service file."
+    },
+    "systemRefused": {
+      "pt": "O systemd não aceitou. Veja: systemctl --user status bridge-host",
+      "en": "systemd didn't accept it. See: systemctl --user status bridge-host"
+    },
+    "tornAsks": {
+      "pt": "O registro de uma mudança de agente está estragado, e sem o ler não atualizo. Posso pô-lo de lado e continuar: fica guardado no disco, mas a Bridge deixa de acompanhar essa mudança.",
+      "en": "The record of an agent's move is damaged, and Bridge can't update without reading it. It can be set aside to continue: it stays on the disk, but Bridge stops following that move."
+    },
+    "setsAside": {
+      "pt": "Pôr de lado e atualizar?",
+      "en": "Set it aside and update?"
+    },
+    "nobodyToSetAside": {
+      "pt": "A versão nova não entrou. Para o pôr de lado sem esta pergunta: bridge-host install --set-aside",
+      "en": "The new version wasn't installed. To set it aside without this question: bridge-host install --set-aside"
+    }
+  },
+  "linuxUninstall": {
+    "notSure": {
+      "pt": "Não consegui confirmar que não há um agente mudando de computador. Se houver, ele pode ficar parado até a Bridge ser instalada outra vez.",
+      "en": "Bridge couldn't confirm that no agent is moving between computers. If one is, it may stay stopped until Bridge is installed again."
+    },
+    "mayStayStopped": {
+      "pt": "Se tirar a Bridge agora, ele pode ficar parado até ela ser instalada outra vez.",
+      "en": "If you remove Bridge now, it may stay stopped until Bridge is installed again."
+    },
+    "leaves": {
+      "pt": "Tirar a Bridge mesmo assim?",
+      "en": "Remove Bridge anyway?"
+    },
+    "nobodyToAsk": {
+      "pt": "Nada mudou. Para a tirar sem esta pergunta: bridge-host uninstall --anyway",
+      "en": "Nothing changed. To remove it without this question: bridge-host uninstall --anyway"
+    },
+    "done": {
+      "pt": "A Bridge saiu, e este computador já não responde. As pontes ficam guardadas, e os agentes abertos continuam.",
+      "en": "Bridge was removed, and this computer no longer answers. The links are kept, and running agents keep going."
+    },
+    "nothing": {
+      "pt": "Não havia nada para tirar.",
+      "en": "There was nothing to remove."
+    }
+  },
+  "linuxProgram": {
+    "unknownArgument": {
+      "pt": "argumento desconhecido.",
+      "en": "unknown argument."
+    },
+    "privileged": {
+      "pt": "não abro como administrador nem como root. Tente sem sudo.",
+      "en": "Bridge doesn't run as administrator or root. Try without sudo."
+    },
+    "noLogin": {
+      "pt": "esta versão ainda não tem login.",
+      "en": "this version doesn't have sign-in yet."
+    },
+    "didNotStart": {
+      "pt": "não começou.",
+      "en": "it didn't start."
+    },
+    "byTheBridge": {
+      "pt": "neste computador, isso faz-se na Bridge.",
+      "en": "on this computer, that's done in the Bridge app."
+    },
+    "noDataFolder": {
+      "pt": "não achei a pasta de dados deste usuário.",
+      "en": "this user's data folder wasn't found."
+    },
+    "neverOpens": {
+      "pt": "A Bridge não abre neste computador: {why}.",
+      "en": "Bridge can't open on this computer: {why}."
+    },
+    "identityUnread": {
+      "pt": "não li a identidade deste computador ({why})",
+      "en": "this computer's identity couldn't be read ({why})"
+    },
+    "listTampered": {
+      "pt": "a lista de computadores não confere: ninguém entra até ela ser refeita",
+      "en": "the list of computers doesn't check out: nobody gets in until it's made again"
+    },
+    "listNewer": {
+      "pt": "a lista de computadores é de uma versão mais nova do bridge-host: atualize-o; ninguém entra até lá, e a lista fica como estava",
+      "en": "the list of computers is from a newer version of bridge-host, so update it; nobody gets in until then, and the list stays as it was"
+    },
+    "listNotAsked": {
+      "pt": "não consegui perguntar pelas chaves deste computador: a lista ficou como estava",
+      "en": "Bridge couldn't ask for this computer's keys: the list stays as it was"
+    },
+    "listOpen": {
+      "pt": "outro bridge-host já tem a lista aberta",
+      "en": "another bridge-host already has the list open"
+    },
+    "listUnread": {
+      "pt": "não consegui ler a lista de computadores",
+      "en": "the list of computers couldn't be read"
+    },
+    "noBridge": {
+      "pt": "sem ponte, nada a abrir.",
+      "en": "no link, so there is nothing to open."
+    },
+    "linkNotKept": {
+      "pt": "não consegui guardar a ligação com a Bridge só pra mim.",
+      "en": "the connection to the Bridge app couldn't be kept private."
+    },
+    "stillPrivileged": {
+      "pt": "não abro como administrador nem como root.",
+      "en": "Bridge doesn't run as administrator or root."
+    },
+    "notUpdatedYet": {
+      "pt": "a atualização ainda não está feita: {why}.",
+      "en": "the update isn't done yet: {why}."
+    },
+    "installAgain": {
+      "pt": "{why}. Rode bridge-host install outra vez",
+      "en": "{why}. Run bridge-host install again"
+    },
+    "moveTorn": {
+      "pt": "o registro de uma mudança está estragado",
+      "en": "the record of a move is damaged"
+    },
+    "alreadyOpen": {
+      "pt": "já há um bridge-host aberto",
+      "en": "a bridge-host is already open"
+    },
+    "networkClosed": {
+      "pt": "a rede não abriu",
+      "en": "the network didn't open"
+    },
+    "diskRefused": {
+      "pt": "o disco não deixou gravar",
+      "en": "the disk couldn't be written to"
+    },
+    "noDataFolderHere": {
+      "pt": "não achei a pasta de dados deste usuário",
+      "en": "this user's data folder wasn't found"
+    },
+    "didNotStartBecause": {
+      "pt": "não começou: {why}",
+      "en": "it didn't start: {why}"
+    },
+    "notUnderstood": {
+      "pt": "não entendi a Bridge, e fechei.",
+      "en": "bridge-host didn't understand the Bridge app, and closed."
+    },
+    "startsAgain": {
+      "pt": "começo do zero ao abrir de novo.",
+      "en": "it starts from scratch when it opens again."
+    },
+    "noDoor": {
+      "pt": "sem porta para o terminal: login e join não chegam aqui.",
+      "en": "no way in for the terminal: login and join can't reach this program."
+    },
+    "startingOver": {
+      "pt": "este computador ainda está a recomeçar do zero",
+      "en": "this computer is still starting over"
+    },
+    "accountUnread": {
+      "pt": "não li em que conta este computador está",
+      "en": "the account this computer is in couldn't be read"
+    },
+    "movesOpen": {
+      "pt": "outro bridge-host tem abertas as mudanças de agentes",
+      "en": "another bridge-host has the agents' moves open"
+    },
+    "notCopied": {
+      "pt": "não consegui copiar os dados para os conferir",
+      "en": "the data couldn't be copied to be checked"
+    }
+  }
+}

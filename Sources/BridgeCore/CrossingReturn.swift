@@ -17,13 +17,13 @@ public enum ReturnStep: String, Sendable, Codable, CaseIterable {
 
     public var title: String {
         switch self {
-        case .preflight: "Conferindo os dois computadores"
-        case .stopOnMac: "Pausando o agente no Mac"
-        case .commitWork: "Guardando o código como está"
-        case .sendCode: "Levando o código"
-        case .moveConversation: "Levando a conversa"
-        case .startOnWindows: "Retomando no Windows"
-        case .cleanUp: "Arrumando o Mac"
+        case .preflight: Words.CrossingStep.check
+        case .stopOnMac: Words.CrossingStep.pauseMac
+        case .commitWork: Words.CrossingStep.keepCode
+        case .sendCode: Words.CrossingStep.sendCode
+        case .moveConversation: Words.CrossingStep.sendTalk
+        case .startOnWindows: Words.CrossingStep.resumeWindows
+        case .cleanUp: Words.CrossingStep.tidyMac
         }
     }
 }
@@ -75,23 +75,10 @@ public enum ReturnEvent: Sendable, Equatable {
 extension CrossingAgent {
     public var returnPrompt: String {
         if filesStay {
-            return """
-                A Bridge te levou de volta do Mac pro Windows. Tua pasta agora é \(windowsFolder ?? project). Só a conversa voltou: os arquivos \
-                feitos no Mac ficaram lá, em \(macFolder), e os daqui estão como você deixou. Continue de onde parou, e se precisar \
-                de um arquivo de lá, avise.
-                """
+            return Words.ToAgent.backTalk(folder: windowsFolder ?? project, from: macFolder)
         }
-        return """
-            A Bridge te levou de volta do Mac pro Windows. Tua pasta agora é \(windowsFolder ?? "~/code/\(project)") (no Mac era \(macFolder)). \
-            O código chegou como estava, com as mudanças ainda sem commit. Continue de onde parou; caminhos do Mac nas mensagens \
-            recentes agora ficam nesta pasta.
-            """
+        return Words.ToAgent.back(folder: windowsFolder ?? "~/code/\(project)", from: macFolder)
     }
 
-    public var stayedPrompt: String {
-        """
-        A Bridge tentou te levar de volta pro Windows, mas não deu e desfez tudo: você continua no Mac, em \(macFolder), \
-        com o código como estava. Continue de onde parou.
-        """
-    }
+    public var stayedPrompt: String { Words.ToAgent.stayedMac(folder: macFolder) }
 }

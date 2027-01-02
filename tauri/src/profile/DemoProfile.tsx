@@ -3,7 +3,8 @@ import { hereComputer, type Here } from "../here.ts";
 import type { DemoComputer } from "../host/live.tsx";
 import type { Account, AccountMachine, You } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
-import { Enter } from "./LiveProfile.tsx";
+import { demoNames } from "../words/demo.ts";
+import { Away, Enter } from "./LiveProfile.tsx";
 import { packed, SIDE } from "./photo.ts";
 import { Profile, type ProfileAsk } from "./Profile.tsx";
 
@@ -16,9 +17,11 @@ const profileWords = [
   "profileRemoved",
   "profileSwitch",
   "profilePhoto",
+  "profileAway",
   "enter",
   "enterOther",
   "enterSwitched",
+  "enterGithub",
 ] as const;
 type ProfileWord = (typeof profileWords)[number];
 
@@ -92,8 +95,8 @@ function opening(word: ProfileWord, isMac: boolean, now: number) {
     ],
   };
   const computers = [
-    listed(2, isMac ? "Torre" : "Mac da sala", isMac ? "windows" : "mac"),
-    listed(3, "Servidor", "linux"),
+    listed(2, isMac ? demoNames.tower() : demoNames.livingRoomMac(), isMac ? "windows" : "mac"),
+    listed(3, demoNames.server(), "linux"),
   ];
   if (word === "profileSwitch") {
     account.deletesNow = true;
@@ -115,7 +118,12 @@ export function DemoProfile({ here, word }: { here: Here; word: ProfileWord }) {
   const [{ account, computers }] = useState(() =>
     opening(word, mine === "mac", Math.floor(Date.now() / 1000)),
   );
-  if (word === "enter" || word === "enterOther" || word === "enterSwitched")
+  if (
+    word === "enter" ||
+    word === "enterOther" ||
+    word === "enterSwitched" ||
+    word === "enterGithub"
+  )
     return (
       <Enter
         login={
@@ -123,6 +131,7 @@ export function DemoProfile({ here, word }: { here: Here; word: ProfileWord }) {
             ? { at: "failed", with: "github", failure: { why: "inAnotherAccount", times: 1 } }
             : null
         }
+        logins={word === "enterGithub" ? ["github"] : ["github", "google"]}
         hasLeftOld={word === "enterSwitched" ? true : null}
         onEnter={() => undefined}
         onGiveUp={() => undefined}
@@ -130,6 +139,8 @@ export function DemoProfile({ here, word }: { here: Here; word: ProfileWord }) {
         onOpenLog={() => undefined}
       />
     );
+  if (word === "profileAway")
+    return <Away owner={owner} silent="server" isLooking={false} onLook={() => undefined} />;
   return (
     <Profile
       owner={owner}

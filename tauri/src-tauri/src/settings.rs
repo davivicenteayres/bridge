@@ -3,12 +3,13 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use bridge_core::autostart::Autostart;
+use bridge_core::language::{self, Language, LanguageChoice};
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::sessions::PersonStep;
 use bridge_core::text_size::{Motion, TextSize};
 use bridge_core::themes::{AppearanceMode, PaintedSides, ThemeBook, ThemeSide};
 use bridge_core::{CommandRunner, Computer, ProcessRunner, Settings, SettingsStore};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 pub struct SettingsFile(Mutex<SettingsStore>);
 
@@ -35,6 +36,25 @@ impl SettingsFile {
 
     fn store(&self) -> MutexGuard<'_, SettingsStore> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn speaks_at_opening(&self, demo: bool) {
+        let told = std::env::var(language::TOLD_IN).ok();
+        let speaks = if demo {
+            bridge_core::demo::demo_language(std::env::args()).unwrap_or(Language::Pt)
+        } else if let Some(told) = told.as_deref().and_then(Language::of) {
+            told
+        } else {
+            self.store()
+                .language_at_opening()
+                .speaks(&preferred_languages())
+        };
+        language::speak(speaks);
+        bridge_core::log::write(
+            bridge_core::log::Level::Info,
+            bridge_core::log::Area::App,
+            &format!("{}={}", language::TOLD_IN, speaks.code()),
+        );
     }
 
     pub fn window_glass(&self) -> Option<bridge_core::glass::Glass> {
@@ -109,6 +129,39 @@ pub fn read_settings(settings: State<'_, SettingsFile>) -> Result<Settings, Stri
     settings.store().load().map_err(|e| e.to_string())
 }
 
+pub fn speaks_before_the_window(demo: bool) {
+    if let Some(data) = std::env::var_os("APPDATA") {
+        SettingsFile::at(data.into()).speaks_at_opening(demo);
+    }
+}
+
+fn preferred_languages() -> Vec<String> {
+    #[cfg(windows)]
+    let all = bridge_win_sys::preferred_languages();
+    #[cfg(not(windows))]
+    let all = std::env::var("LANG").into_iter().collect();
+    all
+}
+
+#[tauri::command]
+pub fn choose_language(
+    app: AppHandle,
+    settings: State<'_, SettingsFile>,
+    word: String,
+) -> Result<&'static str, String> {
+    let Some(choice) = LanguageChoice::from_word(&word) else {
+        return Err(word);
+    };
+    settings
+        .store()
+        .set_language(choice)
+        .map_err(|e| e.to_string())?;
+    language::speak(choice.speaks(&preferred_languages()));
+    crate::tray::refresh_mode(&app);
+    crate::tray::refresh_others_soon(&app);
+    Ok(language::now().code())
+}
+
 #[tauri::command]
 pub fn set_accepts_warnings(
     settings: State<'_, SettingsFile>,
@@ -138,6 +191,14 @@ impl OpensWithWindows {
             executable,
             std::env::var("SystemRoot").ok(),
         ))
+    }
+
+    pub async fn turn_off(&self) -> Result<(), String> {
+        if self.0.available() {
+            self.0.set(false).await
+        } else {
+            Ok(())
+        }
     }
 }
 

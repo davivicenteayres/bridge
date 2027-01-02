@@ -308,6 +308,17 @@ struct EloSessionsTests {
         }
     }
 
+    @Test func inEnglishTheReasonStillCrossesInTheWordsOldBridgesKnow() throws {
+        for reason in MessageReason.allCases {
+            let sent = Language.saying(in: .en) { MessageOutcome.notDelivered(reason.says).delivery }
+            let same = Language.saying(in: .pt) { MessageOutcome.notDelivered(reason.says).delivery }
+            #expect(sent.reason == reason && sent.why == same.why && sent.why == Language.saying(in: .pt) { reason.says })
+            #expect(Language.saying(in: .en) { reason.says } != sent.why)
+        }
+        let done = EloOut.SessionDone(shortID: nil, name: nil, note: "x", delivery: "unsure", reason: .timedOut)
+        #expect(String(decoding: try JSONEncoder().encode(done), as: UTF8.self).contains(#""reason":"timedOut""#))
+    }
+
     @Test func aMovingOrParkedAgentTakesNoMessage() {
         let kept = ParkedSession(sessionID: F.running, cwd: F.folder)
         #expect(MacBusy().messageHold(F.running, parked: .success([]), by: "x") == nil)
@@ -393,6 +404,18 @@ final class FakeEloSessions: EloSessions {
 
     func approved(_ action: String, _ args: String, nonce: String, signature: String) -> String {
         #"{"elo":1,"type":"request","id":"r-2","action":"\#(action)","args":\#(args),"approval":{"key":"windows-hello","nonce":"\#(nonce)","signature":"\#(signature)"}}"#
+    }
+
+    @Test(arguments: [
+        #"{"elo":1,"type":"request","id":"m-1","action":"elo.challenge","args":{"action":"session.message","args":{"session":"5af853de-38d0-483b-94c0-0f58eb87dc79","message":"/clear"}}}"#,
+        #"{"elo":1,"type":"request","id":"m-2","action":"session.stop","args":{"session":"5af853de-38d0-483b-94c0-0f58eb87dc79"}}"#,
+    ]) func theWindowsHearsTheSameWordsWhateverTheMacSpeaks(asked: String) async throws {
+        let key = try TestHelloKey()
+        let first = try await talk(FakeEloSessions(), key: key)
+        let portuguese = await Language.answering(in: .pt) { await first.receive(asked).lines }
+        let second = try await talk(FakeEloSessions(), key: key)
+        let english = await Language.answering(in: .en) { await second.receive(asked).lines }
+        #expect(!portuguese.isEmpty && english == portuguese)
     }
 
     @Test func theMacOnlySaysItOpensSessionsWhenTheAreaIsThere() {

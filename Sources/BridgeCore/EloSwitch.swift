@@ -9,11 +9,11 @@ public enum EloSwitch {
 
     public static func says(_ state: EloLink.State) -> String {
         switch state {
-        case .off: "Desligado: o Mac não abre a conexão."
-        case .connecting: "Abrindo a conexão com o Windows…"
-        case .waitingForWindows: "Conectado ao Windows. Esperando a Bridge de lá abrir."
-        case .linked(let version): "Ligado à Bridge do Windows (\(version))."
-        case .retrying(let wait): "O Windows não respondeu. Tento de novo em \(Int(wait.seconds.rounded())) s."
+        case .off: Words.LinkState.off
+        case .connecting: Words.LinkState.connecting
+        case .waitingForWindows: Words.LinkState.waiting
+        case .linked(let version): Words.LinkState.linked(version: version)
+        case .retrying(let wait): Words.LinkState.retrying(seconds: "\(Int(wait.seconds.rounded()))")
         }
     }
 }

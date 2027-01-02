@@ -49,35 +49,35 @@ struct PresetsView: View {
             await model.refreshModels()
         }
         .alert(
-            "Descartar as alterações em \(editor.saved.name)?",
+            Words.PresetAsks.discardIn(name: editor.saved.name),
             isPresented: Binding(
                 get: { pendingLeave != nil }, set: { if !$0 { pendingLeave = nil } })
         ) {
-            Button("Descartar", role: .destructive) {
+            Button(Words.PresetButtons.discard, role: .destructive) {
                 if let leave = pendingLeave { perform(leave) }
                 pendingLeave = nil
             }
-            Button("Continuar editando", role: .cancel) { pendingLeave = nil }
+            Button(Words.PresetButtons.keepEditing, role: .cancel) { pendingLeave = nil }
         } message: {
-            Text("O que você mudou e não salvou se perde.")
+            Text(Words.PresetAsks.discardSays)
         }
-        .alert("Deixar o \(editor.draft.name) agir sem pedir confirmação?", isPresented: $confirmingSkip) {
-            Button("Ligar", role: .destructive) { editor.draft.skipPermissions = true }
-            Button("Cancelar", role: .cancel) {}
+        .alert(Words.PresetAsks.skip(name: editor.draft.name), isPresented: $confirmingSkip) {
+            Button(Words.PresetButtons.turnOn, role: .destructive) { editor.draft.skipPermissions = true }
+            Button(Words.Buttons.cancel, role: .cancel) {}
         } message: {
-            Text("Os agentes deste preset vão rodar comandos, mudar arquivos e usar a rede sem perguntar antes. Ligue só num preset em que você confia.")
+            Text(Words.PresetAsks.skipSays)
         }
-        .alert("Voltar o \(editor.saved.name) aos valores do ccd?", isPresented: $confirmingReset) {
-            Button("Voltar ao ccd", role: .destructive) { resetToCcd() }
-            Button("Cancelar", role: .cancel) {}
+        .alert(Words.PresetAsks.reset(name: editor.saved.name), isPresented: $confirmingReset) {
+            Button(Words.PresetButtons.reset, role: .destructive) { resetToCcd() }
+            Button(Words.Buttons.cancel, role: .cancel) {}
         } message: {
-            Text("Modelo, esforço, janela, ferramentas, permissões e instruções voltam a ser os do ccd.")
+            Text(Words.PresetAsks.resetSays)
         }
-        .alert("Apagar o preset \(editor.saved.name)?", isPresented: $confirmingDelete) {
-            Button("Apagar", role: .destructive) { deleteSelected() }
-            Button("Cancelar", role: .cancel) {}
+        .alert(Words.PresetAsks.delete(name: editor.saved.name), isPresented: $confirmingDelete) {
+            Button(Words.PresetButtons.delete, role: .destructive) { deleteSelected() }
+            Button(Words.Buttons.cancel, role: .cancel) {}
         } message: {
-            Text("Os agentes que já estão ligados com ele continuam rodando.")
+            Text(Words.PresetAsks.deleteSays)
         }
     }
 
@@ -96,7 +96,7 @@ struct PresetsView: View {
             Button {
                 leave(.create)
             } label: {
-                Label("Novo preset", systemImage: "plus")
+                Label(Words.PresetsPage.newOne, systemImage: "plus")
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
                     .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5, 4])).foregroundStyle(.secondary))
@@ -104,7 +104,7 @@ struct PresetsView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            Text("Um preset diz como o agente nasce. Vale em todos os seus computadores.")
+            Text(Words.PresetsPage.line)
                 .scaledFont(.callout).foregroundStyle(.secondary)
                 .padding(.top, 12)
         }
@@ -116,28 +116,28 @@ struct PresetsView: View {
             if let problem {
                 ProblemsBox(problems: [problem]).padding(.bottom, 14)
             }
-            row("Nome e atalho") {
+            row(Words.PresetFields.nameAndShortcut) {
                 HStack(spacing: 10) {
-                    TextField("Nome", text: $model.presetEditor.draft.name)
+                    TextField(Words.PresetFields.name, text: $model.presetEditor.draft.name)
                         .textFieldStyle(.roundedBorder).frame(width: 220)
-                    TextField("atalho", text: $model.presetEditor.draft.shortcut)
+                    TextField(Words.PresetBits.shortcutHint, text: $model.presetEditor.draft.shortcut)
                         .textFieldStyle(.roundedBorder).frame(width: 80)
                         .scaledFont(.body) { $0.monospaced() }
                     Text(shortcutHint).scaledFont(.callout).foregroundStyle(.secondary)
                 }
             }
-            row("Programa", "quem roda o agente") {
+            row(Words.PresetFields.program, Words.PresetHints.program) {
                 HStack(spacing: 12) {
-                    Picker("Programa", selection: .constant("claude")) {
+                    Picker(Words.PresetFields.program, selection: .constant("claude")) {
                         Text("Claude Code").tag("claude")
                     }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
-                    Text("os outros entram depois").scaledFont(.callout).foregroundStyle(.secondary)
+                    Text(Words.PresetFields.othersLater).scaledFont(.callout).foregroundStyle(.secondary)
                 }
             }
-            row("Modelo") {
+            row(Words.PresetFields.model) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Picker("Modelo", selection: $model.presetEditor.draft.model) {
+                    Picker(Words.PresetFields.model, selection: $model.presetEditor.draft.model) {
                         ForEach(model.models.models) { Text($0.label).tag($0.family) }
                     }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
@@ -148,27 +148,27 @@ struct PresetsView: View {
                     }
                 }
             }
-            row("Esforço", "o quanto ele pensa") {
-                Picker("Esforço", selection: $model.presetEditor.draft.effort) {
+            row(Words.PresetFields.effort, Words.PresetHints.effort) {
+                Picker(Words.PresetFields.effort, selection: $model.presetEditor.draft.effort) {
                     ForEach(model.models.efforts(editor.draft.model, keeping: editor.draft.effort), id: \.self) { Text($0.shortLabel).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            row("Janela de contexto", "quando resumir a conversa") { WindowSlider(tokens: $model.presetEditor.draft.contextWindow) }
-            row("Ferramentas", editor.draft.tools == .lean ? "menos ferramentas, mais rápido e barato" : "tudo que o Claude Code tem") {
+            row(Words.PresetFields.window, Words.PresetHints.window) { WindowSlider(tokens: $model.presetEditor.draft.contextWindow) }
+            row(Words.PresetFields.tools, editor.draft.tools == .lean ? Words.PresetFields.leanHint : Words.PresetFields.fullHint) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Picker("Ferramentas", selection: $model.presetEditor.draft.tools) {
-                        Text("Enxuto").tag(PresetTools.lean)
-                        Text("Completo").tag(PresetTools.full)
+                    Picker(Words.PresetFields.tools, selection: $model.presetEditor.draft.tools) {
+                        Text(Words.PresetFields.lean).tag(PresetTools.lean)
+                        Text(Words.PresetFields.full).tag(PresetTools.full)
                     }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                     ToolChips(tools: editor.draft.tools)
                 }
             }
-            row("Permissões") {
+            row(Words.PresetFields.permissions) {
                 HStack(alignment: .top, spacing: 12) {
                     Toggle(
-                        "Agir sem pedir confirmação",
+                        Words.PresetSkip.name,
                         isOn: Binding(
                             get: { editor.draft.skipPermissions },
                             set: { on in
@@ -177,15 +177,15 @@ struct PresetsView: View {
                     )
                     .toggleStyle(.switch).labelsHidden()
                     choiceText(
-                        "Agir sem pedir confirmação",
+                        Words.PresetSkip.name,
                         editor.draft.skipPermissions
-                            ? "O agente roda comandos sozinho. Em preset novo, isso nasce desligado."
-                            : "Vale o modo de permissão do Claude Code: no manual, o agente pergunta antes de rodar comandos e mudar arquivos; no automático, o Claude Code decide.",
+                            ? Words.PresetSkip.on
+                            : Words.PresetSkip.off,
                         warns: editor.draft.skipPermissions)
                 }
             }
             .id("permissions")
-            row("Arquivos de fora", "o resto da sua pasta de usuário") {
+            row(Words.PresetFields.outside, Words.PresetFields.outsideHint) {
                 HStack(alignment: .top, spacing: 12) {
                     Toggle(
                         ReadOutsideTexts.name,
@@ -197,7 +197,7 @@ struct PresetsView: View {
                     choiceText(ReadOutsideTexts.name, ReadOutsideTexts.says(editor.draft))
                 }
             }
-            row("De fora", "os seus outros computadores") {
+            row(Words.PresetBits.fromOutside, Words.PresetBits.others) {
                 HStack(alignment: .top, spacing: 12) {
                     Toggle(EloSessionTexts.presetSwitch, isOn: $model.presetEditor.draft.opensElsewhere)
                         .toggleStyle(.switch).labelsHidden()
@@ -209,7 +209,7 @@ struct PresetsView: View {
                     }
                 }
             }
-            row("Instruções extras", "o que ele ouve ao nascer") {
+            row(Words.PresetFields.instructions, Words.PresetHints.instructions) {
                 TextEditor(text: $model.presetEditor.draft.extraInstructions)
                     .scaledFont(.body)
                     .scrollContentBackground(.hidden)
@@ -217,16 +217,16 @@ struct PresetsView: View {
                     .frame(minHeight: 70, maxHeight: 120)
                     .background(.background.opacity(0.35), in: .rect(cornerRadius: 10))
                     .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
-                    .accessibilityLabel("Instruções extras")
+                    .accessibilityLabel(Words.PresetFields.instructions)
             }
-            row("Personagem", "opcional", divider: false) {
+            row(Words.PresetFields.character, Words.PresetHints.optional, divider: false) {
                 HStack(spacing: 12) {
-                    Picker("Personagem", selection: $model.presetEditor.draft.role) {
-                        Text("Nenhum").tag(String?.none)
+                    Picker(Words.PresetFields.character, selection: $model.presetEditor.draft.role) {
+                        Text(Words.PresetFields.noCharacter).tag(String?.none)
                         ForEach(AgentRole.allCases, id: \.self) { Text($0.presetName).tag(Optional($0.rawValue)) }
                     }
                     .labelsHidden().fixedSize()
-                    Text("o desenho que os agentes deste preset levam na tela").scaledFont(.callout).foregroundStyle(.secondary)
+                    Text(Words.PresetFields.characterHint).scaledFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
             if let why = editor.draft.problem, editor.hasChanges {
@@ -234,7 +234,7 @@ struct PresetsView: View {
                     .foregroundStyle(.decideText).scaledFont(.callout).padding(.top, 10)
             }
             Label(
-                "O preset vai junto quando o agente muda de computador. Chaves e senhas nunca são copiadas: cada computador usa as suas.",
+                Words.PresetFields.keys,
                 systemImage: "lock.fill"
             )
             .scaledFont(.callout).foregroundStyle(.secondary)
@@ -249,31 +249,31 @@ struct PresetsView: View {
             AgentAvatar(role: editor.draft.character, size: 52)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
-                    Text(editor.draft.name.isEmpty ? "Sem nome" : editor.draft.name).scaledFont(.title) { $0.bold() }
+                    Text(editor.draft.name.isEmpty ? Words.PresetsPage.unnamed : editor.draft.name).scaledFont(.title) { $0.bold() }
                     if editor.hasChanges {
-                        Text("não salvo").scaledFont(.caption) { $0.bold() }.foregroundStyle(.decideText)
+                        Text(Words.PresetsPage.unsaved).scaledFont(.caption) { $0.bold() }.foregroundStyle(.decideText)
                             .padding(.horizontal, 7).padding(.vertical, 2)
                             .background(.decide.opacity(0.15), in: .capsule)
                     }
                 }
-                Text(editor.saved.summary).foregroundStyle(.secondary)
+                Text(editor.saved.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 12)
             if editor.saved.builtIn {
                 if editor.differsFromCcd {
-                    Button("Voltar ao ccd") { confirmingReset = true }
+                    Button(Words.PresetButtons.reset) { confirmingReset = true }
                         .buttonStyle(.glass)
-                        .help("Põe os valores do ccd de volta")
+                        .help(Words.PresetButtons.resetHint)
                 }
             } else {
-                Button("Apagar", role: .destructive) { confirmingDelete = true }
+                Button(Words.PresetButtons.delete, role: .destructive) { confirmingDelete = true }
                     .buttonStyle(.glass)
             }
-            Button("Duplicar") { duplicate() }
+            Button(Words.PresetButtons.duplicate) { duplicate() }
                 .buttonStyle(.glass)
                 .disabled(editor.hasChanges)
-                .help(editor.hasChanges ? "Salve antes de duplicar" : "Uma cópia, que nasce pedindo confirmação")
-            Button("Salvar") { save() }
+                .help(editor.hasChanges ? Words.PresetButtons.saveFirst : Words.PresetButtons.copyHint)
+            Button(Words.PresetButtons.save) { save() }
                 .buttonStyle(.glassProminent)
                 .tint(Tone.live)
                 .disabled(!editor.canSave)
@@ -283,9 +283,9 @@ struct PresetsView: View {
 
     private var shortcutHint: String {
         let s = editor.draft.shortcut
-        if s.isEmpty { return "sem atalho" }
-        if s == "lead" { return "o lead é um só" }
-        return "os agentes viram \(s)-1, \(s)-2, \(s)-3…"
+        if s.isEmpty { return Words.PresetBits.noShortcut }
+        if s == "lead" { return Words.PresetsPage.oneLead }
+        return Words.PresetsPage.turnInto(name: s)
     }
 
     private func choiceText(_ name: String, _ says: String, warns: Bool = false) -> some View {
@@ -389,13 +389,13 @@ struct PresetCard: View {
             HStack(spacing: 12) {
                 AgentAvatar(role: preset.character, size: 34)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(preset.name.isEmpty ? "Sem nome" : preset.name).bold()
+                    Text(preset.name.isEmpty ? Words.PresetsPage.unnamed : preset.name).bold()
                     Text("\(model.models.label(preset.model)) · \(preset.effort.shortLabel) · \(WindowSlider.text(preset.contextWindow))")
                         .scaledFont(.callout).foregroundStyle(.secondary).monospacedDigit()
                 }
                 Spacer(minLength: 4)
                 if edited {
-                    Circle().fill(.decide).frame(width: 7, height: 7).accessibilityLabel("não salvo")
+                    Circle().fill(.decide).frame(width: 7, height: 7).accessibilityLabel(Words.PresetsPage.unsaved)
                 }
                 if preset.opensElsewhere {
                     Image(systemName: preset.opensOnlyFromHome ? "pc" : "network").scaledFont(.caption).foregroundStyle(.secondary)
@@ -404,8 +404,8 @@ struct PresetCard: View {
                 }
                 if preset.skipPermissions {
                     Image(systemName: "bolt.fill").scaledFont(.caption).foregroundStyle(.decide)
-                        .help("Age sem pedir confirmação")
-                        .accessibilityLabel("Age sem pedir confirmação")
+                        .help(Words.PresetsPage.skips)
+                        .accessibilityLabel(Words.PresetsPage.skips)
                 }
             }
             .padding(.horizontal, 14)
@@ -425,12 +425,12 @@ extension PresetCard {
 
     var accessibilityText: String {
         var parts = [
-            preset.name.isEmpty ? "Sem nome" : preset.name, model.models.label(preset.model),
-            "esforço \(preset.effort.label)", WindowSlider.text(preset.contextWindow),
+            preset.name.isEmpty ? Words.PresetsPage.unnamed : preset.name, model.models.label(preset.model),
+            Words.PresetsPage.effortOf(effort: preset.effort.label), WindowSlider.text(preset.contextWindow),
         ]
-        if preset.skipPermissions { parts.append("age sem pedir confirmação") }
+        if preset.skipPermissions { parts.append(Words.PresetsPage.skipsToo) }
         if preset.opensElsewhere { parts.append(EloSessionTexts.presetSwitch.lowercased()) }
-        if edited { parts.append("não salvo") }
+        if edited { parts.append(Words.PresetsPage.unsaved) }
         return parts.joined(separator: ", ")
     }
 }
@@ -468,7 +468,7 @@ struct WindowSlider: View {
     }
 
     static func text(_ tokens: Int) -> String {
-        tokens >= 1_000_000 ? "1 milhão" : "\(tokens / 1000) mil"
+        tokens >= 1_000_000 ? Words.PresetBits.million : Words.PresetBits.thousands(tokens: String(tokens / 1000))
     }
 }
 
@@ -480,9 +480,9 @@ struct ToolChips: View {
             switch tools {
             case .lean:
                 ForEach(PresetTools.leanList + ["context7"], id: \.self) { chip($0, on: true) }
-                ForEach(["Skills", "Artifacts", "outros MCPs"], id: \.self) { chip($0, on: false) }
+                ForEach(["Skills", "Artifacts", Words.PresetFields.otherMcps], id: \.self) { chip($0, on: false) }
             case .full:
-                ForEach(["todas as ferramentas", "Skills", "todos os MCPs"], id: \.self) { chip($0, on: true) }
+                ForEach([Words.PresetHints.allTools, "Skills", Words.PresetFields.allMcps], id: \.self) { chip($0, on: true) }
             }
         }
     }
@@ -495,7 +495,7 @@ struct ToolChips: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 3)
             .background(on ? AnyShapeStyle(.live.opacity(0.12)) : AnyShapeStyle(Color.secondary.opacity(0.12)), in: .capsule)
-            .accessibilityLabel(on ? text : "\(text), fora")
+            .accessibilityLabel(on ? text : text + Words.PresetsPage.butNot)
     }
 }
 
@@ -544,18 +544,18 @@ extension Preset {
     var character: AgentRole? { role.flatMap(AgentRole.init(rawValue:)) }
 
     var summary: String {
-        guard builtIn, let character else { return "Criado por você" }
+        guard builtIn, let character else { return Words.PresetRoles.yours }
         return switch character {
-        case .lead: "Coordena a equipe e cuida do quadro"
-        case .builder: "Escreve código e roda testes"
-        case .reviewer: "Revisa o que os outros fizeram"
-        case .bugHunter: "Caça bugs e reproduz falhas"
-        case .explorer: "Pesquisa e testa ideias"
-        case .releaser: "Prepara e publica versões"
+        case .lead: Words.PresetRoles.lead
+        case .builder: Words.PresetRoles.builder
+        case .reviewer: Words.PresetRoles.reviewer
+        case .bugHunter: Words.PresetRoles.bugHunter
+        case .explorer: Words.PresetRoles.explorer
+        case .releaser: Words.PresetRoles.releaser
         }
     }
 }
 
 extension PresetEffort {
-    var shortLabel: String { self == .xhigh ? "extra" : label }
+    var shortLabel: String { self == .xhigh ? Words.PresetEfforts.extra : label }
 }

@@ -18,12 +18,12 @@ public enum ModeStep: String, Sendable, Codable, CaseIterable {
 
     public var title: String {
         switch self {
-        case .reachWindows: "Alcançar o Windows"
-        case .listSessions: "Ver os agentes abertos"
-        case .waitTurns: "Esperar os turnos acabarem"
-        case .stopSessions: "Parar os agentes"
-        case .stopSupervisor: "Liberar a memória do Windows"
-        case .resumeSessions: "Retomar os agentes"
+        case .reachWindows: Words.ModeStep.reach
+        case .listSessions: Words.ModeStep.list
+        case .waitTurns: Words.ModeStep.wait
+        case .stopSessions: Words.ModeStep.stop
+        case .stopSupervisor: Words.ModeStep.free
+        case .resumeSessions: Words.ModeStep.resume
         }
     }
 
@@ -77,19 +77,19 @@ struct ModeRun: Sendable {
     var config: BridgeConfig { bridge.config }
     var sessions: BackgroundSessions { BackgroundSessions(device: .windows, bridge: config, runner: bridge.runner) }
 
-    static let cancelled = "Cancelado: nenhum agente foi parado"
-    static let resumeOpening = "O Windows voltou ao trabalho."
+    static var cancelled: String { Words.ModeRun.canceled }
+    static var resumeOpening: String { Words.ModeRun.isBack }
 
     func toCode() async -> (Bool, String) {
-        guard await reachWindows() else { return (false, "Não alcancei o Windows") }
-        guard let store = config.parkedStore else { return fail(.resumeSessions, "Esta Bridge não tem onde guardar os agentes estacionados") }
+        guard await reachWindows() else { return (false, Words.ModeRun.notReached) }
+        guard let store = config.parkedStore else { return fail(.resumeSessions, Words.ModeRun.noStore) }
         let loaded: ParkedSessions?
         do { loaded = try await store.load() } catch { return fail(.resumeSessions, error.description) }
         guard let parked = loaded, !parked.sessions.isEmpty else {
-            emit(.step(.resumeSessions, .skipped("Nenhum agente estava estacionado")))
+            emit(.step(.resumeSessions, .skipped(Words.ModeRun.nobodyParked)))
             do { try await store.clear() } catch { return fail(.resumeSessions, error.description) }
             recordHistory { try $0.closeOpen(at: Date()) }
-            return (true, "O Windows voltou ao trabalho")
+            return (true, Words.ModeRun.back)
         }
 
         emit(.step(.resumeSessions, .running))
@@ -109,22 +109,22 @@ struct ModeRun: Sendable {
                     problems.append("\(label): \(started.copyNotStopped(error))")
                     left.append(session)
                 } else {
-                    emit(.output(.resumeSessions, "já estava rodando: \(label)"))
+                    emit(.output(.resumeSessions, Words.ModeRun.already(agent: label)))
                     back.append(session)
                 }
             case .success:
                 if session.lostOptions(among: listed) { problems.append("\(label) \(ParkedSession.withoutOptions)") }
-                emit(.output(.resumeSessions, "retomado: \(label)"))
+                emit(.output(.resumeSessions, Words.ModeRun.resumed(agent: label)))
                 back.append(session)
             case .failure(.stillRunning):
-                emit(.output(.resumeSessions, "já estava rodando: \(label)"))
+                emit(.output(.resumeSessions, Words.ModeRun.already(agent: label)))
                 back.append(session)
             case .failure(let error):
                 problems.append("\(label): \(error)")
                 left.append(session)
             }
         }
-        let resumedText = "\(back.count) de \(parked.sessions.count)"
+        let resumedText = Words.ModeRun.of(back: String(back.count), total: String(parked.sessions.count))
         emit(.step(.resumeSessions, problems.isEmpty ? .done(resumedText) : .warning(problems.joined(separator: "; "))))
 
         let returned = back
@@ -137,21 +137,21 @@ struct ModeRun: Sendable {
         } catch {
             return (false, error.description)
         }
-        if Task.isCancelled { return (false, "Cancelado") }
-        if !left.isEmpty { return (false, "\(left.count) agente(s) não voltaram; ficam guardados pra tentar de novo") }
-        return (true, "O Windows voltou ao trabalho: \(back.count) agente(s) retomados")
+        if Task.isCancelled { return (false, Words.ModeRun.justCanceled) }
+        if !left.isEmpty { return (false, Words.ModeRun.notBack(total: String(left.count))) }
+        return (true, Words.ModeRun.backWith(total: String(back.count)))
     }
 
     func toGame(_ rule: TurnsRule) async -> (Bool, String) {
-        guard await reachWindows() else { return (false, "Não alcancei o Windows") }
-        guard let store = config.parkedStore else { return fail(.listSessions, "Esta Bridge não tem onde guardar os agentes estacionados") }
+        guard await reachWindows() else { return (false, Words.ModeRun.notReached) }
+        guard let store = config.parkedStore else { return fail(.listSessions, Words.ModeRun.noStore) }
 
         emit(.step(.listSessions, .running))
         let list = await sessions.list()
         if let problem = list.problem { return fail(.listSessions, problem) }
         let found = list.sessions.filter(Self.isOpen)
         let alive = found.count(where: \.isAlive)
-        emit(.step(.listSessions, .done("\(alive) rodando, \(found.count - alive) dormindo")))
+        emit(.step(.listSessions, .done(Words.ModeRun.counts(running: String(alive), sleeping: String(found.count - alive)))))
 
         let earlier: ParkedSessions?
         do { earlier = try await store.load() } catch { return fail(.listSessions, error.description) }
@@ -185,33 +185,33 @@ struct ModeRun: Sendable {
         if let error = await sessions.stopAll() { return fail(.stopSupervisor, error.description) }
         emit(.step(.stopSupervisor, .done(nil)))
 
-        if let why = stopped.unread { return (false, "Parei os agentes, mas não consegui conferir se ficaram parados: \(why)") }
+        if let why = stopped.unread { return (false, Words.ModeRun.unchecked(why: why)) }
         if !stopped.awake.isEmpty {
-            return (false, "O Windows não ficou livre: outro programa voltou a ligar \(Self.names(stopped.awake))")
+            return (false, Words.ModeRun.wokenBy(agents: Self.names(stopped.awake)))
         }
 
-        var message = "O Windows está livre · \(parked.sessions.count) agente(s) guardados"
-        if let m = await bridge.status().windowsMemory { message += " · \(Self.gb(m.freeBytes)) livres de \(Self.gb(m.totalBytes))" }
+        var message = Words.ModeRun.freeWith(total: String(parked.sessions.count))
+        if let m = await bridge.status().windowsMemory { message += Words.ModeRun.memory(free: Self.gb(m.freeBytes), total: Self.gb(m.totalBytes)) }
         return (true, message)
     }
 
     private func waitTurns(of open: [BackgroundSession], rule: TurnsRule) async -> Turns {
         if rule != .wait {
-            emit(.step(.waitTurns, .skipped("Desligando agora, sem esperar")))
+            emit(.step(.waitTurns, .skipped(Words.ModeRun.now)))
         } else if !open.contains(where: \.isAlive) {
-            emit(.step(.waitTurns, .skipped("Nenhum agente rodando")))
+            emit(.step(.waitTurns, .skipped(Words.ModeRun.nobodyRuns)))
             return .over(open)
         } else {
             emit(.step(.waitTurns, .running))
         }
         let watch = TurnsWatch(sessions: sessions, limit: config.turnWaitTimeout, pollEvery: config.turnPollInterval, clock: config.waitClock)
         let turns = await watch.follow(open, rule: rule, among: Self.isOpen) { busy in
-            if !busy.isEmpty { emit(.output(.waitTurns, "ainda trabalhando: \(Self.names(busy))")) }
+            if !busy.isEmpty { emit(.output(.waitTurns, Words.ModeRun.busy(agents: Self.names(busy)))) }
         }
         switch turns {
         case .over where rule == .wait: emit(.step(.waitTurns, .done(nil)))
         case .over: break
-        case .still: emit(.step(.waitTurns, .skipped("Ninguém foi parado")))
+        case .still: emit(.step(.waitTurns, .skipped(Words.ModeRun.nobodyStopped)))
         }
         return turns
     }
@@ -222,7 +222,7 @@ struct ModeRun: Sendable {
 
     func stop(_ open: [BackgroundSession], comesBackWhole: Set<String>) async -> Stopped {
         guard !open.isEmpty else {
-            emit(.step(.stopSessions, .skipped("Nenhum agente aberto")))
+            emit(.step(.stopSessions, .skipped(Words.ModeRun.nobodyOpen)))
             return Stopped()
         }
         emit(.step(.stopSessions, .running))
@@ -230,13 +230,13 @@ struct ModeRun: Sendable {
         var problems = open.compactMap { session in
             session.sessionID.flatMap { stopped.problems[$0] }.map { "\(Self.names([session])): \($0)" }
         }
-        if !stopped.mayWake.isEmpty { problems.append("\(Self.names(stopped.mayWake)) na lista do Claude: outro programa ainda pode acordar") }
-        emit(.step(.stopSessions, problems.isEmpty ? .done("\(open.count) parados") : .warning(problems.joined(separator: "; "))))
+        if !stopped.mayWake.isEmpty { problems.append(Words.ModeRun.mayWake(agents: Self.names(stopped.mayWake))) }
+        emit(.step(.stopSessions, problems.isEmpty ? .done(Words.ModeRun.stopped(total: String(open.count))) : .warning(problems.joined(separator: "; "))))
         return stopped
     }
 
     static func names(_ sessions: [BackgroundSession]) -> String {
-        sessions.map { $0.name ?? $0.shortID ?? "um agente" }.joined(separator: ", ")
+        sessions.map { $0.name ?? $0.shortID ?? Words.People.someAgent }.joined(separator: ", ")
     }
 
     func recordHistory(_ write: (GameHistoryStore) throws -> Void) {
@@ -245,7 +245,7 @@ struct ModeRun: Sendable {
             try write(store)
         } catch {
             // O histórico só mostra o que aconteceu: falhar ao gravá-lo não desfaz nem trava a troca de modo.
-            emit(.output(.stopSupervisor, "não gravei o histórico: \(error)"))
+            emit(.output(.stopSupervisor, Words.ModeRun.noHistory(why: "\(error)")))
         }
     }
 
@@ -263,13 +263,13 @@ struct ModeRun: Sendable {
             emit(.step(.reachWindows, .done(nil)))
             return true
         }
-        emit(.step(.reachWindows, .failed("Não alcancei o Windows. Ele está ligado e na mesma rede de casa?")))
+        emit(.step(.reachWindows, .failed(Words.ModeRun.unreachable)))
         return false
     }
 
     static func failure(_ what: String, _ result: CommandResult) -> String {
-        if result.timedOut { return "\(what) passou do tempo" }
-        var message = "\(what) saiu com erro \(result.exitCode)"
+        if result.timedOut { return Words.ModeRun.tookLong(what: what) }
+        var message = Words.ModeRun.exited(what: what, code: "\(result.exitCode)")
         if let detail = WindowsBridge.firstLine(result.stderr) { message += ": \(detail)" }
         return message
     }

@@ -10,7 +10,8 @@ import type { Provider } from "../host/people.ts";
 import { loginDoor } from "./door.ts";
 import { liveLogin, offersLogins, oweFilm, owesFilm } from "./FirstAccount.tsx";
 import { DoorLogin, Film, Login, Welcome } from "./FirstOpen.tsx";
-import { filmTold, firstOpenTexts } from "./texts.ts";
+import { firstPage } from "../words/firstOpen.ts";
+import { filmTold } from "./texts.ts";
 
 const nothing = () => {};
 const shown = { title: 1, line: 1, button: 1, rise: 0 };
@@ -21,7 +22,7 @@ const welcomePage = (linked: boolean) =>
 test("the login reads on its own: a named region that takes the focus, then the two buttons", () => {
   const page = renderToStaticMarkup(<DoorLogin door={null} onEntered={nothing} />);
   expect(page).toContain('aria-labelledby="first-name" tabindex="-1"');
-  const order = [firstOpenTexts.name, firstOpenTexts.github, firstOpenTexts.google].map((words) =>
+  const order = ["Bridge", "Entrar com GitHub", "Entrar com Google"].map((words) =>
     page.indexOf(words),
   );
   expect(order.every((at) => at > 0)).toBe(true);
@@ -30,9 +31,9 @@ test("the login reads on its own: a named region that takes the focus, then the 
 });
 
 test("the welcome only says the computers are linked when one is", () => {
-  expect(welcomePage(true)).toContain("Suas máquinas estão ligadas.");
+  expect(welcomePage(true)).toContain("Seus computadores estão ligados.");
   expect(welcomePage(false)).not.toContain("ligadas");
-  expect(welcomePage(false)).toContain(firstOpenTexts.notLinked);
+  expect(welcomePage(false)).toContain(firstPage.notLinked());
 });
 
 const filmPage = (framesPerSecond?: number) =>
@@ -147,11 +148,13 @@ const loginOf = (
   isIn: boolean | null = false,
   logins: readonly Provider[] | null = ["github", "google"],
   entered: Provider | null = null,
+  hasGivenUp = false,
+  isSilent = false,
 ) => {
   const did: string[] = [];
   const note = (what: string) => () => void did.push(what);
   const live = liveLogin(
-    { isIn, login, you: { ...nobody, provider: entered } },
+    { isIn, login, hasGivenUp, isSilent, you: { ...nobody, provider: entered } },
     logins,
     { login: note("login"), giveUp: note("giveUp") },
     note("profile"),
@@ -170,6 +173,18 @@ test("the login of the first opening says where it is, and always has a way on",
   expect(browser.page).toContain("Termine de entrar no navegador.");
   expect(browser.page.match(/disabled=""/g)).toHaveLength(2);
   expect(browser.did).toEqual(["giveUp"]);
+  expect(loginOf(null).did).toEqual([]);
+  expect(loginOf(null, false, null, null, true).did).toEqual(["later"]);
+  expect(loginOf({ at: "asking", with: "github" }, false, null, null, true).did).toEqual([
+    "giveUp",
+  ]);
+  expect(loginOf(null, true, null, null, true).did).toEqual([]);
+  const silent = loginOf({ at: "asking", with: "github" }, false, null, null, false, true);
+  expect(silent.page).toContain("Sem resposta até agora. Ainda tentando…");
+  expect(silent.did).toEqual(["giveUp", "giveUp", "later"]);
+  const answered = loginOf({ at: "browser", with: "github" }, false, null, null, false, true);
+  expect(answered.did).toEqual(["giveUp"]);
+  expect(answered.page).not.toContain("Ainda tentando");
   const failed = (why: LoginFailure["why"], times = 1) =>
     loginOf({ at: "failed", with: "google", failure: { why, times } });
   expect(failed("noServer").page).toContain("Confira a internet e tente de novo.");

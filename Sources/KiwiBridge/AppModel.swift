@@ -32,6 +32,9 @@ final class AppModel {
     static let sessionsEvery: TimeInterval = 60
     private(set) var history: GameHistory?
     private(set) var isRefreshing = false
+    private var readsBegun = 0
+    private var readsEnded = 0
+    private var windowsForgotten = false
     var modeRun: ModeRunState?
     var parkRun: ParkRunState?
     private(set) var parked: [ParkedSession] = []
@@ -114,7 +117,8 @@ final class AppModel {
     }
 
     var mode: BridgeStatus.Mode? { status?.mode }
-    var isSwitching: Bool { modeRun?.isRunning == true }
+    private var isSettling = false
+    var isSwitching: Bool { modeRun?.isRunning == true || isSettling }
 
     func setElo(_ on: Bool) {
         guard on, !isDemo, !isHomeClosed else {
@@ -178,7 +182,13 @@ final class AppModel {
         await settleHome()
         guard !isRefreshing else { return }
         isRefreshing = true
-        defer { isRefreshing = false }
+        readsBegun += 1
+        defer {
+            isRefreshing = false
+            readsEnded = readsBegun
+        }
+        if windowsForgotten { sessionsRead[.windows] = nil }
+        windowsForgotten = false
         async let mac: Void = refreshMacAgents()
         let status = await service.status()
         self.status = status
@@ -245,7 +255,8 @@ final class AppModel {
         var run = ParkRunState(kind: .resume)
         run.rows = parked.map {
             ParkRunState.Row(
-                id: $0.sessionID, tab: $0.name ?? $0.shortID ?? "agente", project: URL(fileURLWithPath: $0.cwd).lastPathComponent, state: .working)
+                id: $0.sessionID, tab: $0.name ?? $0.shortID ?? Words.OpeningRefused.nameless, project: URL(fileURLWithPath: $0.cwd).lastPathComponent,
+                state: .working)
         }
         parkRun = run
         Task {
@@ -283,10 +294,12 @@ final class AppModel {
     func runSwitch(to target: ModeTarget) async -> Bool {
         guard busy.canSwitchMode else { return false }
         modeRun = ModeRunState(target: target)
+        isSettling = true
         for await event in service.switchMode(to: target) {
             modeRun?.apply(event)
         }
-        await refresh()
+        await refreshAfterMove()
+        isSettling = false
         await refreshHistory()
         return modeRun?.result?.ok == true
     }
@@ -304,13 +317,13 @@ final class AppModel {
         case .mac: hold = messageHold(sessionID)
         case .windows:
             let parked = await service.parkedWindows()
-            hold = busy.messageHold(sessionID, parked: parked, by: "Liberar o Windows")
+            hold = busy.messageHold(sessionID, parked: parked, by: Words.Pausing.all)
         }
         if let hold { return .notDelivered(hold) }
         return await service.send(text, to: sessionID, on: computer)
     }
 
-    func messageHold(_ sessionID: String) -> String? { busy.messageHold(sessionID, parked: service.parkedMac(), by: "Desligar tudo") }
+    func messageHold(_ sessionID: String) -> String? { busy.messageHold(sessionID, parked: service.parkedMac(), by: Words.Parking.all) }
 
     func endSession(_ session: BackgroundSession, on computer: Computer) async {
         let outcome = await service.endSession(session, on: computer)
@@ -330,6 +343,16 @@ final class AppModel {
             return
         }
         openSession(session, on: computer)
+    }
+
+    func refreshAfterMove() async {
+        windowsForgotten = true
+        let before = readsBegun
+        while true {
+            await refresh()
+            guard readsEnded <= before else { return }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
     }
 
     private func freshSessions(on computer: Computer, kept: BackgroundSessionList?) async -> BackgroundSessionList {
@@ -354,10 +377,10 @@ final class AppModel {
         case .windows:
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(command, forType: .string)
-            sessionNotice = "Copiei o comando \(command). Cole no terminal do Windows pra ver o agente \(session.label)."
+            sessionNotice = Words.Frame.copied(command: command, agent: session.label)
         case .mac:
             guard !isDemo else {
-                sessionNotice = "Na demonstração nada abre. No app de verdade, o agente \(session.label) abriria no terminal padrão."
+                sessionNotice = Words.Frame.demoOpens(agent: session.label)
                 return
             }
             switch service.attachFile(for: id) {
@@ -375,7 +398,7 @@ final class AppModel {
     func goToTerminal(_ agent: Agent) async {
         guard agent.isInTerminal else { return }
         guard !isDemo else {
-            terminalNotices[agent.id] = "Na demonstração nenhuma janela muda. No app de verdade, o terminal desse agente viria pra frente."
+            terminalNotices[agent.id] = Words.Frame.demoFocus
             return
         }
         terminalNotices[agent.id] = await service.focusTerminal(pid: agent.pid).says
@@ -416,8 +439,9 @@ final class AppModel {
                 if !isDemo { OpenedPresets().remember(started, preset: new.preset) }
                 if !onStandard { service.rememberFolder(new.folder, on: computer) }
                 sessionsRead[computer] = nil
-                let opened = "O agente \(started.name ?? started.shortID) abriu em segundo plano no \(computer.name)."
+                let opened = Words.Frame.started(agent: "\(started.name ?? started.shortID)", computer: computer.name)
                 sessionNotice = [opened, started.withoutReading].compactMap(\.self).joined(separator: " ")
+                if computer == .mac { await refreshMacAgents() }
                 Task { await refresh() }
                 return .started
             case .failure(let error):
@@ -435,7 +459,7 @@ final class AppModel {
             NSPasteboard.general.setString(command, forType: .string)
             return step.copied()
         case .mac:
-            guard !isDemo else { return "Na demonstração nada abre." }
+            guard !isDemo else { return Words.Frame.demoNothing }
             switch service.stepFile(step, folder: folder) {
             case .success(let file):
                 NSWorkspace.shared.open(file)

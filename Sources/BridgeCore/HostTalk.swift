@@ -41,6 +41,7 @@ public enum HostEvent: Sendable, Equatable {
 
 public enum HostUnasked: Error, Equatable {
     case notOpen
+    case nothingKept
     case tooLong
     case alreadyAsked
 }
@@ -501,10 +502,12 @@ public actor HostTalk {
 }
 
 extension HostTalk {
+    static var spoken: [String: String] { ["BRIDGE_LANGUAGE": Language.now.rawValue] }
+
     public static func open(
         _ program: URL, joining: Bool = false, keys: any HostKeys, accounts: HostAccounts? = nil, says: @escaping @Sendable (String) -> Void
     ) -> HostTalk? {
-        let pipe = ProcessEloPipe.start(program.path, joining ? ["--join"] : [], limit: maxLineBytes, says: says)
+        let pipe = ProcessEloPipe.start(program.path, joining ? ["--join"] : [], limit: maxLineBytes, telling: spoken, says: says)
         return pipe.map { pipe in HostTalk(pipe: pipe, keys: keys, accounts: accounts) { await pipe.leftWell() } }
     }
 }

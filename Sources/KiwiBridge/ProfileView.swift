@@ -31,9 +31,9 @@ private struct PhotoButtons: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            GrowingButton("Trocar foto…") { isChoosing = true }
-            if owner.hasAccountPhoto, !owner.usesAccountPhoto { GrowingButton("Usar a da conta", action: acts.useAccount) }
-            if owner.photo != nil { GrowingButton("Tirar a foto", action: acts.remove) }
+            GrowingButton(Words.ProfilePage.choosePhoto) { isChoosing = true }
+            if owner.hasAccountPhoto, !owner.usesAccountPhoto { GrowingButton(Words.ProfilePage.accountPhoto, action: acts.useAccount) }
+            if owner.photo != nil { GrowingButton(Words.ProfilePage.removePhoto, action: acts.remove) }
             if let problem { Text(problem.line).foregroundStyle(.decideText) }
         }
         .buttonStyle(.bordered)
@@ -94,9 +94,7 @@ struct ProfileView: View {
     var problem: String?
     var busy: String?
     @State private var ask: ProfileAsk?
-    private static let deleting =
-        "Tira do nosso servidor tudo o que ele guarda da sua conta."
-        + " Fica só um número sem nome, por 30 dias, para avisar os seus computadores."
+    private static var deleting: String { Words.ProfilePage.deleteLine }
 
     init(profile: AccountProfile, acts: ProfileActs, problem: String? = nil, busy: String? = nil, ask: ProfileAsk? = nil) {
         self.profile = profile
@@ -109,29 +107,29 @@ struct ProfileView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Perfil").scaledFont(.largeTitle) { $0.bold() }
+                Text(Words.Tabs.profile).scaledFont(.largeTitle) { $0.bold() }
                 if let problem { Text(problem).foregroundStyle(.decideText).fixedSize(horizontal: false, vertical: true) }
                 if problem == nil, let busy { Text(busy).foregroundStyle(.quietText) }
             }
             if let marked = profile.marked {
                 alert(marked.title, [marked.who, marked.cancel].compactMap(\.self)) {
                     if profile.account.mayCancel {
-                        GrowingButton("Não apagar", action: acts.keep).buttonStyle(.glassProminent).tint(Tone.live)
+                        GrowingButton(Words.ProfileMarked.keep, action: acts.keep).buttonStyle(.glassProminent).tint(Tone.live)
                     }
                 }
             }
             if profile.account.hasNoOwner { blocked }
             NicknameCard(owner: profile.owner, photo: acts.photo, rename: acts.rename)
             line(
-                profile.owner.provider.map { "Entrou com o \($0.site)" } ?? "A sua conta",
-                "Ligue a verificação em duas etapas \(profile.owner.sites("no")), se ainda não ligou."
+                profile.owner.provider.map { Words.ProfilePage.signedInWith(site: $0.site) } ?? Words.ProfilePage.yours,
+                Words.ProfilePage.twoSteps(sites: profile.owner.sites { Words.ProfilePage.inSite(site: $0.site) })
             ) {
-                if acts.change != nil { GrowingButton("Trocar de conta…") { ask = .change }.buttonStyle(.bordered) }
-                GrowingButton("Sair…") { ask = .leave }.buttonStyle(.bordered)
+                if acts.change != nil { GrowingButton(Words.ProfilePage.change) { ask = .change }.buttonStyle(.bordered) }
+                GrowingButton(Words.ProfilePage.leave) { ask = .leave }.buttonStyle(.bordered)
             }
-            SettingsCard("Computadores nesta conta") { ForEach(profile.rows) { row($0) } }
+            SettingsCard(Words.ProfilePage.computers) { ForEach(profile.rows) { row($0) } }
             if profile.marked == nil, !profile.account.hasNoOwner {
-                line("Apagar a conta", Self.deleting) { delete("Apagar…") }
+                line(Words.ProfilePage.deleteAccount, Self.deleting) { delete(Words.ProfilePage.delete) }
             }
         }
         .preference(key: QuietFooter.self, value: true)
@@ -139,13 +137,15 @@ struct ProfileView: View {
     }
 
     private var blocked: some View {
-        let then = profile.marked == nil ? " e peça para apagar a conta: em 7 dias ela recomeça limpa." : "."
+        let sites = profile.owner.sites()
         return alert(
-            "Esta conta está bloqueada",
-            ["Dois computadores se esqueceram um ao outro. Troque a senha \(profile.owner.sites("do"))\(then) Os que não foram esquecidos continuam ligados."]
+            Words.ProfilePage.blocked,
+            [profile.marked == nil ? Words.ProfilePage.blockedAsk(sites: sites) : Words.ProfilePage.blockedMarked(sites: sites)]
         ) {
-            ForEach(profile.owner.providers, id: \.self) { one in GrowingButton("Abrir o \(one.site)") { acts.openSite(one) }.buttonStyle(.bordered) }
-            if profile.marked == nil { delete("Apagar a conta…") }
+            ForEach(profile.owner.providers, id: \.self) { one in
+                GrowingButton(Words.ProfilePage.open(site: one.site)) { acts.openSite(one) }.buttonStyle(.bordered)
+            }
+            if profile.marked == nil { delete(Words.ProfilePage.deleteIt) }
         }
     }
 
@@ -194,7 +194,7 @@ struct ProfileView: View {
                 .padding(.vertical, 3)
                 .background(row.isGood ? AnyShapeStyle(Tone.live.opacity(0.15)) : AnyShapeStyle(.quaternary), in: .capsule)
                 .fixedSize()
-            if row.mayRemove { GrowingButton("Não fui eu") { acts.remove(row.id) }.buttonStyle(.bordered).fixedSize() }
+            if row.mayRemove { GrowingButton(Words.ProfilePage.notMe) { acts.remove(row.id) }.buttonStyle(.bordered).fixedSize() }
         }
     }
 
@@ -219,15 +219,15 @@ private struct NicknameCard: View {
         HStack(spacing: 16) {
             Face(letter: AccountOwner(name: edited ?? owner.name, provider: owner.provider).letter, photo: owner.photo, size: 54)
             VStack(alignment: .leading, spacing: 4) {
-                Text("Apelido").scaledFont(.callout)
-                TextField("Apelido", text: Binding(get: { edited ?? owner.name }, set: { edited = String($0.prefix(40)) }))
+                Text(Words.ProfilePage.nickname).scaledFont(.callout)
+                TextField(Words.ProfilePage.nickname, text: Binding(get: { edited ?? owner.name }, set: { edited = String($0.prefix(40)) }))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 300)
                     .focused($isEditing)
                     .onSubmit(keep)
                     .onChange(of: isEditing) { if !isEditing { keep() } }
-                Text("É assim que os seus computadores mostram você.").scaledFont(.callout).foregroundStyle(.quietText)
+                Text(Words.ProfilePage.nicknameLine).scaledFont(.callout).foregroundStyle(.quietText)
             }
             Spacer(minLength: 0)
             PhotoButtons(owner: owner, acts: photo)
@@ -261,42 +261,44 @@ struct ProfileSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             switch ask {
             case .leave:
-                title("Sair da conta?")
+                title(Words.ProfileAsks.leave)
                 text(
-                    "Os seus outros computadores deixam de encontrar este até você entrar de novo. As pontes ficam guardadas, e os agentes abertos continuam.")
-                buttons("Cancelar") { act("Sair", role: .destructive, acts.leave) }
+                    Words.ProfileAsks.leaveSays)
+                buttons(Words.Buttons.cancel) { act(Words.ProfileAsks.leaveYes, role: .destructive, acts.leave) }
             case .change:
-                title("Trocar de conta?")
-                text("As pontes deste computador caem, e você junta os outros de novo com a conta nova. Os agentes continuam.")
+                title(Words.ProfileAsks.change)
+                text(Words.ProfileAsks.changeSays)
                 if profile?.isAlone == true {
-                    note("Este é o único computador da conta antiga. Ela fica vazia no nosso servidor.")
-                    GrowingButton("Apagar a conta antiga…", action: askToDelete).buttonStyle(.link)
+                    note(Words.ProfileAsks.changeAlone)
+                    GrowingButton(Words.ProfileAsks.deleteOld, action: askToDelete).buttonStyle(.link)
                 }
-                buttons("Cancelar") { act("Trocar de conta", role: .destructive) { acts.change?() } }
+                buttons(Words.Buttons.cancel) { act(Words.ProfileAsks.changeYes, role: .destructive) { acts.change?() } }
             case .delete:
-                title("Apagar a conta?")
+                title(Words.ProfileAsks.delete)
                 text(
-                    "O servidor apaga o que guarda dela. Sem a conta, os seus computadores deixam de se encontrar, mesmo em casa. As pontes ficam guardadas e voltam quando eles entrarem de novo nela."
+                    Words.ProfileAsks.deleteSays
                 )
                 if let notTold = profile?.notTold {
                     note(notTold)
                 }
                 if let deleting = profile?.deleting {
                     text(Text("\(Text(deleting.first).bold()) \(deleting.rest)"))
-                    buttons("Cancelar") {
+                    buttons(Words.Buttons.cancel) {
                         ForEach(owner.providers, id: \.self) { one in
-                            act(owner.provider == nil ? deleting.yes.replacing("de novo", with: "com \(one.site)") : deleting.yes, role: .destructive) {
+                            act(owner.provider == nil ? deleting.yes(with: one.site) : deleting.yes, role: .destructive) {
                                 acts.delete(one)
                             }
                         }
                     }
                 }
             case .removed:
-                title("O computador saiu da sua conta")
-                text("Ele não tem ponte com este computador nem com os que estão ligados a este.")
-                text(Text("\(Text("Alguém entrou na sua conta \(owner.sites("do")).").bold()) Se você não trocar a senha, essa pessoa entra de novo."))
-                text("1. Troque a senha \(owner.sites("do")).\n2. Lá, desconecte os aparelhos que não conhece.")
-                buttons("Agora não") { ForEach(owner.providers, id: \.self) { one in act("Abrir o \(one.site)", role: nil) { acts.openSite(one) } } }
+                title(Words.ProfileAsks.removed)
+                text(Words.ProfileAsks.removedSays)
+                text(Text("\(Text(Words.ProfileAsks.someone(sites: owner.sites())).bold()) \(Words.ProfileAsks.someoneAgain)"))
+                text("1. \(Words.ProfileAsks.changePassword(sites: owner.sites()))\n2. \(Words.ProfileAsks.dropOthers)")
+                buttons(Words.ProfileAsks.notNow) {
+                    ForEach(owner.providers, id: \.self) { one in act(Words.ProfilePage.open(site: one.site), role: nil) { acts.openSite(one) } }
+                }
             }
         }
         .padding(24)
@@ -354,7 +356,7 @@ struct ProfileDemo: View {
         case .profileDelete: .delete
         case .profileRemoved: .removed
         case .profileSwitch: .change
-        case .profile, .profileMarked, .profileElsewhere, .profileBlocked, .profilePhoto, .enter, .enterOther, .enterSwitched: nil
+        case .profile, .profileMarked, .profileElsewhere, .profileBlocked, .profilePhoto, .profileAway, .enter, .enterOther, .enterSwitched, .enterGithub: nil
         }
     }
 
@@ -363,12 +365,14 @@ struct ProfileDemo: View {
         case .enter: enter(nil)
         case .enterOther: enter(.failed(.github, LoginFailure(why: .said(.inAnotherAccount), times: 1)))
         case .enterSwitched: enter(nil, hasLeftOld: true)
+        case .enterGithub: enter(nil, logins: [.github])
+        case .profileAway: AwayView(owner: owner, silent: .server, isLooking: false) {}
         default: profile
         }
     }
 
-    private func enter(_ login: AccountModel.Login?, hasLeftOld: Bool? = nil) -> some View {
-        EnterView(login: login, hasLeftOld: hasLeftOld, enter: { _ in }, giveUp: {}, change: {}, openLog: {})
+    private func enter(_ login: AccountModel.Login?, logins: [HostProvider] = [.github, .google], hasLeftOld: Bool? = nil) -> some View {
+        EnterView(login: login, logins: logins, hasLeftOld: hasLeftOld, enter: { _ in }, giveUp: {}, change: {}, openLog: {})
     }
 
     private var profile: some View {

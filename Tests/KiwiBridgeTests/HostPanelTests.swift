@@ -9,6 +9,8 @@ private final class QuietDesk: HostDesk {
     let events: AsyncStream<HostEvent>
     init() { (events, _) = AsyncStream.makeStream() }
     func start() async {}
+    func stop() async {}
+    func resume() async {}
     func number() async -> UInt64 { 1 }
     func ask(_ request: HostRequest, as errand: UInt64) async throws(HostUnasked) { throw .notOpen }
     func cancel(_ errand: UInt64) async {}
@@ -23,6 +25,8 @@ private actor CountingDesk: HostDesk {
     private var last: UInt64 = 0
     init() { (events, _) = AsyncStream.makeStream() }
     func start() {}
+    func stop() {}
+    func resume() {}
     func number() -> UInt64 {
         last += 1
         return last
@@ -47,7 +51,7 @@ struct HostPanelTests {
     private let computer: HostComputer
 
     init() throws {
-        phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
+        phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.folder)/\(HostPhrases.fileName).json")))
         computer = try #require(HostComputer.demo)
     }
 
@@ -198,10 +202,8 @@ struct HostPanelTests {
             kind: .claude, id: "1", name: "docs-1", project: "docs", shown: .waiting, inTerminal: false, canStop: true, runningSinceMs: nil,
             messagesWaiting: 0, isMoving: false)
         let list = HostAgentList(agents: [agent], leftOut: 0, presets: [], projects: [], lastMessages: [])
-        func height() -> Double {
-            let panel = HostPanel(computer: computer, model: model, mine: [], presetsHere: [], projectsHere: []).frame(width: 836)
-            return NSHostingView(rootView: panel).fittingSize.height
-        }
+        func panel() -> HostPanel { HostPanel(computer: computer, model: model, mine: [], presetsHere: [], projectsHere: []) }
+        func height() -> Double { NSHostingView(rootView: panel().frame(width: 836)).fittingSize.height }
         model.look(at: computer)
         try await asked(desk, 1)
         #expect(model.looking.contains(computer.machine))
@@ -214,11 +216,21 @@ struct HostPanelTests {
         model.hear(.news(errand: 2, .ended(.noRoad)))
         #expect(model.lists[computer.machine] == list && model.lookProblems[computer.machine] != nil)
         #expect(height() > before + 20)
-        #expect(model.draft(to: "1", on: computer.machine) == "olá")
+        #expect(panel().isOld)
+        let listed = try #require(model.listedAt[computer.machine])
         model.look(at: computer)
         try await asked(desk, 3)
-        model.hear(.news(errand: 3, .ended(.done(.agents(list)))))
-        #expect(model.lookProblems[computer.machine] == nil && height() == before)
+        model.hear(.news(errand: 3, .ended(.noRoad)))
+        #expect(model.listedAt[computer.machine] == listed)
+        #expect(HostPanel.old(listed, now: listed + 59) == "Vistos há menos de 1 minuto. Podem ter mudado.")
+        #expect(HostPanel.old(listed, now: listed + 185) == "Vistos há 3 minutos. Podem ter mudado.")
+        #expect(model.draft(to: "1", on: computer.machine) == "olá")
+        model.look(at: computer)
+        try await asked(desk, 4)
+        model.hear(.news(errand: 4, .ended(.done(.agents(list)))))
+        #expect(model.lookProblems[computer.machine] == nil && height() == before && !panel().isOld)
+        model.hear(.path(HostPath(machine: computer.machine, how: .noAnswer, lastSeen: nil)))
+        #expect(panel().isOld)
     }
 
     @Test("sem agentes, só diz que está ligada quando o outro respondeu")

@@ -4,6 +4,8 @@ import { computerName } from "../computer.ts";
 import { demo } from "../demo.ts";
 import { hereComputer, type Here } from "../here.ts";
 import type { AccountStore } from "../host/accountStore.ts";
+import { OpensAtLogin } from "../host/OpensAtLogin.tsx";
+import { coreSettings } from "../settings/settings.ts";
 import { HostNotices, HostPanel, useHost, type HostHere } from "../host/HostPanel.tsx";
 import { useAway, useHeld, useHomeComputer } from "../host/homeComputer.ts";
 import { doingWith, type HostStore } from "../host/store.ts";
@@ -15,6 +17,7 @@ import { refusalLine } from "../profile/profile.ts";
 import type { HostListed } from "../host/words.ts";
 import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
+import { otherPlaces } from "../tabs/whereAgentsAre.ts";
 import { farewell, homeRoad, useHomeRoad } from "../host/homeRoad.ts";
 import { AlsoInTheAccount, forgetNotices, maybeHome, Notices, type Leaving } from "./Forget.tsx";
 import { HomeClosedCard } from "./HomeClosed.tsx";
@@ -40,6 +43,7 @@ import { Join } from "./Join.tsx";
 import { wasForgotten } from "./join.ts";
 import { StartAgain } from "./StartAgain.tsx";
 import { confirms, leavesToo, whereToVouch } from "./vouch.ts";
+import { card } from "../words/computers.ts";
 
 function useMine(): HostHere {
   const { agents } = useAgents();
@@ -199,6 +203,9 @@ export function LivePonte({
   ];
   return (
     <>
+      {demo || hereComputer(here) !== "windows" ? null : (
+        <OpensAtLogin hosts={hosts} source={coreSettings} />
+      )}
       <HostNotices store={hosts} className="host-notices" />
       <Notices
         lines={notices}
@@ -212,6 +219,7 @@ export function LivePonte({
         isAway={showsAway}
         isHomeClosed={road.isClosed}
         keepsMine={isSame}
+        others={otherPlaces(spokes(null), view.lists, twin)}
         renderHub={(home) => (
           <>
             {road.isClosed || road.isWaiting || road.problem ? (
@@ -225,7 +233,7 @@ export function LivePonte({
             <Hub
               here={{
                 name: computerName(mine),
-                line: "você está aqui",
+                line: card.youAreHere(),
                 drawn: drawnAs(mine),
               }}
               spokes={withTies(
@@ -250,7 +258,11 @@ export function LivePonte({
         other={
           picked ? (
             <HostPanel
-              computer={{ machine: picked.machine, name: nameOf(picked), system: picked.system }}
+              computer={{
+                machine: picked.machine,
+                name: nameOf(picked),
+                system: picked.system,
+              }}
               store={hosts}
               here={ours}
               entered={enteredOf(nameOf(picked), people.since[picked.machine])}
@@ -258,6 +270,7 @@ export function LivePonte({
               onForget={() => accounts.do({ kind: "forget", machine: picked.machine })}
               onAsk={onAsk}
               cut={cut}
+              stopped={picked.stopped ?? null}
               leaves={leaves(picked)}
             />
           ) : null

@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Here } from "../here.ts";
-import { settingsGroups, texts, type SettingsView } from "../settings/settings.ts";
+import { settingsGroups, type SettingsView } from "../settings/settings.ts";
 import { SettingsScreen } from "../tabs/SettingsTab.tsx";
 import { parseMacView, unlinked, type MacView } from "./macView.ts";
+import { settingsFolders, settingsWindows } from "../words/settings.ts";
 
 const windows: Here = { state: "known", computer: "windows" };
 const mac: Here = { state: "known", computer: "mac" };
@@ -78,14 +79,16 @@ test("the Mac settings from the core are read, and a wrong shape is refused", ()
 
 test("on the Windows, the three Mac groups show the Mac's values and say they change on the Mac", () => {
   expect(macOnly.map((id) => group(id, live)?.says)).toEqual([
-    texts.macPonte,
-    texts.macStayHere,
-    texts.macProjectFolders,
+    settingsWindows.movesSays(),
+    settingsFolders.stayHereSays(),
+    settingsWindows.macProjectsSay(),
   ]);
   for (const id of macOnly) {
     expect(group(id, live)?.seen).toEqual({ text: "Muda no Mac · visto agora", stale: false });
   }
-  expect(group("ponte", live)?.rows).toEqual([{ name: "Ponte ao vivo", says: [texts.liveOn] }]);
+  expect(group("ponte", live)?.rows).toEqual([
+    { name: "Ponte ao vivo", says: [settingsWindows.movesOn()] },
+  ]);
   expect(group("stay-here", live)?.rows.map((row) => row.name)).toEqual(["private-notes", "taxes"]);
   expect(group("project-folders", live)?.rows).toEqual([
     { name: "side-project", says: ["side-project"] },
@@ -94,7 +97,11 @@ test("on the Windows, the three Mac groups show the Mac's values and say they ch
 });
 
 test("the group sentences hold when read on the Windows", () => {
-  for (const sentence of [texts.macPonte, texts.macStayHere, texts.macProjectFolders]) {
+  for (const sentence of [
+    settingsWindows.movesSays(),
+    settingsFolders.stayHereSays(),
+    settingsWindows.macProjectsSay(),
+  ]) {
     expect(sentence).not.toContain("pro Windows");
     expect(sentence).not.toContain("pra cá");
     expect(sentence).not.toContain("neste Mac");
@@ -120,7 +127,7 @@ test("the Mac values never come with a switch", () => {
   const order = [
     "Nunca sai daqui",
     "Muda no Mac · visto agora",
-    texts.macStayHere,
+    settingsFolders.stayHereSays(),
     "private-notes",
   ].map((text) => plain(stayHere).indexOf(text));
   expect(order.every((at) => at >= 0)).toBe(true);
@@ -159,11 +166,17 @@ test("empty lists, an unreadable list and the bridge switched off are said in wo
       projectFolders: [],
     },
   };
-  expect(group("ponte", off)?.rows[0]?.says).toEqual([texts.liveOff]);
-  expect(group("stay-here", off)?.rows).toEqual([{ name: "Lista", says: [texts.stayHereUnread] }]);
-  expect(group("project-folders", off)?.rows).toEqual([{ name: texts.noProjectFolders, says: [] }]);
+  expect(group("ponte", off)?.rows[0]?.says).toEqual([settingsWindows.movesOff()]);
+  expect(group("stay-here", off)?.rows).toEqual([
+    { name: "Lista", says: [settingsWindows.stayHereUnread()] },
+  ]);
+  expect(group("project-folders", off)?.rows).toEqual([
+    { name: settingsWindows.noMacProjects(), says: [] },
+  ]);
   const none: MacView = { ...live, settings: { ...settings, stayHere: [] } };
-  expect(group("stay-here", none)?.rows).toEqual([{ name: texts.noStayHere, says: [] }]);
+  expect(group("stay-here", none)?.rows).toEqual([
+    { name: settingsWindows.noStayHere(), says: [] },
+  ]);
 });
 
 test("a Mac that does not announce its settings, or no link, keeps today's sentence", () => {
@@ -171,7 +184,7 @@ test("a Mac that does not announce its settings, or no link, keeps today's sente
   for (const view of [silent, unlinked, null]) {
     expect(group("project-folders", view)).toBeUndefined();
     for (const id of ["ponte", "stay-here"]) {
-      expect(group(id, view)?.says).toBe(texts.onMac);
+      expect(group(id, view)?.says).toBe(settingsWindows.onMac());
       expect(group(id, view)?.rows).toEqual([]);
       expect(group(id, view)?.seen).toBeUndefined();
     }
@@ -180,7 +193,7 @@ test("a Mac that does not announce its settings, or no link, keeps today's sente
 
 test("the Bridge on the Mac never shows the Mac view as if it came from the other side", () => {
   for (const id of macOnly) {
-    expect(group(id, live, mac)?.says).toBe(texts.onMac);
+    expect(group(id, live, mac)?.says).toBe(settingsWindows.onMac());
     expect(group(id, live, mac)?.rows).toEqual([]);
   }
 });

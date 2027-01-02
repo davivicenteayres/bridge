@@ -51,6 +51,8 @@ fn touch_by<H>(side: &Side, line: Loses) -> Touch<Loses, Signs, H> {
         settles: None,
         entered: Arc::default(),
         watched: tokio::sync::watch::Sender::default().subscribe(),
+        stirred: tokio::sync::watch::Sender::default().subscribe(),
+        server_is_back: Arc::default(),
         is_relayed: false,
         about: None,
         inside: None,
@@ -152,6 +154,48 @@ async fn a_server_that_does_not_answer_is_said_once() {
     assert!(timeout(Duration::from_secs(9), kept).await.is_err());
     assert_eq!(*said.lock().unwrap(), [Some(ServerError::NoAnswer)]);
     assert!(addresses.was_searched(b.keys.identity()));
+}
+
+#[tokio::test]
+async fn a_network_that_comes_back_starts_the_wait_over() {
+    let Pair { sides: [a, _b], .. } = pair(true).await;
+    let line = line_to("http://127.0.0.1:9", None);
+    line.is_down.set(true);
+    let heard = Rc::clone(&line.heard);
+    let of_a: Touch<_, _, Settler> = touch_by(&a, line);
+    let asked_after_it_came_back = async {
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        let before = heard.borrow().len();
+        let new = "203.0.113.7:4433".parse().unwrap();
+        a.endpoint.add_external_addr(new).await;
+        tokio::time::sleep(Duration::from_secs(7)).await;
+        heard.borrow().len() - before
+    };
+    tokio::select! {
+        () = of_a.keep(|_| ()) => unreachable!(),
+        asked = asked_after_it_came_back => assert!(asked >= 2, "{asked}"),
+    }
+}
+
+#[tokio::test]
+async fn a_server_that_comes_back_says_that_something_changed_here() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    let (place, _fake) = accounts_with([a.keys.identity(), b.keys.identity()]).await;
+    let line = line_to(&place, None);
+    let is_down = Rc::clone(&line.is_down);
+    is_down.set(true);
+    let of_a: Touch<_, _, Settler> = touch_by(&a, line);
+    let is_back = Arc::clone(&of_a.server_is_back);
+    let comes_back = async {
+        let early = timeout(Duration::from_secs(4), is_back.notified()).await;
+        assert!(early.is_err(), "it is still down");
+        is_down.set(false);
+        timeout(Duration::from_secs(20), is_back.notified()).await
+    };
+    tokio::select! {
+        () = of_a.keep(|_| ()) => unreachable!(),
+        told = comes_back => assert!(told.is_ok(), "nobody was told"),
+    }
 }
 
 #[tokio::test]

@@ -4,6 +4,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::language::{self, TOLD_IN};
+
 pub const PROGRAM: &str = if cfg!(windows) {
     "bridge-host.exe"
 } else {
@@ -43,6 +45,7 @@ pub(crate) fn start(program: &Path, arguments: &[&str]) -> io::Result<Child> {
     let mut command = Command::new(program);
     command
         .args(arguments)
+        .env(TOLD_IN, language::now().code())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -97,6 +100,14 @@ mod tests {
 
     fn deaf() -> Hears {
         Arc::new(|_| {})
+    }
+
+    #[test]
+    fn the_host_is_told_the_language_of_the_bridge() {
+        let script = ["-c", "printf %s \"$BRIDGE_LANGUAGE\""];
+        let told = start(Path::new("/bin/sh"), &script).unwrap();
+        let told = told.wait_with_output().unwrap();
+        assert_eq!(told.stdout, b"pt");
     }
 
     #[test]

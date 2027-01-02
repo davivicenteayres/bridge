@@ -13,7 +13,11 @@ import Testing
     }
 
     private func model(_ count: Int, _ stops: [Int: CrossingError]) async throws -> AppModel {
-        let model = AppModel(demo: true, demoService: DemoService(onMac: [], onWindows: try Self.onWindows(count), stops: stops, pace: 0.02))
+        try await model(count, on: DemoService(onMac: [], onWindows: try Self.onWindows(count), stops: stops, pace: 0.02))
+    }
+
+    private func model(_ count: Int, on service: DemoService) async throws -> AppModel {
+        let model = AppModel(demo: true, demoService: service)
         for _ in 0..<2000 where model.plan.coming.count != count || model.mode != .code {
             await model.refresh()
             try await Task.sleep(for: .milliseconds(10))
@@ -51,7 +55,29 @@ import Testing
             let said = try #require(run.together).lines.joined(separator: " ")
             for agent in run.agents { #expect(said.contains(agent.name), "\(agent.name): \(said)") }
             #expect(run.freedWindows == false && model.mode == .code)
+            #expect(model.plan.coming.count == count - at + 1, "whoever came is not offered again")
+            #expect(model.windowsAgents.count == count - at + 1)
         }
+    }
+
+    @Test func whoCameIsNotAmongThoseWhoStay() async throws {
+        let story = DemoStory.load(FirstOpenViewTests.repo.appending(path: "Resources/\(DemoStory.fileName).json"))
+        let service = DemoService(
+            onMac: story.sessions(on: .mac, now: .now), onWindows: story.sessions(on: .windows, now: .now), stops: [:], pace: 0.02)
+        let model = AppModel(demo: true, demoService: service)
+        for _ in 0..<2000 where model.plan.coming.count != 3 || model.mode != .code {
+            await model.refresh()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        model.bringHere()
+        #expect(try await ended(model).together == nil)
+        for _ in 0..<2000 where !model.busy.canCross || model.migrated.count != 3 {
+            await model.refresh()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let said = model.sharingOnMac
+        #expect(said.count == 2)
+        #expect(said[0].hasPrefix("O notas também trabalha na pasta do side-project-b1 e do side-project-b2 e fica no Mac."), "\(said)")
     }
 
     @Test(arguments: [3, 5]) func whoeverIsRefusedDoesNotHoldTheOthers(count: Int) async throws {
@@ -77,6 +103,34 @@ import Testing
         let run = try await ended(model)
         #expect(words(run) == ["chegou", "não chegou"] + Array(repeating: "não saiu", count: count - 2))
         #expect(run.together?.title == "Chegou 1 de \(count) no Windows.")
+        #expect(model.windowsAgents.count == 1, "whoever went back is already there")
+        #expect(model.migrated.count == count - 1)
+    }
+
+    @Test func nobodyCrossesUntilTheBridgeSeesWindowsFreed() async throws {
+        let model = try await model(3, [:])
+        model.bringHere()
+        _ = try await ended(model)
+        for _ in 0..<4000 where !model.busy.canCross {
+            Task { await model.refresh() }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(model.busy.canCross && model.mode == .game)
+    }
+
+    @Test func aSlowReadFromBeforeDoesNotHideThatWindowsWasFreed() async throws {
+        let service = DemoService(onMac: [], onWindows: try Self.onWindows(3), stops: [:], pace: 0.02)
+        let model = try await model(3, on: service)
+        model.bringHere()
+        _ = try await ended(model)
+        await service.state.read(in: .seconds(16))
+        let old = Task { await model.refresh() }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(model.isRefreshing)
+        await service.state.read(in: .milliseconds(300))
+        for _ in 0..<6000 where !model.busy.canCross { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.busy.canCross && model.mode == .game)
+        await old.value
     }
 
     @Test func cancelingLeavesTheOthersWhereTheyWere() async throws {

@@ -1,3 +1,4 @@
+use crate::words::pausing::still_working as still;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -42,7 +43,7 @@ fn wait_words(waited: Duration) -> String {
     match (seconds / 60, seconds % 60) {
         (0, seconds) => format!("{seconds} s"),
         (minutes, 0) => format!("{minutes} min"),
-        (minutes, seconds) => format!("{minutes} min e {seconds} s"),
+        (minutes, seconds) => still::and_seconds(&minutes.to_string(), &seconds.to_string()),
     }
 }
 
@@ -50,7 +51,7 @@ fn list(names: &[String]) -> String {
     match names {
         [] => String::new(),
         [one] => one.clone(),
-        [others @ .., last] => format!("{} e {last}", others.join(", ")),
+        [others @ .., last] => still::and(&others.join(", "), last),
     }
 }
 
@@ -68,27 +69,18 @@ impl StillWorking {
     }
 
     pub fn words(&self, on: Computer) -> String {
-        let (state, place) = match on {
-            Computer::Mac => ("O Mac ainda não desligou", "do Mac"),
-            Computer::Windows => ("O Windows ainda não está livre", "do Windows"),
+        let (names, waited) = (list(&self.names), &self.waited);
+        let reason = match (self.why, self.names.len()) {
+            (Why::Slow, 1) => still::slow_one(&names, waited),
+            (Why::Slow, _) => still::slow_many(&names, waited),
+            (Why::Unread, _) => still::unread(waited),
+            (Why::Changed, 1) => still::changed_one(&names),
+            (Why::Changed, _) => still::changed_many(&names),
         };
-        let is_one = self.names.len() == 1;
-        let names = list(&self.names);
-        let waited = &self.waited;
-        let reason = match self.why {
-            Why::Slow => {
-                let verb = if is_one { "continua" } else { "continuam" };
-                format!("{names} {verb} trabalhando depois de {waited}")
-            }
-            Why::Unread => {
-                format!("passaram {waited} e não consegui ver se os agentes terminaram")
-            }
-            Why::Changed => {
-                let verb = if is_one { "começou" } else { "começaram" };
-                format!("{names} {verb} a trabalhar depois da pergunta")
-            }
-        };
-        format!("{state}: {reason}. Nenhum agente {place} foi parado.")
+        match on {
+            Computer::Mac => still::mac_not(&reason),
+            Computer::Windows => still::windows_not(&reason),
+        }
     }
 }
 

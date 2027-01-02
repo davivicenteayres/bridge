@@ -4,6 +4,10 @@ import { Glass } from "../shell/Glass.tsx";
 import { onlyDigits, spaced } from "./join.ts";
 import { Boxes, Left } from "./Join.tsx";
 import type { Vouching } from "./vouch.ts";
+import { strong } from "../words/lists.ts";
+import { Said } from "../words/Said.tsx";
+import { buttons } from "../words/shared.ts";
+import { join, vouch } from "../words/joining.ts";
 
 export type VouchActs = {
   onAnswer: (typed: string | null) => void;
@@ -23,7 +27,7 @@ function Asking({ endsAt, acts }: { endsAt: number; acts: VouchActs }) {
       }}
     >
       <label className="join-typing">
-        <span className="join-label">Digite o número que aparece no computador novo</span>
+        <span className="join-label">{vouch.typeNew()}</span>
         <span className="join-field">
           <input
             type="text"
@@ -39,14 +43,14 @@ function Asking({ endsAt, acts }: { endsAt: number; acts: VouchActs }) {
           <Boxes number={typed} />
         </span>
       </label>
-      <p className="join-hint">Digite só um número que você está vendo num computador seu.</p>
-      <p className="join-hint">Se não foi você que pediu, escolha Não autorizar.</p>
+      <p className="join-hint">{join.onlySeen()}</p>
+      <p className="join-hint">{vouch.notYou()}</p>
       <div className="join-buttons">
         <button type="button" className="capsule" onClick={() => acts.onAnswer(null)}>
-          Não autorizar
+          {vouch.deny()}
         </button>
         <button type="submit" className="capsule primary" disabled={typed.length < 6}>
-          Autorizar
+          {vouch.approve()}
         </button>
         <Left endsAt={endsAt} />
       </div>
@@ -62,10 +66,14 @@ function Inside({ vouching, here, acts }: { vouching: Vouching; here: Computer; 
       return (
         <div className="join-step">
           <p>
-            Confirme com o {here === "mac" ? "Touch ID" : "Windows Hello"} o número que você
-            digitou: <b>{spaced(vouching.typed)}</b>.
+            <Said
+              line={vouch.confirm({
+                lock: here === "mac" ? "Touch ID" : "Windows Hello",
+                number: strong(spaced(vouching.typed)),
+              })}
+            />
           </p>
-          <p className="join-hint">Sem a confirmação, nada fica ligado.</p>
+          <p className="join-hint">{join.nothingWithout()}</p>
         </div>
       );
     case "over":
@@ -78,15 +86,15 @@ function Inside({ vouching, here, acts }: { vouching: Vouching; here: Computer; 
             {vouching.mayRetry ? (
               <>
                 <button type="button" className="capsule" onClick={() => acts.onAnswer(null)}>
-                  Não autorizar
+                  {vouch.deny()}
                 </button>
                 <button type="button" className="capsule primary" onClick={acts.onRetry}>
-                  Tentar de novo
+                  {buttons.again()}
                 </button>
               </>
             ) : (
               <button type="button" className="capsule" onClick={acts.onClose}>
-                Fechar
+                {buttons.close()}
               </button>
             )}
           </div>
@@ -107,9 +115,9 @@ export function Vouch({
   acts: VouchActs;
 }) {
   const { on, joins } = vouching.asked;
-  const server = names[on] ?? "um computador seu";
+  const server = names[on] ?? vouch.aComputer();
   const isOver = vouching.at === "over";
-  const title = isOver ? vouching.said.title : `Autorizar mais um computador em “${server}”?`;
+  const title = isOver ? vouching.said.title : vouch.ask({ server });
   const known = joins === null ? undefined : names[joins];
   return (
     <div className="vouch" role="dialog" aria-label={title}>
@@ -118,8 +126,9 @@ export function Vouch({
           <h2 className="ask-title">{title}</h2>
           {isOver ? null : (
             <p className="ask-message">
-              {known === undefined ? "O computador novo" : `“${known}”`} vai poder abrir e parar
-              agentes em “{server}”.
+              {known === undefined
+                ? vouch.unknown({ server })
+                : vouch.known({ name: known, server })}
             </p>
           )}
         </div>

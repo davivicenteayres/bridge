@@ -42,7 +42,7 @@ field() { agents | python3 -c 'import json, sys; print("\n".join(str(a.get(sys.a
 count() { agents | python3 -c 'import json, sys; print(len(json.load(sys.stdin)))'; }
 
 start() {
-  open -n "$app" --args --section "$1"
+  open -n --env BRIDGE_LANGUAGE=pt "$app" --args --section "$1"
   pid=
   for _ in {1..50}; do
     pid=$(pgrep -n -f "Contents/MacOS/KiwiBridge --section $1" || true)
@@ -58,6 +58,7 @@ quit() {
 }
 saved() { grep -q "\"$1\"" "$HOME/Library/Application Support/KiwiBridge/presets.json"; }
 kept() { [ "$(defaults read "$bundle" "$1" 2>/dev/null)" = "$2" ] || fail "'$1' devia ter ficado '$2'"; }
+settings_left() { { defaults read "$1" 2>/dev/null || true; } | tr -d '{}[:space:]'; }
 bundle=$(defaults read "$app/Contents/Info" CFBundleIdentifier)
 
 start agents
@@ -227,6 +228,34 @@ press click "Desligar agora, sem esperar"
 press says "2 agentes estacionados no Mac."
 [ "$(awake)" = 0 ] || fail "ainda há $(awake) ligados"
 
-step="fechar"
-quit
-echo "buttons-mac: na app que vai para as pessoas, os botões de agentes, presets, Ajustes, Desligar tudo e Retomar fazem o que dizem, e cancelar não muda nada."
+step="retomar, para poder apagar os dados"
+press click "Retomar"
+press says "2 agentes voltaram no Mac."
+[ "$(awake)" = 2 ] && [ ! -e "$parked" ] || fail "deviam voltar os dois antes de apagar"
+
+step="apagar os dados, e cancelar"
+data="$HOME/Library/Application Support"
+[ -f "$HOME/Library/Logs/Bridge/bridge.log" ] || fail "devia haver um log para apagar"
+press click "Ajustes"
+press click "Apagar…"
+press says "O que sai"
+press click "Cancelar"
+press gone "O que sai"
+[ -f "$data/KiwiBridge/presets.json" ] || fail "cancelar apagou os presets"
+
+step="apagar os dados"
+press click "Apagar…"
+press says "O que sai"
+press click "Apagar"
+press says "Os dados da Bridge foram apagados deste computador."
+press click "OK"
+for _ in {1..100}; do kill -0 "$pid" 2>/dev/null || { pid=; break; }; sleep 0.1; done
+[ -z "$pid" ] || fail "o app não fechou depois de apagar"
+sleep 2
+left=$(find "$data" -maxdepth 1 -name 'KiwiBridge*')
+[ -z "$left" ] || fail "ficou: $left"
+[ ! -e "$HOME/Library/Logs/Bridge" ] || fail "o log voltou: $(cat "$HOME/Library/Logs/Bridge/"*)"
+left=$(settings_left "$bundle")
+[ -z "$left" ] || fail "ajustes do app que ficaram: $left"
+[ -f "$talk" ] || fail "apagar os dados da Bridge levou a conversa"
+echo "buttons-mac: na app que vai para as pessoas, os botões de agentes, presets, Ajustes, Desligar tudo e Retomar fazem o que dizem, cancelar não muda nada, e apagar os dados não deixa nenhum."

@@ -55,6 +55,8 @@ struct HubAround {
         return ComputerHub.withTies(shown, links: links, account: account, twin: twin)
     }
 
+    @MainActor var others: [WhereAgentsAre.Place] { WhereAgentsAre.others(all(nil), lists: host.lists, besides: twin) }
+
     @MainActor private func all(_ home: ComputerHub.Home?) -> [ComputerHub.Spoke] {
         ComputerHub.spokes(
             home: home, computers: computers, lists: host.lists, problems: Set(host.lookProblems.keys), withoutClaude: host.withoutClaude, paths: host.paths,
@@ -148,7 +150,7 @@ struct ComputersHub: View {
             room = $0
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Seus computadores")
+        .accessibilityLabel(Words.Card.yours)
     }
 
     private func scene(_ size: CGSize) -> some View {
@@ -160,7 +162,7 @@ struct ComputersHub: View {
                 colors: chosenColors.colors(KiwiBridgeApp.demoColors, book: book))
             VStack(spacing: 1) {
                 Text("Mac").bold()
-                Text("você está aqui").scaledFont(.callout).foregroundStyle(.quietText)
+                Text(Words.Card.youAreHere).scaledFont(.callout).foregroundStyle(.quietText)
             }
             .frame(maxHeight: .infinity, alignment: .bottom)
             .accessibilityElement(children: .combine)
@@ -178,7 +180,7 @@ struct ComputersHub: View {
     }
 
     private var empty: some View {
-        Button(action: join) { Text("+ Juntar computador").scaledFont(.callout).foregroundStyle(.quietText) }
+        Button(action: join) { Text(Words.Card.addOne).scaledFont(.callout).foregroundStyle(.quietText) }
             .buttonStyle(HubButton(isChosen: false))
     }
 
@@ -206,7 +208,7 @@ struct ComputersHub: View {
                     Text(tied).scaledFont(.callout).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
                 }
                 if spoke.opens == .join {
-                    Text("Juntar").underline().scaledFont(.callout) { $0.bold() }.foregroundStyle(.primary)
+                    Text(Words.Card.add).underline().scaledFont(.callout) { $0.bold() }.foregroundStyle(.primary)
                 }
             }
             .multilineTextAlignment(isLeft ? .trailing : .leading)
@@ -282,7 +284,7 @@ struct ComputersHubDemo: View {
 
     init(
         _ demo: DemoHub, book: FirstOpenBook = FirstOpenColors.book,
-        phrases: HostPhrases? = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json"))
+        phrases: HostPhrases? = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json", subdirectory: HostPhrases.folder))
     ) {
         self.demo = demo
         self.book = book
@@ -296,13 +298,14 @@ struct ComputersHubDemo: View {
     private var notices: [String] {
         guard let server = demo.computers.first, let laptop = DemoHub.laptop else { return [] }
         return ComputerHub.forgottenLines(
-            [HostForgotten(machine: server.machine, notTold: [laptop])], names: [server.machine: "Servidor", laptop: "Mac do trabalho"])
+            [HostForgotten(machine: server.machine, notTold: [laptop])], names: [server.machine: Words.DemoNames.server, laptop: Words.DemoNames.workMac])
     }
 
     var body: some View {
         if starts {
             StartAgainView(
-                name: demo.wasForgottenByServer ? "Servidor" : "Torre", isAll: demo.wasForgottenByAll, mayStart: !demo.wasForgottenByServer,
+                name: demo.wasForgottenByServer ? Words.DemoNames.server : Words.DemoNames.tower, isAll: demo.wasForgottenByAll,
+                mayStart: !demo.wasForgottenByServer,
                 by: demo.wasForgottenByServer ? "Windows" : nil,
                 forget: { starts = false }, start: { starts = false }, close: { starts = false })
         } else if let joins {
@@ -323,14 +326,14 @@ struct ComputersHubDemo: View {
             .task { await host.follow() }
             .task {
                 guard demo.isHomeOff else { return }
-                app?.showHome(isClosed: true, kept: HomeRoad.Kept(isClosed: true, name: "Torre", by: .them, tells: true))
+                app?.showHome(isClosed: true, kept: HomeRoad.Kept(isClosed: true, name: Words.DemoNames.tower, by: .them, tells: true))
             }
             .task {
                 for event in [.computers(demo.computers), .ready] + demo.news { host.hear(event) }
                 guard let shows = demo.shows, ![.stuck, .noClaude, .nobody].contains(shows), let server = demo.computers.first else { return }
                 host.ask(
                     .sendAway(to: server.machine, agent: "9", HostLanding(name: "side-project-b1", preset: "builder")),
-                    HostShown(agent: "side-project-b1", there: "Servidor"))
+                    HostShown(agent: "side-project-b1", there: Words.DemoNames.server))
             }
             .task { for computer in demo.computers where !computer.waiting { host.look(at: computer) } }
         }

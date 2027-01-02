@@ -5,6 +5,7 @@ mod agents;
 mod appearance;
 mod closing;
 mod elo;
+mod erasing;
 mod frame;
 mod game_mode;
 mod glass;
@@ -14,6 +15,7 @@ mod host;
 mod log_place;
 mod mac_moves;
 mod mac_view;
+mod notice;
 mod presets;
 mod settings;
 mod snap;
@@ -188,6 +190,7 @@ fn main() -> ExitCode {
         || bridge_core::demo::wants_demo_approval_message(std::env::args())
         || bridge_core::demo::wants_demo_approval_agent(std::env::args());
     let demo_tray_ask = bridge_core::demo::wants_demo_tray_ask(std::env::args());
+    settings::speaks_before_the_window(demo);
     let alone = match bridge_core::instance::open(demo, std::env::args()) {
         Opening::First(alone) => alone,
         Opening::Second(None) => return ExitCode::SUCCESS,
@@ -259,6 +262,7 @@ fn main() -> ExitCode {
             } else {
                 settings::SettingsFile::at(data.clone())
             };
+            settings_file.speaks_at_opening(demo);
             if let Some(glass) = bridge_core::demo::demo_glass(std::env::args())
                 && let Err(why) = settings_file.set_window_glass(glass)
             {
@@ -324,6 +328,7 @@ fn main() -> ExitCode {
             app.manage(settings_file);
             app.manage(appearance::Themes(book));
             app.manage(glass);
+            app.manage(erasing::MayErase(!demo));
             app.manage(settings::OpensWithWindows::new(Arc::clone(&log), demo));
             app.manage(match &demo_runner {
                 Some(runner) => game_mode::WindowsGameMode::demo(
@@ -352,10 +357,15 @@ fn main() -> ExitCode {
                 data.join("KiwiBridge").join("opened-presets.json"),
             ));
             let bridge_folder = data.join("KiwiBridge");
+            app.manage(notice::Notice::of(&app.config().identifier));
             app.manage(if demo {
                 host::Host::demo()
             } else {
-                host::Host::at(&bridge_folder, link.link())
+                let tray = app.handle().clone();
+                host::Host::at(&bridge_folder, link.link(), move || {
+                    tray::refresh_others_soon(&tray);
+                    notice::follow_soon(&tray);
+                })
             });
             let here = Computer::current();
             let standard = bridge_folder.join("default-folder.json");
@@ -388,11 +398,7 @@ fn main() -> ExitCode {
                 ),
             });
             app.manage(presets::Presets::at(data));
-            let mac = mac_view::link(
-                demo,
-                bridge_core::demo::wants_demo_stuck(std::env::args()),
-                link.link(),
-            );
+            let mac = mac_view::link(demo, link.link());
             app.manage(Arc::clone(&mac));
             tauri::async_runtime::spawn(async move { mac.watch_forever().await });
             if demo
@@ -511,10 +517,14 @@ fn main() -> ExitCode {
             presets::reset_preset,
             presets::delete_preset,
             settings::read_settings,
+            settings::choose_language,
             settings::set_accepts_warnings,
             settings::set_opens_with_windows,
+            erasing::erase_here,
             tray::page_visibility,
             tray::tray_asks,
+            notice::notices_are_off,
+            notice::open_notice_settings,
             log_place::log_folder,
             log_place::page_font,
             log_place::page_theme,
@@ -561,6 +571,7 @@ fn main() -> ExitCode {
             if let Some(host) = app.try_state::<host::Host>() {
                 host.stop();
             }
+            notice::leave(app);
             closing.end();
             if demo {
                 log.release();

@@ -1,5 +1,6 @@
 import { DemoVouch, isVouchWord } from "./ponte/DemoVouch.tsx";
 import { Vouch } from "./ponte/Vouch.tsx";
+import { demoNoticesOff } from "./settings/NoticesRow.tsx";
 import {
   useCallback,
   useEffect,
@@ -17,7 +18,7 @@ import { useApproval } from "./elo/approval.ts";
 import { useLink, type EloLinkState } from "./elo/link.ts";
 import { firstOpenAsked, type Asked } from "./firstOpen/asked.ts";
 import { loginDoor, type LoginDoor } from "./firstOpen/door.ts";
-import { FirstAccount, oweFilm, owesFilm } from "./firstOpen/FirstAccount.tsx";
+import { demoWaits, FirstAccount, oweFilm, owesFilm } from "./firstOpen/FirstAccount.tsx";
 import { FirstOpen } from "./firstOpen/FirstOpen.tsx";
 import { hereComputer, type Here } from "./here.ts";
 import { DemoHub, isHubWord } from "./ponte/DemoHub.tsx";
@@ -27,6 +28,7 @@ import { DemoProfile, demoYou, isProfileWord } from "./profile/DemoProfile.tsx";
 import { cutWord } from "./ponte/hub.ts";
 import { LiveProfile, useAccount } from "./profile/LiveProfile.tsx";
 import { HostNotices, useHost } from "./host/HostPanel.tsx";
+import { OpensAtLogin } from "./host/OpensAtLogin.tsx";
 import {
   accountStore,
   DemoPonte,
@@ -56,6 +58,7 @@ import { LiveAgentsTab } from "./tabs/AgentsTab.tsx";
 import { LiveBridgeTab } from "./tabs/BridgeTab.tsx";
 import { HistoryTab } from "./tabs/HistoryTab.tsx";
 import { LivePresetsTab } from "./tabs/PresetsTab.tsx";
+import { now as spoken, watch } from "./words/language.ts";
 import { SettingsTab } from "./tabs/SettingsTab.tsx";
 
 function Content({
@@ -101,6 +104,9 @@ function Content({
         );
       return (
         <>
+          {demo || hereComputer(here) !== "windows" ? null : (
+            <OpensAtLogin hosts={hostStore} source={coreSettings} />
+          )}
           <HostNotices store={hostStore} className="host-notices" />
           <LiveBridgeTab here={here} demo={demo} asks={asks} />
         </>
@@ -110,7 +116,11 @@ function Content({
     case "history":
       return <HistoryTab here={here} />;
     case "settings":
-      return <SettingsTab here={here} link={link} answersOthers={answers} />;
+      return demoComputer === "noticesOff" ? (
+        <SettingsTab here={here} link={link} answersOthers notices={demoNoticesOff} />
+      ) : (
+        <SettingsTab here={here} link={link} answersOthers={answers} />
+      );
     case "profile":
       if (isProfileWord(demoComputer)) return <DemoProfile here={here} word={demoComputer} />;
       return hasAccounts ? (
@@ -271,6 +281,7 @@ function LiveVouch({ here }: { here: Here }) {
 const readsIn = () => accountStore.read().isIn === true;
 
 export function App() {
+  useSyncExternalStore(watch, spoken, spoken);
   const [here, setHere] = useState<Here>({ state: "asking" });
   const [startAsked, setStart] = useState<TabId>(firstTab);
   const [ask, setAsk] = useState<FirstAsk>({ state: "checking" });
@@ -395,6 +406,7 @@ export function App() {
         here={hereComputer(here) === "mac" ? "mac" : "windows"}
         linked={link === "ligado"}
         door={door}
+        live={first.waits ? demoWaits : null}
         part={first.part}
         at={first.at}
         framesPerSecond={first.framesPerSecond}

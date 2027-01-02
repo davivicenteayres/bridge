@@ -110,7 +110,7 @@ impl Core {
         held(&self.advanced).insert(id.as_str().to_owned(), now());
     }
 
-    fn last_advance(&self, known: &Crossing) -> u64 {
+    pub(super) fn last_advance(&self, known: &Crossing) -> u64 {
         let advanced = held(&self.advanced).get(known.id.as_str()).copied();
         advanced.map_or(known.since, |at| at.max(known.since))
     }

@@ -23,10 +23,26 @@ import Observation
         }
     }
 
+    enum Silent: CaseIterable {
+        case server, here
+
+        var line: String {
+            switch self {
+            case .server: Words.ProfilePage.noServer
+            case .here: Words.ProfilePage.notOpened
+            }
+        }
+    }
+
     private(set) var isIn: Bool?
     private(set) var account: HostAccount?
+    private(set) var silent: Silent?
     private(set) var owner = AccountOwner.nobody
     private(set) var login: Login?
+    private(set) var hasGivenUpLogin = false
+    private(set) var isLoginSilent = false
+    @ObservationIgnored private var loginWait: Task<Void, Never>?
+    @ObservationIgnored private let patience: Duration
     private(set) var logins: [HostProvider]?
     private(set) var joining: Joining?
     private(set) var doing: HostRequest?
@@ -43,6 +59,7 @@ import Observation
     private(set) var here: HostMachine?
     @ObservationIgnored var tellsHere: (HostMachine?) -> Void = { _ in }
     @ObservationIgnored var tellsGone: (HostMachine, String?, HomeRoad.By) -> Void = { _, _, _ in }
+    @ObservationIgnored var tellsWaiting: (UInt64?) -> Void = { _ in }
     @ObservationIgnored var tellsJoined: ([HostMachine]) -> Void = { _ in }
     private(set) var names: [HostMachine: String] = [:]
     private(set) var since: [HostMachine: UInt64] = [:]
@@ -64,9 +81,10 @@ import Observation
     @ObservationIgnored var openPage: (URL) -> Bool = { _ in false }
     @ObservationIgnored var comeToFront: () -> Void = {}
 
-    init(desk: any HostDesk, now: @escaping () -> Date) {
+    init(desk: any HostDesk, now: @escaping () -> Date, patience: Duration = .seconds(5)) {
         self.desk = desk
         self.now = now
+        self.patience = patience
     }
 
     func look() {
@@ -84,6 +102,13 @@ import Observation
     func enter(_ provider: HostProvider) {
         guard !isLoggingIn else { return }
         login = .asking(provider)
+        hasGivenUpLogin = false
+        isLoginSilent = false
+        loginWait?.cancel()
+        loginWait = Task { [weak self, patience] in
+            guard (try? await Task.sleep(for: patience)) != nil, let self, case .asking = self.login else { return }
+            self.isLoginSilent = true
+        }
         ask(.login(with: provider))
     }
 
@@ -113,6 +138,7 @@ import Observation
     func giveUpLogin() {
         giveUp { $0.isLogin }
         login = nil
+        hasGivenUpLogin = true
         look()
     }
 
@@ -175,7 +201,7 @@ import Observation
 
     private func vouched(_ request: UInt64, _ ended: HostEnded) {
         guard let vouching, case .confirming = vouching.step, vouching.asked.request == request else { return }
-        let server = names[vouching.asked.on].map { "“\($0)”" } ?? "um computador seu"
+        let server = names[vouching.asked.on].map { "“\($0)”" } ?? Words.People.yours
         self.vouching = vouching.answered(ended, among: asked, on: server)
         if self.vouching?.hasFailed == true { replied.remove(request) }
         showAsked()
@@ -206,6 +232,7 @@ import Observation
             asked = all.map { Vouching.Asked($0, before: asked, now: now()) }
             replied.formIntersection(all.map(\.request))
             showAsked()
+            tellsWaiting(asked.first { !$0.answered && !replied.contains($0.request) }?.request)
         case .you(let you):
             know(AccountOwner(you))
             here = you.machine
@@ -284,15 +311,18 @@ import Observation
                 guard going[errand] != nil else { return }
                 if request == .account {
                     going[errand] = nil
-                    return out()
+                    return error == .nothingKept ? out() : (silent = .here)
                 }
                 lost(errand, request, .lost)
             }
         }
     }
 
+    var isLooking: Bool { isGoing(.account) }
+
     private func out() {
         isIn = false
+        silent = nil
         account = nil
     }
 
@@ -319,11 +349,12 @@ import Observation
         switch ended {
         case .account(let account):
             isIn = true
+            silent = nil
             self.account = account
             since.merge(ComputerHub.since(account.machines)) { $1 }
             if case .failed(_, let failure) = login, failure.why == .lost { login = nil }
         case .notDone(.notInAnAccount): out()
-        default: break
+        default: silent = .server
         }
     }
 
@@ -382,7 +413,7 @@ import Observation
     private func lost(_ errand: UInt64, _ request: HostRequest, _ why: LoginFailure.Why) {
         going[errand] = nil
         switch request {
-        case .account: break
+        case .account: silent = .here
         case .login(let provider): failed(provider, why)
         case .renameMe, .choosePhoto, .useAccountPhoto, .removePhoto: unchanged(.unsure)
         case .nameComputer: hasFailedToName = true

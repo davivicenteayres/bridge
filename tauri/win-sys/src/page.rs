@@ -10,6 +10,14 @@ pub fn open_page(url: &str) -> io::Result<()> {
     if !url.starts_with("https://") || url.contains('\0') {
         return Err(io::ErrorKind::InvalidInput.into());
     }
+    open(url)
+}
+
+pub fn open_notice_settings() -> io::Result<()> {
+    open("ms-settings:notifications")
+}
+
+fn open(url: &str) -> io::Result<()> {
     let wide = |text: &str| -> Vec<u16> { text.encode_utf16().chain([0]).collect() };
     let (verb, page) = (wide("open"), wide(url));
     // SAFETY: both strings end in a zero and outlive the call; the window, arguments and folder may be null.

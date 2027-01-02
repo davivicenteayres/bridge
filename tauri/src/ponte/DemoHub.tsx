@@ -5,12 +5,14 @@ import { hereComputer, type Here } from "../here.ts";
 import { demoDesk } from "../host/desk.ts";
 import { useAway } from "../host/homeComputer.ts";
 import { HostNotices, HostPanel, useHost } from "../host/HostPanel.tsx";
+import { OpensQuestion } from "../host/OpensAtLogin.tsx";
 import { demoHere, type DemoComputer } from "../host/live.tsx";
 import type { AccountMachine, Path, Reach } from "../host/people.ts";
 import { HostStore } from "../host/store.ts";
 import { shownAs, type HostListed } from "../host/words.ts";
 import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
+import { otherPlaces } from "../tabs/whereAgentsAre.ts";
 import { DemoJoin, isJoinWord } from "./DemoJoin.tsx";
 import { farewell } from "../host/homeRoad.ts";
 import { AlsoInTheAccount, forgetNotices, maybeHome, Notices } from "./Forget.tsx";
@@ -28,6 +30,8 @@ import {
 } from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 import { StartAgain } from "./StartAgain.tsx";
+import { card } from "../words/computers.ts";
+import { demoNames, demoSays } from "../words/demo.ts";
 
 const hubWords = [
   "hub",
@@ -46,8 +50,10 @@ const hubWords = [
   "hubBox",
   "hubNoClaude",
   "hubNobody",
+  "hubOpens",
   "hubHomeForget",
   "hubHomeOff",
+  "hubStopped",
   "startAgain",
   "startAgainAll",
   "startAgainServer",
@@ -66,15 +72,16 @@ const listed = (at: number, rest: Partial<HostListed>): HostListed => ({
   ...rest,
 });
 
-const server = listed(2, { name: "Servidor", system: "linux" });
+const server = listed(2, { name: demoNames.server(), system: "linux" });
 const more = [
-  listed(3, { name: "Computador da sala de reuniões", system: "windows", waiting: true }),
+  listed(3, { name: demoNames.meetingRoom(), system: "windows", waiting: true }),
   listed(4, { system: "mac" }),
-  listed(5, { name: "Loja", system: "windows" }),
+  listed(5, { name: demoNames.shop(), system: "windows" }),
 ];
 
-const tower = listed(5, { name: "Torre", system: "windows" });
-const cloud = listed(4, { name: "Nuvem", system: "linux" });
+const copied = listed(2, { name: demoNames.server(), system: "linux", stopped: "twoOfIt" });
+
+const cloud = listed(8, { name: demoNames.cloud(), system: "linux" });
 
 const loose: AccountMachine = {
   number: 3,
@@ -88,7 +95,7 @@ const loose: AccountMachine = {
   enteredByCode: false,
 };
 
-const away = { line: "Não responde agora", isWell: false, isLinked: false };
+const away = { line: demoSays.notNow(), isWell: false, isLinked: false };
 
 const lost = listed(4, {}).machine;
 const homeToo = listed(7, {}).machine;
@@ -130,7 +137,7 @@ const homeOff = {
 
 const forgot = {
   forgotten: [{ machine: server.machine, notTold: [laptop] }],
-  names: { [server.machine]: "Servidor", [laptop]: "Mac do trabalho" },
+  names: { [server.machine]: demoNames.server(), [laptop]: demoNames.workMac() },
   since: {},
   done: null,
   refused: null,
@@ -150,9 +157,16 @@ export function DemoHub({
   const [joins, setJoins] = useState(isJoinWord(word) ? word : null);
   const [store] = useState(() => new HostStore(demoDesk(undefined, shows(word))));
   const [chosen, setChosen] = useState(
-    ["hubOther", "hubForget", "hubBig", "hubBox", "hubCut", "hubNoClaude", "hubNobody"].includes(
-      word,
-    )
+    [
+      "hubOther",
+      "hubForget",
+      "hubBig",
+      "hubBox",
+      "hubCut",
+      "hubNoClaude",
+      "hubNobody",
+      "hubStopped",
+    ].includes(word)
       ? server.machine
       : HOME,
   );
@@ -170,16 +184,18 @@ export function DemoHub({
       };
       void store.ask(
         { kind: "sendAway", on: server.machine, agent: "9", landing },
-        shownAs("side-project-b1", "Servidor"),
+        shownAs("side-project-b1", demoNames.server()),
       );
     }
     for (const one of [
       server,
       listed(7, { name: "Mac" }),
       ...more.filter(({ waiting }) => !waiting),
+      cloud,
     ])
       store.look({ machine: one.machine, name: nameOf(one) });
   }, [store, word]);
+  const [opened, setOpened] = useState(false);
   const [starts, setStarts] = useState(word.startsWith("startAgain"));
   const [forgets, setForgets] = useState(word === "hubForgot");
   const mine = hereComputer(here) ?? "windows";
@@ -189,19 +205,19 @@ export function DemoHub({
   const same = listed(7, { name: computerName(theirs), system: theirs });
   const [isHomeOff, setHomeOff] = useState(word === "hubHomeOff");
   const isOne = word === "hubOne" || word === "hubHomeForget";
-  const twin = isAway || isOne ? same.machine : null;
+  const isTied = word === "hubThree" || word === "hubFive";
+  const twin = isAway || isOne || isTied ? same.machine : null;
   const at = placeOf(chosen, twin, isAway);
   const showsAway = isAway && at === twin;
   useAway(showsAway, onAway);
-  const isTied = word === "hubThree" || word === "hubFive";
-  const tied = word === "hubThree" ? [tower, server] : [tower, server, cloud];
+  const tied = word === "hubThree" ? [same, server] : [same, server, cloud];
   const rest = isTied
     ? tied
     : word === "hubFull"
       ? [server, ...more]
       : twin
         ? [same, server]
-        : [server];
+        : [word === "hubStopped" ? copied : server];
   const computers = forgets ? [] : rest;
   const inTheAccount =
     word === "hubFull"
@@ -241,7 +257,7 @@ export function DemoHub({
       <StartAgain
         by={{
           machine: server.machine,
-          name: word === "startAgainServer" ? "Servidor" : "Torre",
+          name: word === "startAgainServer" ? demoNames.server() : demoNames.tower(),
           asked: word === "startAgainServer" ? computerName(theirs) : null,
         }}
         here={mine}
@@ -263,6 +279,14 @@ export function DemoHub({
   return (
     <>
       <Notices lines={notices} enter={enterWord(standing, computers)} />
+      {word === "hubOpens" && !opened ? (
+        <OpensQuestion
+          problem={null}
+          isSaving={false}
+          onYes={() => setOpened(true)}
+          onNo={() => setOpened(true)}
+        />
+      ) : null}
       <HostNotices store={store} className="host-notices" startsOpen={word === "hubStuckAll"} />
       <LiveBridgeTab
         here={here}
@@ -271,6 +295,11 @@ export function DemoHub({
         isAway={showsAway}
         isHomeClosed={isHomeOff}
         keepsMine={showsAway}
+        others={otherPlaces(
+          spokesOf(null, { ...view, computers, paths, standing }),
+          view.lists,
+          twin,
+        )}
         renderHub={(home) => (
           <>
             {isHomeOff ? (
@@ -283,14 +312,14 @@ export function DemoHub({
             <Hub
               here={{
                 name: computerName(mine),
-                line: "você está aqui",
+                line: card.youAreHere(),
                 drawn: mine === "mac" ? "note" : "desk",
               }}
               hasNotices={notices.length > 0}
               spokes={withTies(
                 asOne(
                   spokesOf(
-                    isHomeOff || isTied ? null : isAway ? { ...home, ...away } : home,
+                    isHomeOff ? null : isAway ? { ...home, ...away } : home,
                     { ...view, computers, paths: word === "hubBig" ? slowPaths : paths, standing },
                     inTheAccount,
                   ),
@@ -314,6 +343,7 @@ export function DemoHub({
               here={demoHere}
               asksToForget={word === "hubForget"}
               cut={cutWord(standing)}
+              stopped={picked.stopped ?? null}
               onForget={() => setForgets(true)}
             />
           ) : null

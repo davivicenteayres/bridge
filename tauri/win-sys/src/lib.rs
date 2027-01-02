@@ -18,7 +18,11 @@ mod instance;
 #[cfg(windows)]
 mod job;
 #[cfg(windows)]
+mod languages;
+#[cfg(windows)]
 mod message;
+#[cfg(windows)]
+mod notice;
 #[cfg(windows)]
 mod page;
 #[cfg(windows)]
@@ -62,9 +66,13 @@ pub use instance::{
 #[cfg(windows)]
 pub use job::Job;
 #[cfg(windows)]
-pub use message::show_message;
+pub use languages::preferred_languages;
 #[cfg(windows)]
-pub use page::open_page;
+pub use message::{says_yes, show_message};
+#[cfg(windows)]
+pub use notice::Notices;
+#[cfg(windows)]
+pub use page::{open_notice_settings, open_page};
 #[cfg(windows)]
 pub use pipe::{
     ELO_INSTANCES, ELO_PIPE, PipeError, add_owner_only_instance, create_owner_only_pipe,

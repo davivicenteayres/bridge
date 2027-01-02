@@ -28,14 +28,12 @@ public struct StayHereList: Sendable, Equatable, Codable {
 
     public func refusal(handle: String, macFolder: String, destination: String = "Windows") -> String? {
         guard let entry = covering(macPath: macFolder) else { return nil }
-        return "O \(handle) trabalha em \(Self.displayPath(entry.path)), marcado como \"nunca sai daqui\": "
-            + "nem os arquivos nem a conversa dele vão pro \(destination). Ele fica neste Mac."
+        return Words.SettingsFolders.neverLeaves(agent: handle, folder: Self.displayPath(entry.path), there: destination)
     }
 
     public func eloRefusal(handle: String, macFolder: String) -> String? {
         guard covering(macPath: macFolder) != nil else { return nil }
-        return "O \(handle) trabalha numa pasta marcada como \"nunca sai daqui\" no Mac: "
-            + "nem os arquivos nem a conversa dele vão pro Windows."
+        return Words.LinkMoves.staysThere(agent: handle)
     }
 
     @discardableResult
@@ -102,7 +100,7 @@ public struct StayHereStore: Sendable {
     public struct LoadError: Error, Equatable, CustomStringConvertible {
         public var why: String
         public var description: String {
-            "Não consegui ler a lista de projetos que nunca saem daqui (\(why)). Por segurança, nenhum agente muda de computador até isso ser resolvido."
+            Words.SettingsFolders.listUnread(why: why)
         }
     }
 

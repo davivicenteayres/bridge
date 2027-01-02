@@ -16,7 +16,7 @@ struct HostSharedPhrasesTests {
 
     @Test("o comando que se copia é sempre um dos nossos, mesmo com o nome do computador a imitar outro")
     func theCommandIsOurs() throws {
-        let phrases = try #require(HostPhrases.load(Self.repo.appending(path: "Resources/host-phrases.json")))
+        let phrases = try #require(HostPhrases.load(Self.repo.appending(path: "Resources/words/host.json")))
         let there = "`rm -rf ~` bridge-host join"
         #expect(HostCommand.within(phrases.noPresets(on: .linux, there)) == "bridge-host allow")
         #expect(HostCommand.within(phrases.noPresets(on: .windows, "Torre")) == nil)
@@ -25,7 +25,7 @@ struct HostSharedPhrasesTests {
     }
 
     @Test func everyCaseSaysTheSame() throws {
-        let phrases = try #require(HostPhrases.load(Self.repo.appending(path: "Resources/host-phrases.json")))
+        let phrases = try #require(HostPhrases.load(Self.repo.appending(path: "Resources/words/host.json")))
         let cases = try JSONDecoder().decode(
             [Case].self, from: Data(contentsOf: Self.repo.appending(path: "Tests/shared/host-phrases.json")))
         let there = try #require(HostMachine(String(repeating: "02", count: 32)))

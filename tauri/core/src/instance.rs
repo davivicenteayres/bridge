@@ -2,6 +2,8 @@ use std::time::Duration;
 
 use crate::autostart::starts_in_the_tray;
 use crate::computer::Computer;
+#[cfg(windows)]
+use crate::words::speaking::opens;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SecondOpening {
@@ -37,10 +39,6 @@ pub const CLOSING_PATIENCE: Duration = Duration::from_secs(15);
 
 #[cfg(windows)]
 const LINGER: Duration = Duration::from_millis(500);
-
-pub const NO_ANSWER: &str = "A Bridge que já está aberta não respondeu, por isso esta não abriu. Espere um pouco e abra de novo. Se continuar assim, reinicie o Windows.";
-
-pub const STILL_CLOSING: &str = "A Bridge que você fechou ainda não terminou de sair, por isso esta não abriu. Espere um pouco e abra de novo. Se continuar assim, reinicie o Windows.";
 
 /// Tells the next openings that this one is on its way out, so they wait for the place instead of
 /// calling a window that is already gone.
@@ -122,7 +120,7 @@ fn claim<A: AsRef<str>>(arguments: impl IntoIterator<Item = A>) -> Opening {
     use bridge_win_sys::{BRIDGE_INSTANCE, Instance, claim_instance};
 
     match claim_instance(BRIDGE_INSTANCE, CLOSING_PATIENCE) {
-        Ok(Instance::StillClosing) => Opening::Refused(STILL_CLOSING),
+        Ok(Instance::StillClosing) => Opening::Refused(opens::still_closing()),
         Ok(Instance::First(first)) => Opening::First(Alone {
             first: Some(first),
             trouble: None,
@@ -147,8 +145,8 @@ fn call(second: bridge_win_sys::SecondInstance) -> Opening {
             trouble: None,
         }),
         Ok(Called::Answered) => Opening::Second(None),
-        Ok(Called::StillClosing) => Opening::Refused(STILL_CLOSING),
-        Ok(Called::NoAnswer) => Opening::Refused(NO_ANSWER),
+        Ok(Called::StillClosing) => Opening::Refused(opens::still_closing()),
+        Ok(Called::NoAnswer) => Opening::Refused(opens::no_answer()),
         Err(why) => Opening::Second(Some(format!(
             "Já há uma Bridge aberta, e não deu pra chamar a janela dela: {why}."
         ))),

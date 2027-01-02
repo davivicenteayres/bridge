@@ -17,6 +17,8 @@ use crate::roads::{Addresses, Bridged, Bridges};
 const EVERY: Duration = Duration::from_mins(1);
 const SHARES_IN: Duration = Duration::from_secs(10);
 const LONGEST: Duration = Duration::from_mins(10);
+const QUICK: Duration = Duration::from_secs(10);
+const QUICK_FOR: Duration = Duration::from_mins(2);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,6 +44,7 @@ pub struct Visits {
     pub bridges: Bridges,
     pub watched: watch::Receiver<bool>,
     pub person_asks: watch::Receiver<usize>,
+    pub stirred: watch::Receiver<u64>,
 }
 
 #[derive(Default)]
@@ -52,11 +55,18 @@ struct Plan {
     address: Option<EndpointAddr>,
     told: Option<Path>,
     seen: Option<u64>,
+    quick_until: Option<Instant>,
 }
 
 impl Plan {
     const fn is_due_now(&mut self) {
         (self.failures, self.next) = (0, None);
+    }
+
+    fn stirs(&mut self, now: Instant) {
+        self.is_running = false;
+        self.quick_until = Some(now + QUICK_FOR);
+        self.is_due_now();
     }
 
     fn ended(&mut self, how: How, now: Instant) {
@@ -66,11 +76,30 @@ impl Plan {
         } else {
             0
         };
-        self.next = Some(now + rest(self.failures));
+        let is_quick = self.quick_until.is_some_and(|until| now < until);
+        let rests = if how == How::None && is_quick {
+            QUICK
+        } else {
+            rest(self.failures)
+        };
+        self.next = Some(now + rests);
     }
 }
 
+#[cfg(all(target_os = "linux", debug_assertions))]
+fn is_told_it_was_long() -> bool {
+    std::env::var_os("KB_TEST_LONG_GONE").is_some()
+}
+
+#[cfg(not(all(target_os = "linux", debug_assertions)))]
+const fn is_told_it_was_long() -> bool {
+    false
+}
+
 fn rest(failures: u32) -> Duration {
+    if failures > 0 && is_told_it_was_long() {
+        return LONGEST;
+    }
     let longer = EVERY.saturating_mul(1 << failures.saturating_sub(1).min(10));
     longer.min(LONGEST)
 }
@@ -116,6 +145,12 @@ impl Visits {
             tokio::select! {
                 Ok(()) = self.watched.changed() => {}
                 Ok(()) = self.person_asks.changed() => {}
+                Ok(()) = self.stirred.changed() => {
+                    going = JoinSet::new();
+                    for plan in plans.values_mut() {
+                        plan.stirs(Instant::now());
+                    }
+                }
                 Ok(()) = bridged.changed() => {}
                 Ok(()) = found.changed() => {}
                 Ok(()) = sighted.changed() => {}
@@ -166,7 +201,7 @@ impl Visits {
         let (host, bridges) = (Arc::clone(&self.host), self.bridges.clone());
         let (endpoint, relays) = (self.endpoint.clone(), self.relays.clone());
         going.spawn(async move {
-            let visited = visit(&host, &endpoint, address, &relays, &bridged);
+            let visited = visit(&host, &endpoint, address, &relays, (&bridges, &bridged));
             let visited = bridges.while_open(visited).await;
             let visited = visited.unwrap_or(Err(CallError::Closed(None)));
             if visited == Err(CallError::Forgotten) {
@@ -198,10 +233,10 @@ async fn visit(
     endpoint: &Endpoint,
     address: EndpointAddr,
     relays: &[RelayUrl],
-    bridged: &Bridged,
+    (bridges, bridged): (&Bridges, &Bridged),
 ) -> Result<How, CallError> {
     let machine = MachineId::new(*address.id.as_bytes());
-    let line = Caller::meet(endpoint, address, relays, bridged.exchange).await?;
+    let line = bridges.meet(endpoint, address, relays, bridged).await?;
     host.saw(machine);
     let called = line.who_are_you().await?;
     host.is_called(machine, called).await;
@@ -260,5 +295,16 @@ mod tests {
         assert_eq!(plan.next, Some(now + EVERY));
         plan.is_due_now();
         assert_eq!(plan.next, None);
+        for _ in 0..6 {
+            plan.ended(How::None, now);
+        }
+        plan.is_running = true;
+        plan.stirs(now);
+        assert_eq!((plan.is_running, plan.next), (false, None));
+        for (later, rests) in [(0, 10), (119, 10), (120, 240)] {
+            let later = now + Duration::from_secs(later);
+            plan.ended(How::None, later);
+            assert_eq!(plan.next, Some(later + Duration::from_secs(rests)));
+        }
     }
 }

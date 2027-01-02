@@ -46,17 +46,17 @@ extension AppModel {
                 guard
                     try await context.evaluatePolicy(
                         .deviceOwnerAuthenticationWithBiometrics,
-                        localizedReason: "registrar a chave do Windows Hello com o código \(EloPairCode.shown(request.code))")
+                        localizedReason: Words.KeyRegistered.reason(code: EloPairCode.shown(request.code)))
                 else { return }
             } catch {
                 // A cancel or a failed finger keeps the card open: the person can try again or decline.
-                eloNotice = "O Touch ID não confirmou. A chave não foi registrada."
+                eloNotice = Words.KeyRegistered.notConfirmed
                 return
             }
         }
         switch await pairings.accept(request.id) {
-        case .added: eloNotice = "Chave \"\(request.key)\" registrada."
-        case .gone: eloNotice = "O pedido venceu. Peça o registro de novo na Bridge do Windows."
+        case .added: eloNotice = Words.KeyRegistered.added(key: request.key)
+        case .gone: eloNotice = Words.KeyRegistered.expired
         case .failed(let why): eloNotice = why
         }
         registeredKeys = eloKeys.load()
@@ -76,7 +76,7 @@ extension AppModel {
             eloNotice = nil
         } catch {
             // The list is read again below, so the screen shows what is really on disk.
-            eloNotice = "Não consegui tirar a chave (\(error.localizedDescription))."
+            eloNotice = Words.KeyRegistered.notRemoved(why: error.localizedDescription)
         }
         registeredKeys = eloKeys.load()
     }

@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import { strange, why } from "../presets/presets.ts";
+import { pastPauses, times } from "../words/history.ts";
+import { clock, locale } from "../words/language.ts";
 
 export type ReturnState = "returned" | "notSeen" | "pending";
 
@@ -80,8 +82,6 @@ export function parseHistory(raw: unknown): HistoryData | null {
   return { sessions: sessions.filter((card) => card !== null), problems };
 }
 
-const two = (n: number) => String(n).padStart(2, "0");
-
 function sameDay(a: Date, b: Date): boolean {
   return (
     a.getFullYear() === b.getFullYear() &&
@@ -91,12 +91,12 @@ function sameDay(a: Date, b: Date): boolean {
 }
 
 export function day(when: Date, now: Date): string {
-  const time = `${two(when.getHours())}:${two(when.getMinutes())}`;
-  if (sameDay(when, now)) return `hoje ${time}`;
+  const time = clock(when);
+  if (sameDay(when, now)) return times.today({ time });
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (sameDay(when, yesterday)) return `ontem ${time}`;
-  const shown = new Intl.DateTimeFormat("pt-BR", {
+  if (sameDay(when, yesterday)) return times.yesterday({ time });
+  const shown = new Intl.DateTimeFormat(locale(), {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -105,7 +105,7 @@ export function day(when: Date, now: Date): string {
 }
 
 export function running(seconds: number): string {
-  if (seconds < 60) return "agora";
+  if (seconds < 60) return times.justNow();
   if (seconds < 3600) return `${Math.floor(seconds / 60)} min`;
   if (seconds < 86400) {
     const hours = Math.floor(seconds / 3600);
@@ -121,8 +121,8 @@ export function plural(n: number, one: string, many: string): string {
 
 export function titleOf(card: HistoryCard, now: Date): string {
   if (card.endedAt === null) {
-    if (card.open) return `Desde ${day(card.startedAt, now)} · o Windows ainda está livre`;
-    return `${day(card.startedAt, now)} · terminou sem retomar`;
+    if (card.open) return pastPauses.stillOpen({ since: day(card.startedAt, now) });
+    return pastPauses.neverResumed({ since: day(card.startedAt, now) });
   }
   const seconds = Math.floor((card.endedAt.getTime() - card.startedAt.getTime()) / 1000);
   return `${day(card.startedAt, now)} → ${day(card.endedAt, now)} · ${running(seconds)}`;
@@ -134,8 +134,8 @@ export function returnedCount(card: HistoryCard): number {
 
 export function summaryOf(card: HistoryCard): string {
   if (card.agents.length === 0) return "";
-  if (card.open) return `${plural(card.agents.length, "agente", "agentes")} esperando`;
-  return `${returnedCount(card)} de ${card.agents.length} voltaram`;
+  if (card.open) return pastPauses.waiting({ count: card.agents.length });
+  return pastPauses.cameBack({ back: `${returnedCount(card)}`, all: `${card.agents.length}` });
 }
 
 export function summaryTint(card: HistoryCard): "green" | "orange" | "secondary" {
@@ -143,13 +143,10 @@ export function summaryTint(card: HistoryCard): "green" | "orange" | "secondary"
   return returnedCount(card) === card.agents.length ? "green" : "orange";
 }
 
-export const stateWords: Record<
-  ReturnState,
-  { label: string; tint: "green" | "orange" | "secondary" }
-> = {
-  returned: { label: "voltou", tint: "green" },
-  notSeen: { label: "sem sinal", tint: "orange" },
-  pending: { label: "esperando", tint: "secondary" },
+export const stateTints: Record<ReturnState, "green" | "orange" | "secondary"> = {
+  returned: "green",
+  notSeen: "orange",
+  pending: "secondary",
 };
 
 export type HistoryCalls = { read: () => Promise<unknown> };
@@ -165,7 +162,7 @@ export function useHistory(calls: HistoryCalls = coreHistory): HistoryState {
       setHistory(
         parsed
           ? { state: "seen", history: parsed, now: new Date() }
-          : { state: "failed", why: strange },
+          : { state: "failed", why: strange() },
       );
     } catch (error) {
       setHistory({ state: "failed", why: why(error) });

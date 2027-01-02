@@ -27,43 +27,49 @@ public enum SessionEnd {
     }
 
     public static func action(for session: BackgroundSession) -> String {
-        session.isAlive ? "Parar" : "Tirar da lista"
+        session.isAlive ? Words.EndAgent.stop : Words.EndAgent.remove
+    }
+
+    public static func label(for session: BackgroundSession) -> String {
+        session.isAlive ? Words.EndAgent.stopOne(name: session.label) : Words.EndAgent.removeOne(name: session.label)
     }
 
     public static func confirmation(_ session: BackgroundSession, on device: SessionDevice) -> Confirmation {
         var lines: [String] = []
         if session.isAlive {
-            lines.append("O agente para no \(device.label) e sai da lista.")
+            lines.append(Words.EndAgent.stops(there: device.label))
         } else {
-            lines.append("O agente não está mais rodando no \(device.label). Ele sai da lista.")
+            lines.append(Words.EndAgent.notRunning(there: device.label))
         }
-        lines.append("A conversa fica guardada: dá pra voltar a ela com claude --resume.")
-        lines.append("Se ele trabalha num worktree do Claude, continua na lista, parado, pra não perder o que está lá.")
-        let verb = action(for: session)
-        return Confirmation(title: "\(verb) o agente \(session.label)?", action: verb, message: lines.joined(separator: " "))
+        lines.append(Words.EndAgent.conversationKept)
+        lines.append(Words.EndAgent.worktreeStays)
+        let title = session.isAlive ? Words.EndAgent.asksStop(name: session.label) : Words.EndAgent.asksRemove(name: session.label)
+        return Confirmation(title: title, action: action(for: session), message: lines.joined(separator: " "))
     }
 
     public static func notice(_ outcome: Outcome, session: BackgroundSession, on device: SessionDevice) -> String {
         switch outcome.state {
-        case .removed: "O agente \(session.label) saiu da lista do \(device.label)."
-        case .stoppedButListed(let why): "O agente \(session.label) parou, mas continua na lista: \(why)"
-        case .failed(let error): "Não parei o agente \(session.label): \(error.description)"
+        case .removed: Words.EndAgent.left(name: session.label, there: device.label)
+        case .stoppedButListed(let why): Words.EndAgent.stoppedButListed(name: session.label, why: why)
+        case .failed(let error): Words.EndAgent.notStopped(name: session.label, why: error.description)
         }
     }
 }
 
 extension BackgroundSessions {
-    static let inWorktree = "ele trabalha num worktree do Claude, e tirá-lo da lista podia apagar o que está lá"
+    static var inWorktree: String { Words.SessionErrors.inWorktree }
 
     public func remove(_ session: BackgroundSession) async -> SessionError? {
-        guard let id = session.shortID, Self.isValidShortID(id) else { return .invalid("Agente inválido: \(session.shortID ?? "sem id")") }
+        guard let id = session.shortID, Self.isValidShortID(id) else {
+            return .invalid(Words.SessionErrors.invalidAgent(id: session.shortID ?? Words.EndAgentOnMac.noId))
+        }
         if await worksInWorktree(session) { return .failed(Self.inWorktree) }
-        return Self.error(await claude(["rm", id], in: nil, timeout: config.stopTimeout), doing: "Tirar o agente da lista")
+        return Self.error(await claude(["rm", id], in: nil, timeout: config.stopTimeout), doing: Words.EndAgentOnMac.removing)
     }
 
     public func end(_ session: BackgroundSession) async -> SessionEnd.Outcome {
         guard SessionEnd.canEnd(session), let id = session.attachID else {
-            return .failed(.invalid("Esse agente não tem um id que a Bridge reconheça."))
+            return .failed(.invalid(Words.EndAgent.noKnownId))
         }
         if session.isAlive, let error = await stop(id) { return .failed(error) }
         guard let error = await remove(session) else { return .removed }

@@ -18,6 +18,7 @@ import type {
   Standing,
   You,
 } from "./people.ts";
+import { vouch as words } from "../words/joining.ts";
 
 export type LoginFailure = { why: AccountWhy | "noPage" | "lost"; times: number };
 
@@ -41,11 +42,17 @@ export type Refused = {
   why: AccountWhy | "unsure" | "notConfirmed" | "boxFailed";
 };
 
+export type Silent = "server" | "here";
+
 export type AccountView = {
   isIn: boolean | null;
   account: Account | null;
+  silent: Silent | null;
+  isLooking: boolean;
   you: You;
   login: Login | null;
+  hasGivenUp: boolean;
+  isSilent: boolean;
   joining: Joining | null;
   doing: AccountRequest["kind"] | null;
   isInBrowser: boolean;
@@ -72,8 +79,12 @@ export const nobody: You = {
 const nothing: AccountView = {
   isIn: null,
   account: null,
+  silent: null,
+  isLooking: false,
   you: nobody,
   login: null,
+  hasGivenUp: false,
+  isSilent: false,
   joining: null,
   doing: null,
   isInBrowser: false,
@@ -101,6 +112,7 @@ export class AccountStore {
   private asked: Asked[] = [];
   private readonly replied = new Set<number>();
   private typing: number | null = null;
+  private waiting: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private readonly desk: HostDesk,
@@ -108,6 +120,7 @@ export class AccountStore {
     private readonly now: () => number = Date.now,
     private readonly open: typeof openOfAccount = openOfAccount,
     private readonly comeToFront: () => void = () => {},
+    private readonly patience = 5000,
   ) {}
 
   readonly read = () => this.view;
@@ -120,12 +133,18 @@ export class AccountStore {
   };
 
   look(): void {
-    if (!this.isGoing("account")) void this.ask({ kind: "account" });
+    if (this.isGoing("account")) return;
+    this.put({ isLooking: true });
+    void this.ask({ kind: "account" });
   }
 
   login(provider: Provider): void {
     if (this.isGoing("login")) return;
-    this.put({ login: { at: "asking", with: provider } });
+    this.put({ login: { at: "asking", with: provider }, hasGivenUp: false, isSilent: false });
+    clearTimeout(this.waiting);
+    this.waiting = setTimeout(() => {
+      if (this.view.login?.at === "asking") this.put({ isSilent: true });
+    }, this.patience);
     void this.ask({ kind: "login", with: provider });
   }
 
@@ -170,7 +189,7 @@ export class AccountStore {
       this.going.delete(errand);
       this.desk.cancel(errand).catch(() => {});
     }
-    if (kind === "login") this.put({ login: null });
+    if (kind === "login") this.put({ login: null, hasGivenUp: true });
     else if (kind === "join") this.put({ joining: null });
     else if (this.view.doing === kind) this.put({ doing: null });
     if (kind !== "join") this.look();
@@ -311,7 +330,7 @@ export class AccountStore {
     if (vouching?.at !== "confirming" || vouching.asked.request !== request) return;
     const { asked } = vouching;
     const name = this.view.names[asked.on];
-    const on = name === undefined ? "um computador seu" : `“${name}”`;
+    const on = name === undefined ? words.aComputer() : `“${name}”`;
     const next = afterAnswer(asked, ended, this.asked, this.here, on);
     if (next?.at === "over" && next.mayRetry) this.replied.delete(request);
     this.put({ vouching: next });
@@ -345,7 +364,7 @@ export class AccountStore {
     if (unasked === null) return;
     if (request.kind === "account") {
       this.going.delete(errand);
-      return this.out();
+      return unasked === "nothingKept" ? this.out() : this.silent("here");
     }
     this.lost(errand, request, "lost");
   }
@@ -357,11 +376,16 @@ export class AccountStore {
       machine === null ? [] : [[machine, since] as const],
     );
     const since = { ...this.view.since, ...Object.fromEntries(entered) };
-    this.put({ isIn: true, account, since, login: hasEntered ? null : login });
+    const seen = { silent: null, isLooking: false };
+    this.put({ ...seen, isIn: true, account, since, login: hasEntered ? null : login });
   }
 
   private out(): void {
-    this.put({ isIn: false, account: null });
+    this.put({ isIn: false, account: null, silent: null, isLooking: false });
+  }
+
+  private silent(silent: Silent): void {
+    this.put({ silent, isLooking: false });
   }
 
   private opened(errand: number): void {
@@ -375,8 +399,7 @@ export class AccountStore {
     const request = this.going.get(errand);
     if (!request) return;
     if (request.kind === "join") {
-      if (this.view.joining)
-        this.put({ joining: hear(this.view.joining, news, this.now(), this.here) });
+      if (this.view.joining) this.put({ joining: hear(this.view.joining, news, this.now()) });
       if (typeof news === "object" && "ended" in news) {
         this.going.delete(errand);
         this.look();
@@ -392,8 +415,7 @@ export class AccountStore {
     switch (request.kind) {
       case "account":
         if (typeof ended === "object" && "account" in ended) return this.found(ended.account);
-        if (whyOf(ended) === "notInAnAccount") return this.out();
-        return;
+        return whyOf(ended) === "notInAnAccount" ? this.out() : this.silent("server");
       case "login":
         return this.entered(request.with, ended);
       case "renameMe":
@@ -460,7 +482,7 @@ export class AccountStore {
     this.going.delete(errand);
     switch (request.kind) {
       case "account":
-        return;
+        return this.silent("here");
       case "login":
         return this.failed(request.with, why);
       case "join": {
@@ -468,7 +490,7 @@ export class AccountStore {
         if (!joining) return;
         const mayHaveJoined = ["confirming", "theirs", "vouch"].includes(joining.at);
         const ended: AccountEnded = mayHaveJoined ? "unsure" : { notDone: "failed" };
-        this.put({ joining: hear(joining, { ended }, this.now(), this.here) });
+        this.put({ joining: hear(joining, { ended }, this.now()) });
         return this.look();
       }
       case "renameMe":

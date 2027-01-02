@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -210,7 +211,7 @@ pub enum Ended {
     OfAccount(account::Done),
 }
 
-pub type IsFree = Box<dyn Fn() -> bool + Send>;
+pub type IsFree = Box<dyn Fn(&BTreeSet<MachineId>) -> Option<Vec<CrossingId>> + Send>;
 
 pub trait Roads: Send + Sync + 'static {
     type Road: Far + Orders + Send;
@@ -383,7 +384,7 @@ async fn done(
         }
         Wanted::StartAgain => {
             let hands = hands.clone();
-            let is_free = Box::new(move || !hands.has_one_open());
+            let is_free = Box::new(move |listed: &_| hands.may_start_over(None, listed));
             match roads.start_again(is_free).await {
                 Ok(()) => {
                     if let Some(about) = people.and_then(|it| it.about.as_ref()) {
@@ -396,7 +397,7 @@ async fn done(
         }
         Wanted::SwitchAccount => {
             let switched = match people {
-                Some(people) => people.switch_account().await,
+                Some(people) => people.switch_account(None).await,
                 None => Err(account::Why::NoServer),
             };
             match switched {

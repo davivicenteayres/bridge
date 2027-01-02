@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use bridge_core::elo::{
-    Asked, LINK_DOWN, MOVING, MacMove, MoveGate, MoveKind, MoveResult, MoveStep, MoveTurn,
-    Progress, StartAnswer, StartAsked, answer_of, outcome_of, plan_message, plan_start, run_move,
+    Asked, MacMove, MoveGate, MoveKind, MoveResult, MoveStep, MoveTurn, Progress, StartAnswer,
+    StartAsked, answer_of, link_down, moving, outcome_of, plan_message, plan_start, run_move,
     run_moves,
 };
 use bridge_core::mac_view::MacLink;
@@ -48,7 +48,7 @@ pub async fn mac_move(
     on_event: Channel<MoveStep>,
 ) -> Result<Vec<MoveResult>, String> {
     let Some(_turn) = moves.gate.try_start() else {
-        return Err(MOVING.to_owned());
+        return Err(moving().to_owned());
     };
     let kinds: Option<Vec<MacMove>> = if sessions.is_empty() {
         MacMove::asked(kind, None).map(|one| vec![one])
@@ -70,7 +70,7 @@ pub async fn mac_move(
         };
         asked.push(Asked { kind: one, name });
     }
-    let mover = elo.mover().ok_or_else(|| LINK_DOWN.to_owned())?;
+    let mover = elo.mover().ok_or_else(|| link_down().to_owned())?;
     let approver = elo.approver();
     let total = asked.len();
     let outcomes = run_moves(&*mover, &*approver, &asked, |agent, event: Progress| {
@@ -91,14 +91,14 @@ pub async fn mac_start(
     asked: StartAsked,
 ) -> Result<StartAnswer, String> {
     let Some(_turn) = moves.gate.try_start() else {
-        return Ok(StartAnswer::problem(MOVING));
+        return Ok(StartAnswer::problem(moving()));
     };
     let planned = match plan_start(&mac.view(), &asked) {
         Ok(planned) => planned,
         Err(why) => return Ok(StartAnswer::problem(why)),
     };
     let Some(mover) = elo.mover() else {
-        return Ok(StartAnswer::problem(LINK_DOWN));
+        return Ok(StartAnswer::problem(link_down()));
     };
     let approver = elo.approver();
     let what = planned.kind.what(Some(&planned.preset_name));
@@ -109,7 +109,7 @@ pub async fn mac_start(
 async fn say(elo: &Elo, mac: &MacLink, moves: &Moves, session: &str, text: &str) -> MessageOutcome {
     let not_sent = |why: &str| MessageOutcome::NotDelivered(why.to_owned());
     let Some(_turn) = moves.gate.try_start() else {
-        return not_sent(MOVING);
+        return not_sent(moving());
     };
     let view = mac.view();
     let kind = match plan_message(&view, session, text) {
@@ -117,7 +117,7 @@ async fn say(elo: &Elo, mac: &MacLink, moves: &Moves, session: &str, text: &str)
         Err(why) => return MessageOutcome::NotDelivered(why),
     };
     let Some(mover) = elo.mover() else {
-        return not_sent(LINK_DOWN);
+        return not_sent(link_down());
     };
     let approver = elo.approver();
     let what = kind.what(view.name_of(session).as_deref());

@@ -69,6 +69,7 @@ async fn an_order_goes_from_the_bridge_to_the_other_computer_and_back() {
             there: Role::Controls,
             exchange,
             name: "uma".to_owned(),
+            is_marked: false,
         };
         bridges.put(BTreeMap::from([(known, bridged)]));
         let ways = Ways {
@@ -171,6 +172,7 @@ async fn a_move_cut_short_ends_when_the_other_answers_later_at_the_same_address(
         there: Role::Controls,
         exchange: EXCHANGE,
         name: "uma".to_owned(),
+        is_marked: false,
     };
     bridges.put(BTreeMap::from([(known, bridged)]));
     let endpoint = house.door(house.mac.clone()).await;
@@ -199,6 +201,8 @@ async fn a_move_cut_short_ends_when_the_other_answers_later_at_the_same_address(
         }),
         entered: Arc::default(),
         watched: tokio::sync::watch::Sender::default().subscribe(),
+        stirred: tokio::sync::watch::Sender::default().subscribe(),
+        server_is_back: Arc::default(),
         is_relayed: false,
         inside: None,
         about: None,

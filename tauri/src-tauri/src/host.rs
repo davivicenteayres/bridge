@@ -6,8 +6,9 @@ use bridge_core::host_keeper::Value;
 use bridge_core::host_keeper::{HostKeeper, Pace, Told, Unasked, beside};
 use bridge_core::host_page::Accounts;
 use bridge_core::log::{self, Area, Level};
-use bridge_core::tray_menu::Answering;
-use bridge_core::{ProcessRunner, host_logins};
+use bridge_core::tray_menu::{Answering, Leaving, Others};
+use bridge_core::waiting_notice::Waits;
+use bridge_core::{ProcessRunner, erasing, host_logins};
 use tauri::State;
 use tauri::ipc::Channel;
 
@@ -65,6 +66,19 @@ impl Screen {
     }
 }
 
+fn wakes(keeper: &Arc<HostKeeper>, bridge_folder: &Path, beside_us: &Path) {
+    let data = bridge_folder.parent();
+    if !data.is_some_and(erasing::has_a_rest) {
+        keeper.wake();
+        return;
+    }
+    let (keeper, folder) = (Arc::clone(keeper), beside_us.to_owned());
+    tauri::async_runtime::spawn(async move {
+        erasing::end_the_rest(&ProcessRunner, &folder).await;
+        keeper.wake();
+    });
+}
+
 fn held(screen: &Mutex<Screen>) -> MutexGuard<'_, Screen> {
     screen.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -86,7 +100,11 @@ impl Host {
         }
     }
 
-    pub fn at(bridge_folder: &Path, home: Arc<EloLink>) -> Self {
+    pub fn at(
+        bridge_folder: &Path,
+        home: Arc<EloLink>,
+        changed: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
         let screen = Arc::<Mutex<Screen>>::default();
         let answering = Arc::<Answering>::default();
         let program = std::env::current_exe().ok();
@@ -105,12 +123,15 @@ impl Host {
                 if let Told::You(you) = &told {
                     home.we_are(you["machine"].as_str());
                 }
-                answers.hear(&told);
+                if answers.hear(&told) {
+                    changed();
+                }
                 let told = opened(told);
                 held(&hears).hear(told);
             });
-            keeper.wake();
-            Arc::new(keeper)
+            let keeper = Arc::new(keeper);
+            wakes(&keeper, bridge_folder, beside_us);
+            keeper
         });
         Self {
             keeper,
@@ -120,8 +141,20 @@ impl Host {
         }
     }
 
-    pub fn answers_others(&self) -> bool {
-        self.answering.others()
+    pub fn keeper(&self) -> Option<Arc<HostKeeper>> {
+        self.keeper.clone()
+    }
+
+    pub fn leaving(&self, was_told: bool) -> Leaving {
+        self.answering.leaving(was_told)
+    }
+
+    pub fn others(&self) -> Others {
+        self.answering.says()
+    }
+
+    pub fn waits(&self) -> Option<Waits> {
+        self.answering.waits()
     }
 
     pub fn stop(&self) {

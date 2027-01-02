@@ -3,6 +3,8 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { MacView } from "../mac/macView.ts";
 import { clean } from "./words.ts";
 import type { HostEvent } from "./desk.ts";
+import { homeLink } from "../words/joining.ts";
+import { places } from "../words/shared.ts";
 import { forgetHome, heardAtHome, type Kept } from "./homeComputer.ts";
 
 type By = "us" | "them" | "elsewhere";
@@ -37,30 +39,47 @@ export const coreRoad: RoadSource = {
 };
 
 export const homeTexts = {
-  title: "A Bridge não usa a rede de casa",
-  line: "Os agentes do Mac ficam como estão, no próprio Mac.",
-  closed: "A Bridge não usa o acesso de casa ao Mac.",
-  again: "Voltar a usar",
-  also: "Usar também a rede de casa",
-  notKept: "Não consegui gravar isso. Tente de novo.",
-  notReopened: "Não consegui voltar a usar a rede de casa. Tente de novo.",
-  notEnded:
-    "Não consegui gravar que a Bridge deixa de usar a rede de casa: ela ainda a usa. Reabra a Bridge para tentar de novo.",
-  keyLeft:
-    "A Bridge já não usa a rede de casa, mas não consegui apagar a chave do Windows Hello. Ela sai antes de você voltar a usar.",
-  busy: "Espere acabar o que está em andamento com o Mac.",
-  stuck:
-    "Acabe primeiro, no Mac, a mudança que parou no meio: sem a rede de casa, a Bridge não a consegue desfazer.",
+  get title() {
+    return homeLink.title();
+  },
+  get line() {
+    return homeLink.macAsIs();
+  },
+  get closed() {
+    return homeLink.closedMac();
+  },
+  get again() {
+    return homeLink.again();
+  },
+  get also() {
+    return homeLink.also();
+  },
+  get notKept() {
+    return homeLink.notKept();
+  },
+  get notReopened() {
+    return homeLink.notReopened();
+  },
+  get notEnded() {
+    return homeLink.notClosed();
+  },
+  get keyLeft() {
+    return homeLink.keyLeftWindows();
+  },
+  get busy() {
+    return homeLink.busyMac();
+  },
+  get stuck() {
+    return homeLink.finishOnMac();
+  },
 };
 
 export function toldLine({ isClosed, isWaiting, tells, name, by }: HomeRoad): string | null {
   if (!isWaiting && !(isClosed && tells)) return null;
-  const who = name === null ? "O Mac" : `“${clean(name)}”`;
-  const stops = isWaiting
-    ? "A Bridge deixa de usar a rede de casa com ele assim que acabar o que está em andamento."
-    : "A Bridge deixou de usar a rede de casa com ele.";
-  if (by === "them") return `${who} esqueceu este Windows. ${stops}`;
-  return by === "elsewhere" ? `${who} foi esquecido em outro computador seu. ${stops}` : stops;
+  const who = name === null ? homeLink.theMac() : `“${clean(name)}”`;
+  const stops = isWaiting ? homeLink.willStop() : homeLink.hasStopped();
+  if (by === "them") return homeLink.forgotHere({ who, here: places.thisWindows(), stops });
+  return by === "elsewhere" ? homeLink.forgottenElsewhere({ who, stops }) : stops;
 }
 
 export type Farewell = {
@@ -74,18 +93,9 @@ export function farewell(mac: Pick<MacView, "link" | "stuck"> | null): Farewell 
   const isStuck = (mac?.stuck.length ?? 0) > 0;
   const answers = mac?.link === "live";
   return {
-    first:
-      "A Bridge deixa também de usar a rede de casa com ele: não vai mais trazer, mandar nem desligar os agentes do Mac por aqui.",
-    details: [
-      "A chave do Windows Hello que aprova os pedidos ao Mac é apagada.",
-      "O acesso por ssh que você configurou neste Windows continua. A Bridge não o apaga.",
-    ],
-    lines:
-      isStuck && !answers
-        ? [
-            "Uma mudança parou no meio, e não se sabe em que computador o agente ficou. O que estava guardado continua guardado.",
-          ]
-        : [],
+    first: homeLink.endsMac(),
+    details: [homeLink.helloErased(), homeLink.sshStaysHere()],
+    lines: isStuck && !answers ? [homeLink.stuckSome()] : [],
     waits: isStuck && answers ? homeTexts.stuck : null,
   };
 }

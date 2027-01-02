@@ -30,14 +30,16 @@ public enum Joining: Equatable, Sendable {
     case vouch(Meeting, by: [HostMachine])
     case joined(HostMachine)
     case unsure
-    case failed(Failure, step: Int)
+    case failed(HostAccountWhy, step: Int)
 
-    public static let steps = ["Achou o computador", "Trocou as chaves", "Conferiu os números", "Abriu a ponte"]
+    public static var steps: [String] { [Words.JoinStep.found, Words.JoinStep.keys, Words.JoinStep.numbers, Words.JoinStep.linked] }
+
+    private static let numbersStep = 2
 
     public var step: Int {
         switch self {
         case .calling, .waiting: 0
-        case .numbers: 2
+        case .numbers: Self.numbersStep
         case .confirming, .theirs, .vouch, .unsure: 3
         case .joined: Self.steps.count
         case .failed(_, let step): step
@@ -45,7 +47,7 @@ public enum Joining: Equatable, Sendable {
     }
 
     public var wasForgotten: Bool {
-        if case .failed(let why, _) = self { why == Self.failure(.forgottenHere) } else { false }
+        if case .failed(.forgottenHere, _) = self { true } else { false }
     }
 
     public var isBad: Bool {
@@ -77,9 +79,10 @@ public enum Joining: Equatable, Sendable {
             return .numbers(Meeting(met: met, endsAt: now.addingTimeInterval(Double(met.secondsLeft))))
         case .ended(.joined(let machine)): return .joined(machine)
         case .ended(.unknown), .ended(.unsure), .ended(.notDone(.incomplete)): return .unsure
-        case .ended(.notDone(.wrongNumber)): return .failed(Self.failure(.wrongNumber), step: 2)
-        case .ended(.notDone(let why)): return .failed(Self.failure(why), step: step)
-        case .ended: return .failed(Self.failure(.failed), step: step)
+        case .ended(.notDone(let why)) where why == .wrongNumber || why == .wrongNumberThere:
+            return .failed(why, step: min(Self.numbersStep, step))
+        case .ended(.notDone(let why)): return .failed(why, step: step)
+        case .ended: return .failed(.failed, step: step)
         case .goes, .opensWithout, .isBig, .ordersClaude, .openPage: return self
         }
     }
@@ -99,60 +102,43 @@ public enum Joining: Equatable, Sendable {
 
     public static func left(until end: Date, now: Date) -> String {
         let seconds = max(0, Int(end.timeIntervalSince(now).rounded(.up)))
-        return "Acaba em \(seconds / 60):\(seconds % 60 < 10 ? "0" : "")\(seconds % 60)"
+        return Words.Join.endsIn(left: "\(seconds / 60):\(seconds % 60 < 10 ? "0" : "")\(seconds % 60)")
     }
 
     public static func system(of met: HostMet) -> String {
         switch met.with.saysItIs {
-        case .mac: "Mac"
-        case .windows: "Windows"
-        case .linux: "Linux"
-        case .unknown: "computador de outro tipo"
+        case .mac: Words.Join.saysMac
+        case .windows: Words.Join.saysWindows
+        case .linux: Words.Join.saysLinux
+        case .unknown: Words.Join.saysOther
         }
     }
 
     public static func entered(_ met: HostMet, now: Date, calendar: Calendar = .current) -> String {
-        ComputerHub.entered(met.with.since, now: now, calendar: calendar).replacing("entrou", with: "entrou na sua conta")
+        ComputerHub.entered(met.with.since, now: now, calendar: calendar, isYours: true)
     }
 
-    static func failure(_ why: HostAccountWhy) -> Failure {
-        let inBoth = "Comece de novo nos dois."
+    public static func failure(_ why: HostAccountWhy) -> Failure {
+        typealias Said = Words.JoinEnd
+        let lock = "Touch ID"
         return switch why {
-        case .wrongNumber:
-            Failure(
-                "Os números não são iguais. Nada foi ligado.",
-                [
-                    "Se você digitou certo, pare: alguém pode estar no meio da ligação.", "Se foi engano, comece de novo nos dois. Os números mudam.",
-                ], first: .close, second: .again)
-        case .otherStopped: Failure("O outro computador parou", [inBoth])
-        case .expired: Failure("Passaram os 5 minutos", ["Os números venceram. \(inBoth)"])
-        case .notAccepted: Failure("Você não confirmou", ["O Touch ID foi cancelado. \(inBoth)"])
-        case .twoOthers:
-            Failure(
-                "Há outros dois se juntando agora", ["Só dá um par de cada vez nesta conta. Se não é você, veja os computadores da conta."],
-                first: .account)
-        case .tooManyTries, .tooManyToday: Failure("Chega por hoje", ["Foram muitas tentativas neste computador. Tente amanhã."], first: .close)
-        case .noServer, .noAnswer: Failure("Sem ligação com o servidor", ["Quem já está ligado continua ligado. Confira a internet."])
-        case .moving: Failure("Há um agente mudando de computador", ["Nada foi ligado. Espere ele chegar e junte de novo."])
-        case .noKey:
-            Failure("O Touch ID não respondeu", ["Nada foi ligado. Confira se ele está ativo neste computador e comece de novo nos dois."])
-        case .forgottenHere: Failure("Este computador foi esquecido", ["Outro computador seu esqueceu este. Nada foi ligado."], first: .close)
-        case .wrongNumberThere:
-            Failure(
-                "O número digitado no outro não é este. Nada foi ligado.",
-                [
-                    "Se foi digitado certo, pare: alguém pode estar no meio da ligação.",
-                    "Se foi engano, comece de novo nos dois. Os números mudam.",
-                ], first: .close, second: .again)
-        case .notVouched: Failure("Você disse que não no outro computador", ["Nada foi ligado."], first: .close, second: .again)
-        case .needsAVouch: Failure("Falta o sim de um computador seu", ["Os dois já têm pontes diferentes. Nada foi ligado."], first: .close)
-        case .anotherAccount:
-            Failure(
-                "As pontes daqui são de outra conta",
-                ["Entre nela de novo, ou use “Trocar de conta…” para começar com esta. Nada foi ligado."], first: .account)
-        case .needsUpdate: Failure("A Bridge daqui é antiga", ["Nada foi ligado. Atualize a Bridge e tente de novo."], first: .close)
-        case .notInAnAccount: Failure("Entre na conta primeiro", ["Os dois computadores precisam da mesma conta."], first: .account)
-        default: Failure("Não deu para juntar", ["Nada foi ligado. \(inBoth)"])
+        case .wrongNumber: Failure(Said.notEqual, [Said.stopNow, Said.byMistake], first: .close, second: .again)
+        case .otherStopped: Failure(Said.otherStopped, [Said.inBoth])
+        case .expired: Failure(Said.expired, [Said.numbersExpired])
+        case .notAccepted: Failure(Said.notConfirmed, [Said.wasCanceled(lock: lock)])
+        case .twoOthers: Failure(Said.twoOthers, [Said.oneAtATime], first: .account)
+        case .tooManyTries, .tooManyToday: Failure(Said.enough, [Said.tomorrow], first: .close)
+        case .noServer, .noAnswer: Failure(Said.noServer, [Said.stillLinked])
+        case .moving: Failure(Said.moving, [Said.waitMove])
+        case .noKey: Failure(Said.noAnswer(lock: lock), [Said.checkLock])
+        case .forgottenHere: Failure(Said.forgotten, [Said.forgottenBy], first: .close)
+        case .wrongNumberThere: Failure(Said.wrongThere, [Said.typedRight, Said.byMistake], first: .close, second: .again)
+        case .notVouched: Failure(Said.saidNo, [Said.nothing], first: .close, second: .again)
+        case .needsAVouch: Failure(Words.Join.needsYes, [Said.differentLinks], first: .close)
+        case .anotherAccount: Failure(Said.otherAccount, [Said.enterOther], first: .account)
+        case .needsUpdate: Failure(Said.oldHere, [Said.updateHere], first: .close)
+        case .notInAnAccount: Failure(Said.enterFirst, [Said.bothNeed], first: .account)
+        default: Failure(Said.failed, [Said.failedLine])
         }
     }
 }

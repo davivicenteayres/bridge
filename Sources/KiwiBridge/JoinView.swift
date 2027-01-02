@@ -24,10 +24,10 @@ struct JoinView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Button(action: acts.close) { Label("Ponte", systemImage: "chevron.left").scaledFont(.callout) }
+                Button(action: acts.close) { Label(Words.Tabs.ponte, systemImage: "chevron.left").scaledFont(.callout) }
                     .buttonStyle(.plain)
                     .foregroundStyle(.quietText)
-                Text("Juntar computador").scaledFont(.largeTitle) { $0.bold() }
+                Text(Words.Join.title).scaledFont(.largeTitle) { $0.bold() }
             }
             VStack(spacing: 14) {
                 VStack(spacing: 8) { step }
@@ -43,52 +43,53 @@ struct JoinView: View {
         .preference(key: QuietFooter.self, value: true)
     }
 
-    private static let onLinux = "Num Linux, escreva bridge-host join no terminal dele."
+    private static var onLinux: String { Words.Join.onLinux }
 
     @ViewBuilder private var step: some View {
         switch joining {
         case .calling:
             icons("laptopcomputer", "pc")
-            title("Falando com o servidor…")
+            title(Words.Join.calling)
             cancel(until: nil)
         case .waiting:
             icons("laptopcomputer", "pc")
-            title("Abra “Juntar computador” no outro também")
-            line("Nele, entre na Bridge com a mesma conta e deixe esta tela aberta nos dois.")
+            title(Words.Join.openThere)
+            line(Words.Join.sameAccount)
             WithCommand(Self.onLinux).fixedSize(horizontal: false, vertical: true).scaledFont(.callout)
             CopyCommand(Self.onLinux)
             cancel(until: nil)
         case .numbers(let meeting): JoinNumbers(meeting: meeting, acts: acts)
         case .confirming(let meeting, let typed):
             icons("touchid")
-            title("Confirme com o Touch ID")
-            line(Text("O Touch ID vai mostrar o número que você digitou: \(Text(Joining.spaced(typed)).bold())."))
-            hint("Sem a confirmação, nada fica ligado.")
+            title(Words.Join.confirmTouch)
+            line(Text(said: Words.Join.touchShows(number: Words.strong(Joining.spaced(typed)))))
+            hint(Words.Join.nothingWithout)
             cancel(until: meeting.endsAt)
         case .theirs(let meeting):
             icons("laptopcomputer", "pc")
-            title("Falta confirmar no outro computador")
-            line("Este já está pronto. Digite lá o número daqui e confirme.")
+            title(Words.Join.confirmThere)
+            line(Words.Join.readyHere)
             JoinDigits(number: meeting.met.number, isMine: true)
-            hint("Se ele não confirmar, nada passa entre os dois.")
+            hint(Words.Join.nothingPasses)
             cancel(until: meeting.endsAt)
         case .vouch(let meeting, let by):
             icons("laptopcomputer", "pc")
-            title("Falta o sim de um computador seu")
+            title(Words.Join.needsYes)
             line(place(by))
             JoinDigits(number: meeting.met.number, isMine: true)
-            hint("Sem esse sim, nada fica ligado.")
+            hint(Words.Join.nothingWithoutYes)
             cancel(until: meeting.endsAt)
         case .joined: JoinedStep(name: name, acts: acts)
         case .unsure:
             mark("questionmark.circle.fill", .decide)
-            title("Não sei se o outro terminou")
-            line("Junte os dois de novo.")
+            title(Words.Join.unsure)
+            line(Words.Join.joinBoth)
             HStack(spacing: 8) {
-                GrowingButton("Fechar", action: acts.close).buttonStyle(.bordered)
-                GrowingButton("Juntar de novo", action: acts.again).buttonStyle(.glassProminent).tint(Tone.live)
+                GrowingButton(Words.Buttons.close, action: acts.close).buttonStyle(.bordered)
+                GrowingButton(Words.Join.joinAgain, action: acts.again).buttonStyle(.glassProminent).tint(Tone.live)
             }
-        case .failed(let why, _):
+        case .failed(let failed, _):
+            let why = Joining.failure(failed)
             mark("xmark.circle.fill", .alert)
             title(why.title)
             ForEach(why.lines, id: \.self) { line($0) }
@@ -121,15 +122,15 @@ struct JoinView: View {
 
     private func after(_ after: Joining.After) -> some View {
         switch after {
-        case .again: GrowingButton("Tentar de novo", action: acts.again)
-        case .account: GrowingButton("Ver a conta", action: acts.account)
-        case .close: GrowingButton("Fechar", action: acts.close)
+        case .again: GrowingButton(Words.Buttons.again, action: acts.again)
+        case .account: GrowingButton(Words.Join.seeAccount, action: acts.account)
+        case .close: GrowingButton(Words.Buttons.close, action: acts.close)
         }
     }
 
     private func cancel(until end: Date?) -> some View {
         HStack(spacing: 10) {
-            GrowingButton("Cancelar", action: acts.close).buttonStyle(.bordered)
+            GrowingButton(Words.Buttons.cancel, action: acts.close).buttonStyle(.bordered)
             if let end { JoinLeft(end: end) }
         }
     }
@@ -179,7 +180,7 @@ private struct JoinDigits: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("O número deste computador: \(digits.map(String.init).joined(separator: " "))")
+        .accessibilityLabel(Words.Join.numberSpelled(digits: digits.map(String.init).joined(separator: " ")))
         .accessibilityHidden(!isMine)
     }
 }
@@ -217,20 +218,22 @@ private struct JoinNumbers: View {
     private var isOwn: Bool { Joining.isOwn(typed, meeting.met) }
 
     var body: some View {
-        Text("Achei um computador que diz ser um \(Text(Joining.system(of: meeting.met)).bold()) e \(Joining.entered(meeting.met, now: opened)).")
-            .fixedSize(horizontal: false, vertical: true)
-        Text("O número deste computador").scaledFont(.callout) { $0.bold() }
+        Text(
+            said: Words.Join.found(system: Words.strong(Joining.system(of: meeting.met)), entered: Joining.entered(meeting.met, now: opened))
+        )
+        .fixedSize(horizontal: false, vertical: true)
+        Text(Words.Join.numberHere).scaledFont(.callout) { $0.bold() }
         JoinDigits(number: meeting.met.number, isMine: true)
-        Text("Digite o número que aparece no outro").scaledFont(.callout) { $0.bold() }.accessibilityHidden(true)
-        JoinTyping(label: "Digite o número que aparece no outro", typed: $typed, isTyping: $isTyping, send: send)
+        Text(Words.Join.typeTheirs).scaledFont(.callout) { $0.bold() }.accessibilityHidden(true)
+        JoinTyping(label: Words.Join.typeTheirs, typed: $typed, isTyping: $isTyping, send: send)
             .task { isTyping = true }
-        Text(isOwn ? "Esse é o número daqui. Digite o que aparece no outro." : "Digite só um número que você está vendo num computador seu.")
+        Text(isOwn ? Words.Join.ownNumber : Words.Join.onlySeen)
             .scaledFont(.callout)
             .foregroundStyle(isOwn ? AnyShapeStyle(.decideText) : AnyShapeStyle(.primary))
             .fixedSize(horizontal: false, vertical: true)
         HStack(spacing: 10) {
-            GrowingButton("Cancelar", action: acts.close).buttonStyle(.bordered)
-            GrowingButton("Continuar", action: send)
+            GrowingButton(Words.Buttons.cancel, action: acts.close).buttonStyle(.bordered)
+            GrowingButton(Words.Buttons.goOn, action: send)
                 .buttonStyle(.glassProminent)
                 .tint(Tone.live)
                 .disabled(!Joining.isWhole(typed) || isOwn)
@@ -252,25 +255,25 @@ private struct JoinedStep: View {
 
     var body: some View {
         Image(systemName: "checkmark.circle.fill").font(.system(size: 40)).foregroundStyle(Tone.live).accessibilityHidden(true)
-        Text("Os dois estão ligados").scaledFont(.title2) { $0.bold() }
+        Text(Words.Join.linked).scaledFont(.title2) { $0.bold() }
         Text(
-            (name.map { "O outro diz chamar-se “\($0)”." } ?? "Ele ainda não disse como se chama.")
-                + (acts.rename == nil ? "" : " Você pode dar \(name == nil ? "um" : "outro") nome; ele muda só neste computador.")
+            (name.map { Words.Join.saysName(name: "“\($0)”") } ?? Words.Join.noNameYet)
+                + (acts.rename == nil ? "" : " " + (name == nil ? Words.Join.mayName : Words.Join.mayRename))
         )
         .fixedSize(horizontal: false, vertical: true)
         if acts.rename != nil {
-            TextField("Nome do outro computador", text: Binding(get: { mine }, set: { edited = $0 }))
+            TextField(Words.Join.itsName, text: Binding(get: { mine }, set: { edited = $0 }))
                 .textFieldStyle(.roundedBorder)
                 .frame(maxWidth: 280)
                 .onSubmit(keep)
         }
         HStack(spacing: 8) {
-            GrowingButton("Ver na Ponte") {
+            GrowingButton(Words.Join.seeIt) {
                 keep()
                 acts.close()
             }
             .buttonStyle(.bordered)
-            GrowingButton("Abrir um agente nele") {
+            GrowingButton(Words.Join.openAgent) {
                 keep()
                 acts.openAgent()
             }
@@ -305,7 +308,10 @@ private struct JoinSteps: View {
                 }
                 .foregroundStyle(at <= joining.step ? AnyShapeStyle(.primary) : AnyShapeStyle(.quietText))
                 .accessibilityElement(children: .combine)
-                .accessibilityValue(isDone ? "feito" : isBad ? "falhou" : isOpen ? "não se sabe" : at == joining.step ? "agora" : "por fazer")
+                .accessibilityValue(
+                    isDone
+                        ? Words.JoinStep.isDone
+                        : isBad ? Words.JoinStep.isBad : isOpen ? Words.JoinStep.isOpen : at == joining.step ? Words.JoinStep.isNow : Words.JoinStep.isAhead)
             }
         }
     }
@@ -329,10 +335,10 @@ struct JoinDemo: View {
 
     var body: some View {
         JoinView(
-            joining: joining, name: "Torre",
+            joining: joining, name: Words.DemoNames.tower,
             acts: JoinActs(
                 send: { joining = joining.sending($0) }, again: { joining = .waiting }, close: close, account: close, openAgent: close, rename: { _ in }),
-            place: { by in Vouching.place(by, names: by.reduce(into: [:]) { $0[$1] = "Torre" }, among: []) }
+            place: { by in Vouching.place(by, names: by.reduce(into: [:]) { $0[$1] = Words.DemoNames.tower }, among: []) }
         )
         .task(id: joining) {
             guard demo == .join, let news = DemoJoin.next(after: joining) else { return }

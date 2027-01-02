@@ -14,6 +14,9 @@ use crate::claude::windows_command_line;
 use crate::command::CommandRequest;
 use crate::computer::Computer;
 use crate::elo::message_problem;
+use crate::words::agents::{
+    message_answers, message_failures, message_failures_on_windows, message_reasons,
+};
 
 const TYPE_TIMEOUT: Duration = Duration::from_secs(20);
 const LOOK_EVERY: Duration = Duration::from_millis(50);
@@ -52,25 +55,19 @@ pub enum Tone {
 impl MessageOutcome {
     pub fn answer(&self) -> MessageAnswer {
         let (tone, says) = match self {
-            Self::Delivered => (Tone::Good, "Entregue.".to_owned()),
-            Self::Queued => (Tone::Waiting, "Na fila: ele lê quando terminar.".to_owned()),
+            Self::Delivered => (Tone::Good, message_answers::delivered().to_owned()),
+            Self::Queued => (Tone::Waiting, message_answers::queued().to_owned()),
             Self::QueuedBehindPermission => (
                 Tone::Waiting,
-                "Na fila: ele está esperando resposta a um pedido de permissão. Abra o agente para responder.".to_owned(),
+                message_answers::queued_behind_permission().to_owned(),
             ),
             Self::QueuedBehindPermissionOnTheMac => (
                 Tone::Waiting,
-                "Na fila: ele está esperando resposta a um pedido de permissão. Abra o agente no Mac para responder.".to_owned(),
+                message_answers::queued_on_the_mac().to_owned(),
             ),
-            Self::NeedsAnswer => (
-                Tone::Waiting,
-                "Não entregue. Ele está esperando uma resposta tua.".to_owned(),
-            ),
-            Self::NotDelivered(why) => (Tone::Bad, format!("Não entregue: {why}")),
-            Self::Unsure(why) => (
-                Tone::Waiting,
-                format!("Não sei se chegou: {why} Confere no agente antes de mandar de novo."),
-            ),
+            Self::NeedsAnswer => (Tone::Waiting, message_answers::needs_answer().to_owned()),
+            Self::NotDelivered(why) => (Tone::Bad, message_answers::not_delivered(why)),
+            Self::Unsure(why) => (Tone::Waiting, message_answers::unsure(why)),
         };
         MessageAnswer {
             says,
@@ -186,15 +183,15 @@ pub fn outcome(said: &str, session_id: &str, busy: bool) -> MessageOutcome {
             return MessageOutcome::NeedsAnswer;
         }
         return not_delivered(if said.contains("would run as a command") {
-            "o Claude Code leria essa mensagem como um comando."
+            message_reasons::as_command()
         } else {
-            "o Claude Code recusou a mensagem."
+            message_reasons::claude_refused()
         });
     }
     if said.contains("No conversation found") {
-        return not_delivered("o Claude Code não achou mais essa conversa.");
+        return not_delivered(message_reasons::no_conversation());
     }
-    MessageOutcome::Unsure("o Claude Code não confirmou.".to_owned())
+    MessageOutcome::Unsure(message_reasons::not_confirmed().to_owned())
 }
 
 fn not_delivered(why: &str) -> MessageOutcome {
@@ -228,7 +225,7 @@ impl Sessions {
 
     async fn send_when(&self, text: &str, session_id: &str, types: bool) -> MessageOutcome {
         if !checks::is_valid_session_id(session_id) {
-            return not_delivered("agente inválido.");
+            return not_delivered(message_failures::bad_agent());
         }
         if let Some(problem) = message_problem(text) {
             return MessageOutcome::NotDelivered(problem);
@@ -245,16 +242,16 @@ impl Sessions {
                 .as_deref()
                 .is_some_and(|id| id.eq_ignore_ascii_case(session_id))
         }) else {
-            return not_delivered("não achei mais esse agente.");
+            return not_delivered(message_reasons::agent_gone());
         };
         if session.kind != Kind::Background {
-            return not_delivered("esse agente está aberto num terminal.");
+            return not_delivered(message_reasons::in_terminal());
         }
         if let Some(problem) = checks::folder_problem(self.computer(), &session.cwd) {
             return MessageOutcome::NotDelivered(problem);
         }
         if session.is_alive() && !types {
-            return not_delivered("o agente voltou a rodar antes da mensagem.");
+            return not_delivered(message_failures_on_windows::ran_again());
         }
         if session.is_alive() {
             self.type_to(&session, session_id, text).await
@@ -266,7 +263,7 @@ impl Sessions {
     async fn type_to(&self, session: &Session, session_id: &str, text: &str) -> MessageOutcome {
         let arguments = ["--resume", session_id, "--", text].map(str::to_owned);
         if self.too_long(&arguments) {
-            return not_delivered("a mensagem ficou grande demais pro Windows.");
+            return not_delivered(message_failures::too_big());
         }
         let request = match self
             .host
@@ -275,8 +272,13 @@ impl Sessions {
             Ok(request) => request.dying_with_the_bridge(),
             Err(refused) => {
                 return MessageOutcome::NotDelivered(
-                    error_of(&refused, "Enviar a mensagem", Some(&session.cwd)).map_or_else(
-                        || "não consegui chamar o Claude Code.".to_owned(),
+                    error_of(
+                        &refused,
+                        message_failures_on_windows::sending(),
+                        Some(&session.cwd),
+                    )
+                    .map_or_else(
+                        || message_failures_on_windows::no_claude().to_owned(),
                         |error| error.to_string(),
                     ),
                 );
@@ -289,14 +291,14 @@ impl Sessions {
                 }
                 outcome => outcome,
             },
-            Err(_) => not_delivered("não consegui abrir o terminal invisível."),
+            Err(_) => not_delivered(message_reasons::no_terminal()),
         }
     }
 
     async fn wake_with(&self, session: &Session, session_id: &str, text: &str) -> MessageOutcome {
         let arguments = ["--resume", session_id, "--bg", "--", text];
         if self.too_long(&arguments.map(str::to_owned)) {
-            return not_delivered("a mensagem ficou grande demais pro Windows.");
+            return not_delivered(message_failures::too_big());
         }
         let result = self
             .claude(
@@ -306,23 +308,20 @@ impl Sessions {
                 Lifetime::OnItsOwn,
             )
             .await;
-        match error_of(&result, "Acordar o agente", Some(&session.cwd)) {
+        match error_of(&result, message_failures::waking(), Some(&session.cwd)) {
             None => {}
             Some(SessionError::TimedOut(_)) => {
-                return MessageOutcome::Unsure("o Claude Code passou do tempo.".to_owned());
+                return MessageOutcome::Unsure(message_reasons::timed_out().to_owned());
             }
             Some(SessionError::Failed(_)) => {
-                return MessageOutcome::NotDelivered(format!(
-                    "o Claude Code não acordou o agente (erro {}).",
-                    result.exit_code
+                return MessageOutcome::NotDelivered(message_failures::not_woken(
+                    &result.exit_code.to_string(),
                 ));
             }
             Some(error) => return MessageOutcome::NotDelivered(error.to_string()),
         }
         let Some(started) = checks::parse_started(&result.stdout) else {
-            return MessageOutcome::Unsure(
-                "o Claude Code não disse qual agente acordou.".to_owned(),
-            );
+            return MessageOutcome::Unsure(message_reasons::who_woke().to_owned());
         };
         if session_id
             .to_ascii_lowercase()
@@ -331,14 +330,8 @@ impl Sessions {
             return MessageOutcome::Delivered;
         }
         MessageOutcome::NotDelivered(match self.stop(&started.short_id).await {
-            Ok(()) => {
-                "o Claude Code abriu uma cópia do agente em vez de acordar ele. Parei a cópia."
-                    .to_owned()
-            }
-            Err(error) => format!(
-                "o Claude Code abriu uma cópia ({}), e ela não parou: {error}",
-                started.short_id
-            ),
+            Ok(()) => message_reasons::copy_stopped().to_owned(),
+            Err(error) => message_failures::copy_stayed(&started.short_id, &error.to_string()),
         })
     }
 

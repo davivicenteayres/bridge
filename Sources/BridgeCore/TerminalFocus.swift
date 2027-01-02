@@ -46,15 +46,15 @@ public enum TerminalFocus {
         public var says: String? {
             switch self {
             case .focused: nil
-            case .appOnly(let app, .cannotPickTab): "Trouxe o \(app.name) pra frente. Nele eu não sei escolher a aba."
+            case .appOnly(let app, .cannotPickTab): Words.ToTerminalOnMac.cannotPickTab(app: app.name)
             case .appOnly(let app, .noPermission):
-                "Trouxe o \(app.name) pra frente. Pra ir na aba, a Bridge precisa da permissão de Automação (Ajustes do Sistema › Privacidade e Segurança › Automação)."
-            case .appOnly(let app, .tabNotFound): "Trouxe o \(app.name) pra frente, mas não achei a aba desse agente."
+                Words.ToTerminalOnMac.noPermission(app: app.name)
+            case .appOnly(let app, .tabNotFound): Words.ToTerminalOnMac.tabNotFound(app: app.name)
             case .appOnly(let app, .sessionNotShown):
-                "Trouxe o \(app.name) pra frente, mas ele não aceitou mudar de aba. Pra isso, ligue o Remote Control nos ajustes do app do \(app.name)."
-            case .gone: "Esse agente fechou."
-            case .noApp: "Não achei a janela de terminal desse agente."
-            case .invalid: "Esse agente não tem um processo que a Bridge reconheça."
+                Words.ToTerminalOnMac.sessionNotShown(app: app.name)
+            case .gone: Words.ToTerminal.gone
+            case .noApp: Words.ToTerminalOnMac.noApp
+            case .invalid: Words.ToTerminalOnMac.invalid
             }
         }
     }

@@ -143,6 +143,7 @@ mod tests {
             controls: true,
             waiting,
             vouched: BTreeSet::new(),
+            stopped: None,
         }
     }
 

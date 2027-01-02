@@ -3,6 +3,7 @@ use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -11,6 +12,7 @@ use super::parcel::{Incoming, PieceError};
 use crate::code::repo::Sha;
 use crate::disk::lock_soon;
 use crate::hands::AgentKind;
+use crate::hands::stuck::MAY_STILL_GO;
 use crate::peers::MachineId;
 
 pub const PARTS_LIFE_SECONDS: u64 = 24 * 60 * 60;
@@ -276,6 +278,34 @@ impl Crossing {
             Phase::Paused | Phase::Released | Phase::GaveWay => false,
         }
     }
+
+    pub const fn is_leaving(&self) -> bool {
+        matches!(self.phase, Phase::Paused | Phase::Sent | Phase::Back)
+    }
+
+    pub fn name(&self) -> Option<&str> {
+        let landing = self.landing.as_ref().map(|it| it.name.as_str());
+        landing.or_else(|| self.stood.as_ref()?.name.as_deref())
+    }
+
+    pub fn is_unfinished(&self) -> bool {
+        self.is_open() || self.phase.is_coming() || self.phase == Phase::Paused
+    }
+
+    fn last_written(&self, folder: &Path) -> u64 {
+        let written = fs::metadata(folder.join(PARTS)).and_then(|it| it.modified());
+        let written = written.ok().filter(|_| self.phase.is_coming());
+        let written = written.and_then(|it| it.duration_since(UNIX_EPOCH).ok());
+        written.map_or(self.since, |it| self.since.max(it.as_secs()))
+    }
+
+    fn still_moves(&self, folder: &Path, advanced: u64, now: u64) -> bool {
+        if !self.is_unfinished() || self.phase == Phase::Paused {
+            return self.is_unfinished();
+        }
+        let last = self.last_written(folder).max(advanced);
+        now.saturating_sub(last) < MAY_STILL_GO
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -308,6 +338,7 @@ impl From<io::Error> for LedgerError {
 pub struct Ledger {
     folder: PathBuf,
     turn: Mutex<File>,
+    closed_until: Mutex<Option<Instant>>,
 }
 
 impl Ledger {
@@ -331,6 +362,7 @@ impl Ledger {
         let ledger = Self {
             folder: folder.to_owned(),
             turn: Mutex::new(lock),
+            closed_until: Mutex::default(),
         };
         for id in ledger.ids()? {
             match fs::remove_file(ledger.folder_of(&id).join(STUCK)) {
@@ -347,6 +379,97 @@ impl Ledger {
             }
         }
         Ok(ledger)
+    }
+
+    fn is_closed(&self) -> bool {
+        let until = self.closed_until.lock();
+        let until = until.unwrap_or_else(PoisonError::into_inner);
+        until.is_some_and(|it| Instant::now() < it)
+    }
+
+    pub fn closes_for(
+        &self,
+        time: Duration,
+        now: u64,
+        advanced: impl Fn(&Crossing) -> u64,
+    ) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        let all = self.readable()?;
+        if all
+            .iter()
+            .any(|it| it.still_moves(&self.folder_of(&it.id), advanced(it), now))
+        {
+            return Err(LedgerError::OneAtATime);
+        }
+        let until = self.closed_until.lock();
+        *until.unwrap_or_else(PoisonError::into_inner) = Instant::now().checked_add(time);
+        Ok(())
+    }
+
+    fn kept_at(folder: &Path) -> Option<Vec<(PathBuf, Crossing)>> {
+        let Ok(inside) = fs::read_dir(folder) else {
+            return (!folder.exists()).then(Vec::new);
+        };
+        let mut kept = Vec::new();
+        for one in inside {
+            let one = one.ok()?;
+            let Some(id) = one.file_name().to_str().and_then(CrossingId::new) else {
+                continue;
+            };
+            match fs::read(one.path().join(STATE)) {
+                Ok(text) => {
+                    let known = serde_json::from_slice::<Crossing>(&text).ok();
+                    kept.push((one.path(), known.filter(|it| it.id == id)?));
+                }
+                Err(why) if why.kind() == io::ErrorKind::NotFound => {}
+                Err(_) => return None,
+            }
+        }
+        Some(kept)
+    }
+
+    pub fn unfinished_at(folder: &Path) -> Option<Vec<Crossing>> {
+        let kept = Self::kept_at(folder)?.into_iter().map(|(_, known)| known);
+        Some(kept.filter(Crossing::is_unfinished).collect())
+    }
+
+    pub fn in_the_way_at(
+        folder: &Path,
+        listed: &BTreeSet<MachineId>,
+        now: u64,
+    ) -> Option<Vec<Crossing>> {
+        let kept = Self::kept_at(folder)?.into_iter();
+        let stays = |(place, known): (PathBuf, Crossing)| {
+            let may_be_told = listed.contains(&known.with);
+            let holds = match known.phase {
+                Phase::Paused | Phase::Sent => true,
+                _ if !known.is_unfinished() => false,
+                Phase::Dead | Phase::Arrived | Phase::Back => may_be_told,
+                _ => known.still_moves(&place, known.since, now) || may_be_told && known.is_open(),
+            };
+            holds.then_some(known)
+        };
+        Some(kept.filter_map(stays).collect())
+    }
+
+    pub fn has_none_open_at(folder: &Path, now: u64) -> bool {
+        Self::kept_at(folder).is_some_and(|all| {
+            !all.iter()
+                .any(|(place, known)| known.still_moves(place, known.since, now))
+        })
+    }
+
+    pub fn is_all_read_at(folder: &Path) -> Result<bool, LedgerError> {
+        let lock = match File::open(folder.join("lock")) {
+            Err(why) if why.kind() == io::ErrorKind::NotFound => return Ok(!folder.exists()),
+            lock => lock?,
+        };
+        match lock_soon(&lock) {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => return Err(LedgerError::AlreadyOpen),
+            Err(TryLockError::Error(why)) => return Err(why.into()),
+        }
+        Ok(Self::kept_at(folder).is_some())
     }
 
     pub fn folder(&self) -> &Path {
@@ -467,7 +590,7 @@ impl Ledger {
             }
         } else {
             let is_busy = self.read_all()?.iter().any(|other| other.phase.is_coming());
-            if is_busy {
+            if is_busy || self.is_closed() {
                 return Err(LedgerError::OneAtATime);
             }
             self.write(&Crossing {
@@ -508,7 +631,7 @@ impl Ledger {
         if self.known(id, with)?.is_some() {
             return Err(LedgerError::Finished);
         }
-        if self.read_all()?.iter().any(|other| other.phase.is_coming()) {
+        if self.is_closed() || self.read_all()?.iter().any(|other| other.phase.is_coming()) {
             return Err(LedgerError::OneAtATime);
         }
         self.write(&Crossing {
@@ -726,10 +849,11 @@ impl Ledger {
         if self.known(id, with)?.is_some() {
             return Err(LedgerError::Finished);
         }
-        if self.read_all()?.iter().any(|other| {
+        let is_busy = self.read_all()?.iter().any(|other| {
             matches!(other.phase, Phase::Paused | Phase::Sent)
                 && other.agent.eq_ignore_ascii_case(agent)
-        }) {
+        });
+        if is_busy || self.is_closed() {
             return Err(LedgerError::OneAtATime);
         }
         self.write(&Crossing {
@@ -888,6 +1012,24 @@ impl Ledger {
                 known.back_by = Some(Proof::ThePerson);
             }
         })
+    }
+
+    pub fn last_written(&self, known: &Crossing) -> u64 {
+        known.last_written(&self.folder_of(&known.id))
+    }
+
+    pub fn lets_go(&self, id: &CrossingId, now: u64) -> Result<bool, LedgerError> {
+        let _turn = self.turn();
+        let Some(mut known) = self.read(id)?.filter(|it| it.phase == Phase::Sent) else {
+            return Ok(false);
+        };
+        known.phase = Phase::Back;
+        known.back_by = Some(Proof::ThePerson);
+        known.has_woken = false;
+        known.is_told = true;
+        known.since = now;
+        self.write(&known)?;
+        Ok(true)
     }
 
     pub fn gave_way(&self, id: &CrossingId, with: MachineId, now: u64) -> Result<(), LedgerError> {

@@ -840,10 +840,16 @@ function Test-WaitForTheOld {
     Write-Output "com a antiga fechando, a nova esperou 3 s e abriu sozinha $([math]::Round(((Get-Date) - $freed).TotalSeconds, 1)) s depois de o lugar ficar livre."
   }
   finally {
-    foreach ($one in @($late, $new)) { if ($null -ne $one -and -not $one.HasExited) { & taskkill /PID $one.Id /T /F | Out-Null } }
+    $stays = @()
+    foreach ($one in @($late, $new)) {
+      if ($null -eq $one) { continue }
+      if (-not $one.HasExited) { & taskkill /PID $one.Id /T /F | Out-Null }
+      if (-not $one.WaitForExit(10000)) { $stays += $one.Id }
+    }
     if ($held) { $place.ReleaseMutex() }
     $place.Dispose()
     $notice.Dispose()
+    if ($stays.Count -gt 0) { throw "a Bridge (pid $($stays -join ', ')) não fechou em 10 s depois do taskkill /F." }
   }
 }
 
@@ -1079,14 +1085,16 @@ if ($Demo) {
       @{ Word = "list"; Says = "docs-b2" },
       @{ Word = "moving"; Says = "Trazendo" },
       @{ Word = "orders"; Says = "O que muda nas ordens do Claude" },
+      @{ Word = "silent"; Says = "Podem ter mudado"; Side = "-dark" },
+      @{ Word = "silent"; Says = "Podem ter mudado"; Side = "-light" },
       @{ Word = "open"; Says = "Novo agente em Servidor" },
       @{ Word = "bring"; Says = "vai parar em Servidor" },
       @{ Word = "send"; Says = "Age sem pedir confirma$([char]0xE7)$([char]0xE3)o" },
       @{ Word = "hub"; Says = "Juntar computador" },
       @{ Word = "hubOther"; Says = "docs-b2" },
       @{ Word = "hubFull"; Says = "Loja" },
-      @{ Word = "hubThree"; Says = "Torre" },
-      @{ Word = "hubFive"; Says = "Ligado a Torre" },
+      @{ Word = "hubThree"; Says = "em 3 computadores" },
+      @{ Word = "hubFive"; Says = "em 4 computadores" },
       @{ Word = "hubForget"; Says = "Vai vender ou dar" },
       @{ Word = "hubOne"; Says = "na sua conta" },
       @{ Word = "hubAway"; Says = "docs-b2" },
@@ -1098,35 +1106,47 @@ if ($Demo) {
       @{ Word = "hubBox"; Says = "Tentar de novo" },
       @{ Word = "hubNoClaude"; Says = "bridge-host find-claude" },
       @{ Word = "hubNobody"; Says = "Ligada. Nenhum agente aberto." },
+      @{ Word = "hubOpens"; Says = "Abrir a Bridge quando este computador ligar?" },
       @{ Word = "hubHomeForget"; Says = "Mais detalhes" },
       @{ Word = "hubHomeOff"; Says = "Voltar a usar" },
+      @{ Word = "hubStopped"; Says = "bridge-host start-over" },
       @{ Word = "startAgain"; Says = "do zero" },
       @{ Word = "startAgainServer"; Says = "recebe agentes" },
       @{ Word = "joinNumbers"; Says = "no outro" },
       @{ Word = "joinConfirm"; Says = "duas vezes seguidas" },
       @{ Word = "joinNumbers"; Says = "no outro"; Still = "-reduzido" },
       @{ Word = "joinConfirm"; Says = "duas vezes seguidas"; Still = "-reduzido" },
+      @{ Word = "joinTheirs"; Says = "Falta confirmar no outro computador" },
+      @{ Word = "joinDone"; Says = "ligados" },
       @{ Word = "joinWrong"; Says = "pode estar no meio" },
+      @{ Word = "joinUnsure"; Says = "se o outro terminou" },
       @{ Word = "joinVouch"; Says = "Falta o sim de um computador seu" },
       @{ Word = "vouch"; Says = "Autorizar mais um computador" },
       @{ Word = "vouchWrong"; Says = "pode estar no meio" },
       @{ Word = "profile"; Says = "Computadores nesta conta" },
       @{ Word = "profileMarked"; Says = "Quem pediu foi" },
+      @{ Word = "profileAway"; Says = "continua funcionando" },
       @{ Word = "profileDelete"; Says = "Entrar de novo e marcar" },
       @{ Word = "profileSwitch"; Says = "Apagar a conta antiga" },
       @{ Word = "profilePhoto"; Says = "Tirar a foto" },
       @{ Word = "enter"; Says = "Entrar com GitHub" },
+      @{ Word = "enterGithub"; Says = "Entrar com GitHub"; Never = "Google" },
       @{ Word = "enterOther"; Says = "outra conta" },
-      @{ Word = "enterSwitched"; Says = "saiu da conta antiga" }
+      @{ Word = "enterSwitched"; Says = "saiu da conta antiga" },
+      @{ Word = "noticesOff"; Says = "desligadas no Windows"; Section = "settings" }
     )) {
     $still = "$($shot.Still)"
-    $options = @("--demo", "--section", "bridge", "--demo-computer", $shot.Word)
+    $section = if ($shot.Section) { $shot.Section } else { "bridge" }
+    $options = @("--demo", "--section", $section, "--demo-computer", $shot.Word)
     if ($still) { $options += @("--demo-motion", "reduzido") }
+    $side = "$($shot.Side)"
+    if ($side) { $options += "--demo$side" }
     $ponte = Open-Bridge $options
     try {
       $page = Wait-Page $ponte { param($seen) @($seen | Where-Object { $_.Contains($shot.Says) }).Count -gt 0 } "com --demo-computer $($shot.Word)"
       Start-Sleep -Milliseconds 800
-      Save-Screen (Join-Path $shots "bridge-windows-computer-$($shot.Word)$still-$sha.png")
+      Save-Screen (Join-Path $shots "bridge-windows-computer-$($shot.Word)$side$still-$sha.png")
+      if ($shot.Never -and @($page.Texts | Where-Object { $_.Contains($shot.Never) }).Count -gt 0) { Fail-Page $page "com --demo-computer $($shot.Word), a tela n$([char]0xE3)o devia dizer '$($shot.Never)'. O que ela diz: $($page.Texts -join ' | ')" }
       if (-not $page.Ready) { Fail-Page $page "com --demo-computer $($shot.Word), a tela devia dizer '$($shot.Says)'. O que ela diz: $($page.Texts -join ' | ')" }
     }
     finally {
@@ -1247,11 +1267,32 @@ if ($Demo) {
       if (-not $plain.HasExited) { & taskkill /PID $plain.Id /T /F | Out-Null }
     }
   }
+  foreach ($side in @("dark", "light")) {
+    $card = "Apagar os dados da Bridge neste computador"
+    $stays = "Nada foi apagado."
+    $erase = Open-Bridge @("--demo", "--section", "settings", "--demo-$side", "--demo-scroll-to", "erase")
+    try {
+      $page = Wait-Page $erase { param($seen) $seen -contains $card } "na Ajustes ($side), com --demo-scroll-to erase" -Visible
+      if (-not $page.Ready) { Fail-Page $page "o fim da Ajustes devia ter o cartão '$card'. O que se vê: $($page.Texts -join ' | ')" }
+      Save-Screen (Join-Path $shots "bridge-windows-erase-$side-$sha.png") (Set-ShotFrame $erase "no cartão '$card'")
+      Invoke-Named $page "Apagar…"
+      $page = Wait-Page $erase { param($seen) ($seen -contains "O que sai") -and ($seen -contains "O que fica") } "na pergunta antes de apagar ($side)" -Visible
+      if (-not $page.Ready) { Fail-Page $page "a pergunta devia dizer o que sai e o que fica. O que se vê: $($page.Texts -join ' | ')" }
+      Save-Screen (Join-Path $shots "bridge-windows-erase-ask-$side-$sha.png") (Set-ShotFrame $erase "na pergunta antes de apagar")
+      Invoke-Named $page "Apagar"
+      $page = Wait-Page $erase { param($seen) ("$seen").Contains($stays) } "na recusa ($side)" -Visible
+      if (-not $page.Ready) { Fail-Page $page "na demonstração, apagar devia ser recusado. O que se vê: $($page.Texts -join ' | ')" }
+      Save-Screen (Join-Path $shots "bridge-windows-erase-refused-$side-$sha.png") (Set-ShotFrame $erase "na recusa")
+    }
+    finally {
+      if (-not $erase.HasExited) { & taskkill /PID $erase.Id /T /F | Out-Null }
+    }
+  }
   Test-MinimizeAndBack
-  foreach ($sample in @(@("login", "login", 6, "light"), @("login", "login", 6, "dark"), @("pairing", "film", 5.5, "dark"), @("agent", "film", 17, "light"), @("welcome", "film", 24, "dark"), @("welcome", "film", 24, "dark", "-maximo"), @("login", "login", 6, "dark", "", "-reduzido"), @("pairing", "film", 5.5, "dark", "", "-reduzido"), @("agent", "film", 17, "dark", "", "-reduzido"), @("welcome", "film", 24, "dark", "", "-reduzido"))) {
+  foreach ($sample in @(@("login", "login", 7, "light"), @("login", "login", 7, "dark"), @("waiting", "waiting", 7, "light"), @("waiting", "waiting", 7, "dark"), @("pairing", "film", 5.5, "dark"), @("agent", "film", 17, "light"), @("welcome", "film", 24, "dark"), @("welcome", "film", 24, "dark", "-maximo"), @("login", "login", 7, "dark", "", "-reduzido"), @("pairing", "film", 5.5, "dark", "", "-reduzido"), @("agent", "film", 17, "dark", "", "-reduzido"), @("welcome", "film", 24, "dark", "", "-reduzido"))) {
     $scene = $sample[0]
     $side = $sample[3]
-    $want = @{ login = "Entrar com GitHub"; pairing = "Pular"; agent = "Pular"; welcome = "Pode começar" }[$scene]
+    $want = @{ login = "Entrar com GitHub"; waiting = "Ainda tentando"; pairing = "Pular"; agent = "Pular"; welcome = "Pode começar" }[$scene]
     $large = "$($sample[4])"
     $options = @("--demo", "--demo-$side", "--demo-first-open", $sample[1], "--demo-first-open-at", $sample[2].ToString([System.Globalization.CultureInfo]::InvariantCulture))
     if ($large) { $options += @("--demo-text-size", "maximo") }
@@ -1414,6 +1455,38 @@ if ($Demo) {
   }
   finally {
     if (-not $agentCard.HasExited) { & taskkill /PID $agentCard.Id /T /F | Out-Null }
+  }
+  $shared = Open-Bridge @("--demo", "--demo-shared-folder", "--section", "bridge")
+  try {
+    $bring = "Trazer o web-server-exp pra c$([char]0xE1)"
+    $page = Wait-Page $shared { param($seen) $seen -contains $bring -and @($seen | Where-Object { $_ -like "*trabalha na pasta*" }).Count -gt 0 } "com --demo-shared-folder" -Visible
+    Save-Screen (Join-Path $shots "bridge-windows-shared-folder-$sha.png")
+    if (-not $page.Ready) { Fail-Page $page "com --demo-shared-folder, a Ponte devia ter '$bring' e dizer que outro agente trabalha na mesma pasta. O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page $bring
+    $title = "H$([char]0xE1) outro agente na mesma pasta"
+    $page = Wait-Page $shared { param($seen) $seen -contains $title -and $seen -contains "Trazer mesmo assim" } "depois do Trazer com a pasta partilhada" -Visible
+    Save-Screen (Join-Path $shots "bridge-windows-shared-folder-ask-$sha.png")
+    if (-not $page.Ready) { Fail-Page $page "trazer com a pasta partilhada devia perguntar '$title'. O que ela diz: $($page.Texts -join ' | ')" }
+  }
+  finally {
+    if (-not $shared.HasExited) { & taskkill /PID $shared.Id /T /F | Out-Null }
+  }
+  $some = Open-Bridge @("--demo", "--demo-fail", "--section", "bridge")
+  try {
+    $bring = "Trazer 3 pra c$([char]0xE1)"
+    $page = Wait-Page $some { param($seen) $seen -contains $bring } "com --demo-fail" -Visible
+    if (-not $page.Ready) { Fail-Page $page "com --demo-fail, a Ponte devia ter '$bring'. O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page $bring
+    $approve = "Aprovar com o Windows Hello"
+    $page = Wait-Page $some { param($seen) $seen -contains $approve } "depois do Trazer, com --demo-fail" -Visible
+    if (-not $page.Ready) { Fail-Page $page "trazer 3 devia pedir '$approve'. O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page $approve
+    $page = Wait-Page $some { param($seen) @($seen | Where-Object { $_ -like "Chegou 1 de 3 no Windows.*docs-b2*saiu do Mac." }).Count -gt 0 } "depois de aprovar, com --demo-fail" -Visible
+    Save-Screen (Join-Path $shots "bridge-windows-some-came-$sha.png")
+    if (-not $page.Ready) { Fail-Page $page "com o segundo a falhar, a Ponte devia dizer 'Chegou 1 de 3 no Windows.', quem falhou e quem não saiu do Mac. O que ela diz: $($page.Texts -join ' | ')" }
+  }
+  finally {
+    if (-not $some.HasExited) { & taskkill /PID $some.Id /T /F | Out-Null }
   }
   $stuck = Open-Bridge @("--demo", "--demo-stuck", "--section", "bridge")
   try {

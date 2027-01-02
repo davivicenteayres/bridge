@@ -5,7 +5,14 @@ import { CodeField, OrdersCard, untilLastMinute } from "./HostCode.tsx";
 import link from "../../../Tests/shared/host-link.json";
 import cases from "../../../Tests/shared/host-phrases.json";
 import { demoDesk, demoList, readEvent, type HostDesk } from "./desk.ts";
-import { firstPreset, HostFormCard, HostNotices, HostPanel, type HostForm } from "./HostPanel.tsx";
+import {
+  firstPreset,
+  HostFormCard,
+  HostNotices,
+  HostPanel,
+  type HostForm,
+  oldLine,
+} from "./HostPanel.tsx";
 import { holdsNext } from "./homeComputer.ts";
 import { hostStore } from "./live.tsx";
 import {
@@ -858,10 +865,13 @@ test("without Claude there, nothing opens or goes, even with an older list in si
     presets: demoList.presets,
     projects: [],
   };
-  const off = () =>
-    renderToStaticMarkup(
+  const off = () => {
+    const drawn = renderToStaticMarkup(
       <HostPanel computer={computer} store={store} here={here as never} />,
-    ).split("disabled").length - 1;
+    );
+    const ofTheHead = drawn.slice(0, drawn.indexOf("host-rows"));
+    return ofTheHead.split("disabled").length - 1;
+  };
   const looks: [Ended, number][] = [
     [{ agents: demoList }, 0],
     [{ refused: "noClaudeOnServer" }, 2],
@@ -874,4 +884,37 @@ test("without Claude there, nothing opens or goes, even with an older list in si
     expect(store.read().lists[on]).toEqual(demoList);
     expect(off()).toBe(howMany);
   }
+});
+
+test("a list of before says it is old, counts nobody and gives no orders, until the other answers", async () => {
+  const { store, end } = fakeDesk();
+  const here = { agents: [], presets: demoList.presets, projects: [] };
+  const draws = () =>
+    renderToStaticMarkup(<HostPanel computer={computer} store={store} here={here} />);
+  store.look(computer);
+  await settled();
+  end(1, { agents: demoList });
+  const fresh = draws();
+  expect(fresh).toContain(` · ${demoList.agents.length} agentes`);
+  expect(fresh).not.toContain("Podem ter mudado");
+  const at = store.read().listedAt[on];
+  store.look(computer);
+  await settled();
+  end(2, "noRoad");
+  expect(store.read().listedAt[on]).toBe(at as number);
+  const old = draws();
+  expect(old).toContain("Vistos há menos de 1 minuto. Podem ter mudado.");
+  expect(old).not.toContain(` · ${demoList.agents.length} agentes`);
+  expect(old.match(/Tentar de novo/g)).toHaveLength(1);
+  const rows = old.slice(old.indexOf("host-rows"));
+  expect(rows.match(/<button/g)?.length).toBe(rows.match(/disabled=""/g)?.length as number);
+  store.look(computer);
+  await settled();
+  end(3, { agents: demoList });
+  expect(draws()).toBe(fresh);
+  store.hear({ kind: "path", path: { machine: on, how: "none", lastSeen: null } });
+  expect(draws()).toContain("Podem ter mudado");
+  const then = new Date(1_000_000_000);
+  expect(oldLine(1_000_000 - 185, then)).toBe("Vistos há 3 minutos. Podem ter mudado.");
+  expect(oldLine(1_000_000 - 7200, then)).toBe("Vistos há 2 horas. Podem ter mudado.");
 });

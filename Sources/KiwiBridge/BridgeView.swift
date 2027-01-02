@@ -5,12 +5,13 @@ struct BridgeView: View {
     @Environment(AppModel.self) private var model
     @Environment(HostModel.self) private var host: HostModel?
     var hub: HubAround?
+    @Environment(OpensWithMac.self) private var opensWithMac: OpensWithMac?
     @State private var isHeld = false
     @State private var isAsking = false
 
     var body: some View {
         let plan = model.plan
-        let scene = PonteScene(model: model, plan: plan)
+        let scene = PonteScene(model: model, plan: plan, others: hub?.others ?? [])
         let isAway = scene.kind != .crossing && hub?.showsAway(scene.asSpoke) == true
         let doing = hub.flatMap { hub in hub.twin.flatMap { hub.host.doing(with: $0) } }
         let isBusy = isAsking || doing != nil
@@ -24,6 +25,7 @@ struct BridgeView: View {
                 if let told = HomeClosed.told(model.homeKept) { ProblemsBox(problems: [told]) }
                 if let notice = model.homeNotice { ProblemsBox(problems: [notice]) }
             }
+            if let host = hub?.host ?? host, let opensWithMac, opensWithMac.mayAsk { OpensAtLoginQuestion(host: host, opens: opensWithMac) }
             if let host = hub?.host ?? host { HostNotices(model: host, showsAll: hub?.showsAllStuck == true) }
             if let hub, !hub.notices.isEmpty {
                 HubNotices(lines: hub.notices, enterWord: ComputerHub.enterWord(hub.standing, among: hub.computers), enter: hub.enter)
@@ -45,7 +47,7 @@ struct BridgeView: View {
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    Button("Ok") { model.stuckNotice = nil }
+                    Button(Words.Buttons.ok) { model.stuckNotice = nil }
                         .buttonStyle(.glass)
                         .controlSize(.small)
                 }
@@ -106,6 +108,7 @@ struct BridgeView: View {
         .preference(key: QuietFooter.self, value: isAway)
         .onPreferenceChange(PanelAsks.self) { [$isAsking] in $isAsking.wrappedValue = $0 }
         .onChange(of: [isAway, isBusy], initial: true) { isHeld = ComputerHub.holds(isHeld, showsAway: isAway, isBusy: isBusy) }
+        .onChange(of: opensWithMac?.state, initial: true) { OpensAtLoginQuestion.hasChosen(opensWithMac) }
         .task { await model.refreshPonte(force: true) }
     }
 
@@ -119,7 +122,7 @@ struct BridgeView: View {
 
     @ViewBuilder private func homeBridge(_ scene: PonteScene, _ plan: CrossingPlan) -> some View {
         HStack(alignment: .top, spacing: 16) {
-            PlaceCard(computer: .mac, isHere: true, status: scene.macStatus, tokens: scene.macTokens, empty: "nenhum agente aqui")
+            PlaceCard(computer: .mac, isHere: true, status: scene.macStatus, tokens: scene.macTokens, empty: Words.Card.noneHere)
             BridgeColumn(scene: scene, plan: plan)
                 .frame(width: 250)
             PlaceCard(computer: .windows, isHere: false, status: scene.windowsStatus, tokens: scene.windowsTokens, empty: scene.windowsEmpty)
@@ -151,6 +154,7 @@ struct PonteScene {
 
     let model: AppModel
     let plan: CrossingPlan
+    var others: [WhereAgentsAre.Place] = []
 
     var run: CrossingRun? { model.crossing }
     var mode: BridgeStatus.Mode? { model.mode }
@@ -169,63 +173,65 @@ struct PonteScene {
 
     private var agentsHere: Int { (model.macAgents?.agents.count ?? 0) + model.macTerminalAgents.count }
 
-    static func withAgentsThere(here: Int, mayCome: Bool) -> (title: String, line: String) {
+    static func withAgentsThere(here: Int, mayCome: Bool, others: [WhereAgentsAre.Place] = []) -> (title: String, line: String) {
+        let title = WhereAgentsAre.title(here: "Mac", hasHere: here > 0, there: "Windows", hasThere: true, others: others)
         guard here > 0 else {
-            return ("Seus agentes estão no Windows", "Precisa do Windows livre? Traga o trabalho pro Mac e deixe o computador só pra você.")
+            return (title, Words.Ponte.needWindows)
         }
         return (
-            "Seus agentes estão nos dois computadores",
-            mayCome ? "Traga pra cá os do Windows, ou deixe cada um onde está." : "Nenhum dos que estão no Windows pode vir agora."
+            title,
+            mayCome ? Words.Ponte.bringWindows : Words.Ponte.noneFromWindows
         )
     }
 
     var title: String {
         switch kind {
-        case .looking: "Procurando o Windows…"
-        case .onWindows: Self.withAgentsThere(here: agentsHere, mayCome: !plan.coming.isEmpty).title
+        case .looking: Words.Ponte.looking
+        case .onWindows: Self.withAgentsThere(here: agentsHere, mayCome: !plan.coming.isEmpty, others: others).title
         case .crossing:
             run.map { run in
-                let agents = Format.plural(run.agents.count, "agente", "agentes")
-                if run.cancelling { return "Cancelando a travessia…" }
-                return run.direction == .toMac ? "Trazendo \(agents) pro Mac…" : "Mandando \(agents) pro Windows…"
+                let (count, computer) = (run.agents.count, Words.place(run.destination))
+                if run.cancelling { return Words.Ponte.cancelling }
+                return run.direction == .toMac
+                    ? Words.Ponte.bringing(count: count, computer: computer) : Words.Ponte.sending(count: count, computer: computer)
             } ?? ""
-        case .onMac: "Seus agentes estão aqui, no Mac"
-        case .offline: "O Windows não responde"
-        case .nobody: "Nenhum agente no Windows"
-        case .free: "O Windows está livre"
+        case .onMac: WhereAgentsAre.title(here: "Mac", hasHere: true, there: "Windows", hasThere: false, others: others)
+        case .offline: Words.Ponte.away
+        case .nobody: Words.Ponte.nobody
+        case .free: Words.Ponte.free
         }
     }
 
     var subtitle: String {
         switch kind {
-        case .looking: "Esperando ele responder."
+        case .looking: Words.Ponte.waiting
         case .onWindows: Self.withAgentsThere(here: agentsHere, mayCome: !plan.coming.isEmpty).line
         case .crossing:
             run.map { run in
-                if run.cancelling { return "Quem já chegou fica no \(run.destination). Quem está na ponte volta pro \(run.origin)." }
+                if run.cancelling { return Words.Ponte.whoStays(to: Words.place(run.destination), from: Words.place(run.origin)) }
                 return run.direction == .toMac
-                    ? "Cada um continua de onde parou assim que chega. O Windows vai ficando livre."
-                    : "Cada um continua de onde parou assim que chega. O Mac vai ficando livre."
+                    ? Words.Ponte.windowsGetsFree
+                    : Words.Ponte.macGetsFree
             } ?? ""
         case .onMac:
             mode == .game
-                ? "O Windows está livre. Quando quiser, mande o trabalho de volta pra lá."
-                : "Quem veio do Windows continua trabalhando aqui."
-        case .offline: "Ele pode estar desligado, dormindo ou fora da rede. Os agentes de lá continuam de onde pararam quando ele voltar."
-        case .nobody: "Ligue um agente lá pela aba Agentes, ou libere o Windows."
-        case .free: "Os agentes de lá estão estacionados e continuam de onde pararam quando ele voltar ao trabalho."
+                ? Words.Ponte.sendBack
+                : Words.Ponte.goesOnHere
+        case .offline: Words.Ponte.awayLine
+        case .nobody: Words.Ponte.nobodyLine
+        case .free: Words.Ponte.freeThere
         }
     }
 
     var macStatus: String {
-        guard let place = model.macPlace else { return "olhando…" }
-        if kind == .crossing { return run?.direction == .toWindows ? "ficando livre" : "recebendo os agentes" }
-        let power = place.state.onPower == false ? "na bateria" : "na tomada"
+        guard let place = model.macPlace else { return Words.Card.lookingAround }
+        if kind == .crossing { return run?.direction == .toWindows ? Words.Card.gettingFree : Words.Card.receiving }
+        let power = place.state.onPower == false ? Words.Card.onBattery : Words.Card.pluggedIn
         let came = model.migratedAgents.count
         let terminal = MacCard.count(background: 0, inTerminal: model.macTerminalAgents.count).map { "\($0) · " } ?? ""
-        if came > 0 { return "\(Format.plural(came, "agente veio", "agentes vieram")) do Windows · \(terminal)\(power), não dorme sozinho" }
+        if came > 0 { return "\(Words.Card.cameFromWindows(count: came)) · \(terminal)\(power), \(Words.Card.staysAwake)" }
         let agents = MacCard.count(background: model.macAgents?.agents.count ?? 0, inTerminal: model.macTerminalAgents.count)
-        return (agents.map { "\($0) · " } ?? "") + "\(power) · \(Format.gb(place.state.availableBytes)) livres"
+        return (agents.map { "\($0) · " } ?? "") + "\(power) · \(Words.Card.gbFree(size: Format.gb(place.state.availableBytes)))"
     }
 
     var macTokens: [Token] {
@@ -239,8 +245,8 @@ struct PonteScene {
             if run?.direction == .toWindows {
                 switch run?.states[agent.id] {
                 case .arrived: return nil
-                case .crossing: (t.style, t.caption) = (.leaving, "atravessando…")
-                case .returning: (t.style, t.caption) = (.leaving, "voltando…")
+                case .crossing: (t.style, t.caption) = (.leaving, Words.Card.crossing)
+                case .returning: (t.style, t.caption) = (.leaving, Words.Card.returning)
                 default: break
                 }
             }
@@ -261,29 +267,29 @@ struct PonteScene {
         var t = token(traveller.agent)
         t.id = "arriving:\(traveller.id)"
         t.style = .arriving
-        t.caption = "chegando"
+        t.caption = Words.Card.arriving
         return t
     }
 
     var windowsStatus: String {
         switch mode {
-        case nil, .unknown: return "procurando…"
-        case .offline: return "sem resposta"
-        case .game: return "livre"
+        case nil, .unknown: return Words.Card.searching
+        case .offline: return Words.Card.silent
+        case .game: return Words.Card.isFree
         case .code:
-            if kind == .crossing { return run?.direction == .toWindows ? "recebendo os agentes" : "ficando livre" }
+            if kind == .crossing { return run?.direction == .toWindows ? Words.Card.receiving : Words.Card.gettingFree }
             let count = model.windowsAgents.count
-            let memory = model.status?.windowsMemory.map { " · \(Format.gb($0.freeBytes)) de memória livre" } ?? ""
-            return (count == 0 ? "nenhum agente" : Format.plural(count, "agente", "agentes")) + memory
+            let memory = model.status?.windowsMemory.map { " · " + Words.Card.gbOfMemory(size: Format.gb($0.freeBytes)) } ?? ""
+            return (count == 0 ? Words.Card.none : Words.Card.agents(count: count)) + memory
         }
     }
 
     var windowsEmpty: String {
         switch mode {
-        case .game: "ninguém rodando: os agentes de lá estão estacionados"
-        case .offline: "sem resposta"
-        case .code: "nenhum agente aqui"
-        case nil, .unknown: "procurando…"
+        case .game: Words.Card.allParked
+        case .offline: Words.Card.silent
+        case .code: Words.Card.noneHere
+        case nil, .unknown: Words.Card.searching
         }
     }
 
@@ -295,7 +301,7 @@ struct PonteScene {
             case .arrived: return nil
             case .crossing, .returning:
                 t.style = .leaving
-                t.caption = run?.states[agent.id] == .returning ? "voltando…" : "atravessando…"
+                t.caption = run?.states[agent.id] == .returning ? Words.Card.returning : Words.Card.crossing
             default: break
             }
             return t
@@ -365,7 +371,7 @@ struct PlaceCard: View {
     @ViewBuilder private var named: some View {
         Text(computer.name).scaledFont(.title2) { $0.bold() }.fixedSize()
         if isHere {
-            Label("você está aqui", systemImage: "mappin")
+            Label(Words.Card.youAreHere, systemImage: "mappin")
                 .scaledFont(.caption) { $0.bold() }
                 .fixedSize()
                 .padding(.horizontal, 8)
@@ -373,7 +379,7 @@ struct PlaceCard: View {
                 .foregroundStyle(.liveText)
                 .background(.live.opacity(0.14), in: .capsule)
         } else {
-            Text("o outro computador").scaledFont(.caption).foregroundStyle(.secondary).fixedSize()
+            Text(Words.Card.otherComputer).scaledFont(.caption).foregroundStyle(.secondary).fixedSize()
         }
     }
 }
@@ -409,14 +415,14 @@ struct AgentToken: View {
 
 struct InTerminalBadge: View {
     var body: some View {
-        Label("no terminal", systemImage: "terminal")
+        Label(Words.Card.inTerminal, systemImage: "terminal")
             .scaledFont(.caption2) { $0.bold() }
             .foregroundStyle(.secondary)
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
             .background(.secondary.opacity(0.14), in: .capsule)
             .fixedSize()
-            .help("Aberto numa janela de terminal deste Mac: fica aqui e não atravessa a Ponte")
+            .help(Words.Card.staysHere)
     }
 }
 
@@ -450,15 +456,15 @@ struct BridgeColumn: View {
                         await model.refreshPonte(force: true)
                     }
                 } label: {
-                    Label("Tentar de novo", systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
+                    Label(Words.Buttons.again, systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
                 .controlSize(.extraLarge)
                 .disabled(model.isRefreshing)
                 note(
                     isAway
-                        ? "A ponte de casa volta sozinha quando os dois estiverem na mesma rede."
-                        : "Não dá pra trazer os agentes agora. Eles continuam de onde pararam quando o Windows voltar."
+                        ? Words.Moving.homeComesBack
+                        : Words.Moving.cannotBring
                 )
             case .nobody:
                 freeButton(prominent: true)
@@ -473,14 +479,14 @@ struct BridgeColumn: View {
         .padding(.top, top)
         .disabled(!model.busy.canSwitchMode)
         .confirmationDialog(
-            "Liberar o Windows?",
+            Words.Pausing.ask,
             isPresented: Binding(
                 get: { confirmFree != nil }, set: { if !$0 { confirmFree = nil } }), presenting: confirmFree
         ) { target in
-            Button(target == .game(now: true) ? "Liberar agora" : "Liberar o Windows", role: .destructive) {
+            Button(target == .game(now: true) ? Words.Pausing.now : Words.Pausing.all, role: .destructive) {
                 model.switchMode(to: target)
             }
-            Button("Cancelar", role: .cancel) {}
+            Button(Words.Buttons.cancel, role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
         } message: { target in
             Text(freeMessage(target))
@@ -500,7 +506,7 @@ struct BridgeColumn: View {
             .tint(Tone.live)
             .controlSize(.extraLarge)
             .disabled(model.liveRefusal != nil || !model.busy.canCross)
-            .help("Pede o Touch ID uma vez, traz esses agentes pro Mac, um de cada vez, e libera o Windows se todos chegarem")
+            .help(Words.Moving.bringHelp)
             if let refusal = model.liveRefusal {
                 switchedOff(refusal)
             } else if let line = model.busy.eloLine {
@@ -527,7 +533,7 @@ struct BridgeColumn: View {
         if let files = plan.filesLine, model.bringAsk == nil { note(files) }
         if model.bringAsk == nil { shares(model.sharingOnWindows) }
         if plan.buttonTitle != nil, model.bringAsk == nil {
-            note("\(CrossingPlan.timeLine(plan.coming.count)) Ninguém perde o que estava fazendo.")
+            note(CrossingPlan.timeLine(plan.coming.count) + " " + Words.Moving.nothingLost)
         }
         freeButton(prominent: false)
     }
@@ -563,20 +569,20 @@ struct BridgeColumn: View {
             if case .crossing(let step)? = run.states[traveller.id] {
                 Text(step + "…").scaledFont(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             } else if returning {
-                Text("Voltando pro \(run.origin)…").scaledFont(.caption).foregroundStyle(.secondary)
+                Text(Words.Moving.goingBack(computer: Words.place(run.origin))).scaledFont(.caption).foregroundStyle(.secondary)
             }
         }
         ProgressView(value: Double(run.arrived.count), total: Double(max(1, run.agents.count)))
             .tint(Tone.live)
-        Text("\(run.arrived.count) de \(run.agents.count) já \(run.arrived.count == 1 ? "chegou" : "chegaram")")
+        Text(Words.Moving.arrivedOf(count: run.arrived.count, total: String(run.agents.count)))
             .scaledFont(.callout) { $0.bold() }
             .monospacedDigit()
-        Button("Cancelar") { model.cancelCrossing() }
+        Button(Words.Buttons.cancel) { model.cancelCrossing() }
             .buttonStyle(.glass)
             .controlSize(.large)
             .disabled(run.cancelling)
-        note("Se cancelar: quem chegou fica no \(run.destination), quem está na ponte volta.")
-        Button(details ? "Esconder detalhes" : "Ver detalhes") { details.toggle() }
+        note(Words.Moving.ifCanceled(computer: Words.place(run.destination)))
+        Button(details ? Words.Moving.hideDetails : Words.Moving.showDetails) { details.toggle() }
             .buttonStyle(.link)
             .scaledFont(.caption)
         if details {
@@ -598,7 +604,7 @@ struct BridgeColumn: View {
         VStack(spacing: 8) {
             if let together = run.together {
                 Label(
-                    run.cancelling ? "Cancelado. \(together.title)" : together.title,
+                    run.cancelling ? Words.Moving.canceled(title: together.title) : together.title,
                     systemImage: run.cancelling ? "arrow.uturn.backward.circle" : "exclamationmark.triangle.fill"
                 )
                 .symbolRenderingMode(.multicolor)
@@ -606,16 +612,16 @@ struct BridgeColumn: View {
                 ForEach(together.lines, id: \.self) { line in
                     Text(line).scaledFont(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
-                if run.direction == .toMac { note("O Windows não foi liberado.") }
+                if run.direction == .toMac { note(Words.Moving.windowsNotFreed) }
             } else {
                 Label(
-                    "\(Format.plural(arrived, "agente chegou", "agentes chegaram")) no \(run.destination).", systemImage: "checkmark.circle.fill"
+                    Words.Moving.arrivedAt(count: arrived, computer: Words.place(run.destination)), systemImage: "checkmark.circle.fill"
                 )
                 .symbolRenderingMode(.multicolor)
                 .scaledFont(.callout) { $0.bold() }
-                if run.freedWindows { note("Liberando o Windows: quem ficou lá é estacionado.") }
+                if run.freedWindows { note(Words.Moving.freeingWindows) }
             }
-            Button("Ok") { model.dismissCrossing() }
+            Button(Words.Buttons.ok) { model.dismissCrossing() }
                 .buttonStyle(.glass)
                 .controlSize(.small)
         }
@@ -626,12 +632,12 @@ struct BridgeColumn: View {
 
     static func words(_ state: AgentCrossing?, origin: String) -> String {
         switch state {
-        case .waiting, nil: "na fila"
+        case .waiting, nil: Words.Moving.queued
         case .crossing(let step): step.lowercased() + "…"
-        case .returning: "voltando pro \(origin)…"
-        case .arrived: "chegou"
-        case .returned: "não chegou"
-        case .stayed: "não saiu do \(origin)"
+        case .returning: Words.Moving.goesBack(computer: Words.place(origin))
+        case .arrived: Words.Moving.arrived
+        case .returned: Words.Moving.didNotArrive
+        case .stayed: Words.Moving.didNotLeave(computer: Words.place(origin))
         }
     }
 
@@ -641,30 +647,38 @@ struct BridgeColumn: View {
         Button {
             if sharing.isEmpty { model.sendToWindows() } else { sharesFolder = true }
         } label: {
-            Label(came.count == 1 ? "Mandar o \(came[0].agent.name) pro Windows" : "Mandar \(came.count) pro Windows", systemImage: "arrow.right")
-                .labelStyle(.titleAndIcon)
-                .frame(maxWidth: .infinity)
+            Label(
+                came.count == 1 ? Words.Moving.toWindows(agent: came[0].agent.name) : Words.Moving.manyToWindows(total: String(came.count)),
+                systemImage: "arrow.right"
+            )
+            .labelStyle(.titleAndIcon)
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(.glassProminent)
         .tint(Tone.live)
         .controlSize(.extraLarge)
         .disabled(model.liveRefusal != nil || !model.busy.canCross || came.isEmpty)
-        .help("Põe o Windows de volta ao trabalho, se ele estiver livre, e devolve esses agentes pra lá, um de cada vez")
+        .help(Words.Moving.sendHelp)
         .confirmationDialog(SameFolder.title, isPresented: $sharesFolder) {
             Button(SameFolder.goAnyway) { model.sendToWindows() }
-            Button("Cancelar", role: .cancel) {}
+            Button(Words.Buttons.cancel, role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
         } message: {
             Text(sharing.joined(separator: "\n\n"))
+        }
+        .task {
+            guard model.isDemo, CommandLine.arguments.contains("--demo-send-ask") else { return }
+            for _ in 0..<200 where !model.busy.canCross { try? await Task.sleep(for: .milliseconds(150)) }
+            sharesFolder = true
         }
         if let refusal = model.liveRefusal {
             switchedOff(refusal)
         } else if let line = model.busy.eloLine {
             eloWorking(line)
         } else {
-            note("\(CrossingPlan.timeLine(came.count)) Cada um continua de onde parou.")
+            note(CrossingPlan.timeLine(came.count) + " " + Words.Moving.picksUp)
         }
-        if let files = CrossingPlan.filesLine(came.filter(\.record.agent.filesStay).map(\.agent.name), on: "Mac", verb: "vai") {
+        if let files = CrossingPlan.filesLine(came.filter(\.record.agent.filesStay).map(\.agent.name), on: "Mac", comes: false) {
             note(files)
         }
         if let line = MacCard.stayLine(model.macTerminalAgents.map(\.name)) {
@@ -692,7 +706,7 @@ struct BridgeColumn: View {
     }
 
     private func switchedOff(_ refusal: String) -> some View {
-        Label("Desligado: \(refusal). Liga em Ajustes → Ponte ao vivo (em teste).", systemImage: "lock")
+        Label(Words.Moving.switchedOff(why: refusal), systemImage: "lock")
             .scaledFont(.caption)
             .foregroundStyle(.decideText)
             .multilineTextAlignment(.center)
@@ -710,37 +724,36 @@ struct BridgeColumn: View {
 
     private func freeButton(prominent: Bool) -> some View {
         Menu {
-            Button("Estacionar quem está lá e liberar") { confirmFree = .game(now: false) }
-            Button("Liberar agora, parando no meio") { confirmFree = .game(now: true) }
+            Button(Words.Pausing.safely) { confirmFree = .game(now: false) }
+            Button(Words.Pausing.midway) { confirmFree = .game(now: true) }
         } label: {
-            Label(prominent ? "Liberar o Windows" : "Só liberar o Windows", systemImage: "pause.circle")
+            Label(prominent ? Words.Pausing.all : Words.Pausing.only, systemImage: "pause.circle")
         }
         .menuStyle(.button)
         .buttonStyle(.glass)
         .controlSize(prominent ? .large : .small)
         .fixedSize()
-        .help("Estaciona os agentes do Windows onde estão, sem trazer ninguém, e deixa a memória dele livre")
+        .help(Words.Pausing.help)
     }
 
     private var wakeButton: some View {
         Button {
             model.switchMode(to: .code)
         } label: {
-            Label("Religar o Windows", systemImage: "power").frame(maxWidth: .infinity)
+            Label(Words.Pausing.resume, systemImage: "power").frame(maxWidth: .infinity)
         }
         .buttonStyle(.glassProminent)
         .tint(Tone.live)
         .controlSize(.large)
-        .help("Põe o Windows de volta ao trabalho: os agentes estacionados lá retomam de onde pararam")
+        .help(Words.Pausing.resumeHelp)
     }
 
     private func freeMessage(_ target: ModeTarget) -> String {
         let n = model.windowsAgents.count
-        if n == 0 { return "Nenhum agente está rodando lá. A memória do Windows fica livre." }
-        let agents = Format.plural(n, "agente fica estacionado", "agentes ficam estacionados")
+        if n == 0 { return Words.Pausing.nobody }
         return target == .game(now: true)
-            ? "\(agents) agora: eles param no meio do que estiverem fazendo, e a memória do Windows fica livre já."
-            : "\(agents): eles esperam terminar o que estão fazendo (até \(BridgeConfig().turnWaitMinutes) min) e retomam quando o Windows voltar ao trabalho. Se alguém não terminar, a Bridge pergunta antes de parar."
+            ? Words.Pausing.stopsNow(count: n)
+            : Words.Pausing.waitsFirst(count: n, minutes: String(BridgeConfig().turnWaitMinutes))
     }
 
     private func note(_ text: String) -> some View {
@@ -764,27 +777,27 @@ struct ModeButtons: View {
                 Button {
                     confirmGame = .game(now: false)
                 } label: {
-                    Label("Liberar o Windows", systemImage: "pause.circle.fill").frame(maxWidth: .infinity)
+                    Label(Words.Pausing.all, systemImage: "pause.circle.fill").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
                 .tint(Tone.alert)
                 Button {
                     confirmGame = .game(now: true)
                 } label: {
-                    Label("Agora", systemImage: "bolt.fill").frame(maxWidth: .infinity)
+                    Label(Words.Pausing.short, systemImage: "bolt.fill").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glass)
-                .help("Libera o Windows já: os agentes param no meio do que estiverem fazendo")
+                .help(Words.Pausing.nowHelp)
             case .game:
                 Button {
                     model.switchMode(to: .code)
                 } label: {
-                    Label("Religar o Windows", systemImage: "power").frame(maxWidth: .infinity)
+                    Label(Words.Pausing.resume, systemImage: "power").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
                 .tint(Tone.live)
             case .offline, .unknown, nil:
-                Text(model.mode == .offline ? "Ligue o Windows na rede de casa" : "Esperando o Windows responder")
+                Text(model.mode == .offline ? Words.Card.turnOnWindows : Words.Card.waitingWindows)
                     .scaledFont(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -820,7 +833,7 @@ struct StuckCrossingCard: View {
                 Button {
                     confirm = true
                 } label: {
-                    Label("Devolver ao Windows", systemImage: "arrow.uturn.backward")
+                    Label(Words.Moving.backToWindows, systemImage: "arrow.uturn.backward")
                 }
                 .buttonStyle(.glass)
                 .disabled(model.leavingStuck != nil)
@@ -829,9 +842,9 @@ struct StuckCrossingCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .toneGlass(.decide, 0.18, in: .rect(cornerRadius: 14))
-        .confirmationDialog("Devolver o \(stuck.record.agent.handle) ao Windows?", isPresented: $confirm) {
-            Button("Devolver ao Windows") { model.leaveOnWindows(stuck) }
-            Button("Cancelar", role: .cancel) {}
+        .confirmationDialog(Words.Moving.askBack(agent: stuck.record.agent.handle), isPresented: $confirm) {
+            Button(Words.Moving.backToWindows) { model.leaveOnWindows(stuck) }
+            Button(Words.Buttons.cancel, role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
         } message: {
             Text(note)

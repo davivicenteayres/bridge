@@ -16,7 +16,8 @@ import { StatusPills } from "../mac/StatusPills.tsx";
 import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
 import { StuckCards } from "../mac/StuckCards.tsx";
 import { noMoves, useMacMoves, type Moves } from "../mac/moves.ts";
-import { sameFolderLines, sameFolderTexts, type InFolder } from "../mac/sameFolder.ts";
+import { sameFolderLines, type InFolder } from "../mac/sameFolder.ts";
+import { card, moving, sameFolder } from "../words/computers.ts";
 import {
   comingAgents,
   freeMemory,
@@ -34,6 +35,7 @@ import { Modal } from "../shell/Modal.tsx";
 import { noTrayAsks, type TrayAsks } from "../shell/trayAsk.ts";
 import { macState, type Home } from "../ponte/hub.ts";
 import { ponteHeading, timeLine } from "./ponteHeading.ts";
+import type { OtherPlace } from "./whereAgentsAre.ts";
 import { DayEndCard } from "./DayEndCard.tsx";
 import { coreDayEnd, useDayEnd, type DayEnd, type DayEndFacts } from "./dayEnd.ts";
 import {
@@ -45,6 +47,8 @@ import {
   type Demo,
   type Place,
 } from "../shell/places.ts";
+import { placeName } from "../words/lists.ts";
+import { buttons, tabs } from "../words/shared.ts";
 
 export type PlaceNote = {
   words: string[];
@@ -87,7 +91,7 @@ function PlaceCard({
             <Character role={agent.role} mood={agent.mood} size={56} />
             <MiddleName name={agent.name} />
             <small className="secondary">{agent.project}</small>
-            {agent.inTerminal ? <span className="pill gray">no terminal</span> : null}
+            {agent.inTerminal ? <span className="pill gray">{card.inTerminal()}</span> : null}
           </li>
         ))}
       </ul>
@@ -105,7 +109,7 @@ export function macPlace(mac: MacView): MacPlace {
       words: linked ? statusWords(mac.status) : [],
       line: linked ? seenLine(mac) : null,
       stale: mac.link === "stale",
-      empty: linked ? null : (mac.problem ?? notLinked),
+      empty: linked ? null : (mac.problem ?? notLinked()),
       memory: linked ? freeMemory(mac.status) : null,
     },
     coming: linked ? comingAgents(mac) : [],
@@ -130,8 +134,8 @@ export function SameFolderCard({
   onCancel: () => void;
 }) {
   return (
-    <Glass className="ask" label={sameFolderTexts.title}>
-      <h2 className="ask-title">{sameFolderTexts.title}</h2>
+    <Glass className="ask" label={sameFolder.title()}>
+      <h2 className="ask-title">{sameFolder.title()}</h2>
       {lines.map((line) => (
         <p key={line} className="secondary">
           {line}
@@ -139,23 +143,23 @@ export function SameFolderCard({
       ))}
       <div className="ask-buttons">
         <button type="button" className="capsule" onClick={onCancel}>
-          {sameFolderTexts.cancel}
+          {buttons.cancel()}
         </button>
         <button type="button" className="capsule primary" onClick={onBring}>
-          {sameFolderTexts.bringAnyway}
+          {sameFolder.bringAnyway()}
         </button>
       </div>
     </Glass>
   );
 }
 
-export const looking = "Olhando os agentes…";
+export const looking = card.looksAgents;
 
 const notSeen: AgentsState = { state: "looking" };
 
 const macNotSeen: MacPlace = {
   place: { computer: "mac", kind: "notebook", agents: [] },
-  note: { words: [], line: null, stale: false, empty: looking, memory: null },
+  note: { words: [], line: null, stale: false, empty: looking(), memory: null },
   coming: [],
 };
 
@@ -189,7 +193,7 @@ export function herePlace(
   const kind = computer === "mac" ? "notebook" : "torre";
   const quiet = { words: [], line: null, stale: false, empty: null, memory: null };
   if (sessions.state === "looking") {
-    return { place: { computer, kind, agents: [] }, note: { ...quiet, empty: looking } };
+    return { place: { computer, kind, agents: [] }, note: { ...quiet, empty: looking() } };
   }
   if (sessions.state === "failed") {
     return {
@@ -244,6 +248,7 @@ export function BridgeTab({
   isHomeClosed = false,
   keepsMine = false,
   other: another = null,
+  others = [],
 }: {
   here: Here;
   demo: Demo;
@@ -259,6 +264,7 @@ export function BridgeTab({
   isHomeClosed?: boolean;
   keepsMine?: boolean;
   other?: ReactNode;
+  others?: readonly OtherPlace[];
 }) {
   const computer = hereComputer(here) ?? "windows";
   const there = other(computer);
@@ -305,10 +311,11 @@ export function BridgeTab({
           here: mine.place.agents.length,
           hereInTerminal: inTerminalHere(sessions),
           there: therePlace?.agents.length ?? 0,
+          others,
         })
       : {
-          title: "Ponte",
-          line: `Traga os agentes do ${computerName(there)} pra cá, ou mande os daqui pra lá.`,
+          title: tabs.ponte(),
+          line: moving.eitherWay({ computer: placeName(there) }),
         };
   return (
     <Page title={heading.title} lines={[{ text: heading.line }]}>
@@ -401,6 +408,7 @@ export function LiveBridgeTab({
   isHomeClosed = false,
   keepsMine = false,
   other: another = null,
+  others = [],
 }: {
   here: Here;
   demo: Demo;
@@ -410,6 +418,7 @@ export function LiveBridgeTab({
   isHomeClosed?: boolean;
   keepsMine?: boolean;
   other?: ReactNode;
+  others?: readonly OtherPlace[];
 }) {
   const mac = useSharedMacView();
   const { agents } = useAgents();
@@ -430,6 +439,7 @@ export function LiveBridgeTab({
       isHomeClosed={isHomeClosed}
       keepsMine={keepsMine}
       other={another}
+      others={others}
     />
   );
 }

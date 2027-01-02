@@ -9,6 +9,7 @@ import {
   type ThemeBook,
   type ThemeSide,
 } from "../design/themes.ts";
+import { settingsLook, settingsPage } from "../words/settings.ts";
 
 export type Mode = "sistema" | "escuro" | "claro";
 
@@ -37,24 +38,24 @@ export type AppearanceSource = {
   chooseMotion: (motion: Motion) => Promise<AppearanceView>;
 };
 
-export const appearanceTexts = {
-  title: "Aparência",
-  says: "Como a Bridge fica neste Windows.",
-  mode: "Modo",
-  modes: { sistema: "Sistema", escuro: "Escuro", claro: "Claro" },
-  dark: "Tema escuro",
-  light: "Tema claro",
-  search: "Buscar tema",
-  bridge: "Bridge",
-  bridgeSays: "o visual de sempre",
-  nothingFound: "Nenhum tema com esse nome.",
-  reading: "Lendo a aparência…",
-  keeps: "Cada computador guarda a sua escolha.",
-  textSize: "Tamanho do texto",
-  motion: "Movimento",
-  motions: { completo: "Completo", reduzido: "Reduzido" },
-  motionNote: "Os Efeitos de animação desligados no Windows valem sempre.",
-} as const;
+export const modeNames: Record<Mode, () => string> = {
+  sistema: settingsLook.system,
+  escuro: settingsLook.dark,
+  claro: settingsLook.light,
+};
+
+export const motionNames: Record<Motion, () => string> = {
+  completo: settingsLook.full,
+  reduzido: settingsLook.reduced,
+};
+
+export const sizeNames: Record<string, () => string> = {
+  pequeno: settingsLook.small,
+  padrao: settingsLook.normal,
+  grande: settingsLook.large,
+  maior: settingsLook.larger,
+  maximo: settingsLook.largest,
+};
 
 export const modes: readonly Mode[] = ["sistema", "escuro", "claro"];
 
@@ -94,7 +95,7 @@ function said(error: unknown): string {
     ? error
     : error instanceof Error
       ? error.message
-      : "erro sem texto";
+      : settingsPage.noText();
 }
 
 async function checked(answer: Promise<unknown>): Promise<AppearanceView> {
@@ -105,7 +106,7 @@ async function checked(answer: Promise<unknown>): Promise<AppearanceView> {
     throw new Error(said(error), { cause: error });
   }
   const view = parseAppearance(value);
-  if (!view) throw new Error("O núcleo mandou a aparência numa forma que a tela não conhece.");
+  if (!view) throw new Error(settingsLook.strange());
   return view;
 }
 
@@ -226,7 +227,7 @@ function plain(text: string): string {
 
 export function themeItems(book: ThemeBook, side: ThemeSide, query: string): ThemeItem[] {
   const items: ThemeItem[] = [
-    { id: BRIDGE_THEME, name: appearanceTexts.bridge, theme: null },
+    { id: BRIDGE_THEME, name: "Bridge", theme: null },
     ...book.themes
       .filter((theme) => theme.appearance === side)
       .map((theme) => ({ id: theme.id, name: theme.name, theme })),

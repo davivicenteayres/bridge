@@ -94,7 +94,7 @@ extension AppModel {
                 return
             }
             guard busy.canCross, liveRefusal == nil else {
-                bringNotice = "Outra coisa começou enquanto o Touch ID esperava. Ninguém saiu do Windows."
+                bringNotice = Words.Crossing.otherStarted
                 return
             }
             crossing = CrossingRun(agents: coming)
@@ -141,7 +141,7 @@ extension AppModel {
             crossing?.finished = true
             if everyone, mode == .code {
                 crossing?.freedWindows = true
-                switchMode(to: .game(now: false))
+                await runSwitch(to: .game(now: false))
             }
         }
     }
@@ -172,7 +172,7 @@ extension AppModel {
                 if !on {
                     stopped = true
                     if let first = going.first {
-                        crossing?.states[first.agent.id] = .returned(modeRun?.result?.message ?? "o Windows não voltou ao trabalho")
+                        crossing?.states[first.agent.id] = .returned(modeRun?.result?.message ?? Words.Crossing.windowsNotBack)
                     }
                 }
             }
@@ -205,11 +205,6 @@ extension AppModel {
             }
             crossing?.finished = true
         }
-    }
-
-    private func refreshAfterMove() async {
-        for _ in 0..<100 where isRefreshing { try? await Task.sleep(for: .milliseconds(50)) }
-        await refresh()
     }
 
     func cancelCrossing() {

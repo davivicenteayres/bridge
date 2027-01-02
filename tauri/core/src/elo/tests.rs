@@ -2,6 +2,7 @@ use tokio::io::{AsyncWriteExt, BufReader, DuplexStream, ReadHalf, WriteHalf, dup
 
 use super::lines::read_line;
 use super::*;
+use crate::language::Language;
 
 const MAC_HELLO: &str = r#"{"elo":1,"type":"hello","side":"mac","bridge":"0.2.0","actions":["mac.status","session.stop"]}"#;
 const SESSION: &str = "5af853de-38d0-483b-94c0-0f58eb87dc79";
@@ -434,4 +435,59 @@ async fn an_answer_without_an_id_ends_the_link_because_the_mac_did_not_understan
     });
     assert_eq!(answer.err(), Some(refused.clone()));
     assert_eq!(link.await.unwrap(), refused);
+}
+
+async fn hears_and_agrees(mac: &mut FakeMac) -> (String, String) {
+    let heard: serde_json::Value = serde_json::from_str(&mac.hear().await).unwrap();
+    let id = heard["id"].as_str().unwrap();
+    mac.say(&format!(
+        r#"{{"elo":1,"type":"response","id":"{id}","ok":true,"result":{{}}}}"#
+    ))
+    .await;
+    (
+        heard["action"].as_str().unwrap().to_owned(),
+        heard["args"].to_string(),
+    )
+}
+
+#[tokio::test]
+async fn the_mac_hears_the_language_once_and_only_when_it_knows_how() {
+    let said = |action: &str, args: &str| (action.to_owned(), args.to_owned());
+    for knows in [true, false] {
+        let (mut mac, reader, writer) = wire();
+        let extra = if knows { r#","elo.language""# } else { "" };
+        mac.say(&format!(
+            r#"{{"elo":1,"type":"hello","side":"mac","bridge":"0.2.0","actions":["mac.status"{extra}]}}"#
+        ))
+        .await;
+        let Ok((client, connection)) = connect(reader, writer, "0.1.0").await else {
+            panic!("the hello failed");
+        };
+        tokio::spawn(async move { connection.serve().await.0 });
+        mac.hear().await;
+        let asking = tokio::spawn(async move {
+            let status = Command::MacStatus(NoArgs {});
+            for speaks in [Language::Pt, Language::En, Language::En, Language::Pt] {
+                let answer = client.ask_speaking(speaks, &status, None, |_| {}).await;
+                assert!(answer.is_ok());
+            }
+        });
+        let status = said("mac.status", "{}");
+        let expected = if knows {
+            vec![
+                status.clone(),
+                said("elo.language", r#"{"language":"en"}"#),
+                status.clone(),
+                status.clone(),
+                said("elo.language", r#"{"language":"pt"}"#),
+                status,
+            ]
+        } else {
+            vec![status; 4]
+        };
+        for wanted in expected {
+            assert_eq!(hears_and_agrees(&mut mac).await, wanted);
+        }
+        asking.await.unwrap();
+    }
 }

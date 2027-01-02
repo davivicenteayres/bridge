@@ -1,0 +1,178 @@
+{
+  "languageCard": {
+    "title": {
+      "pt": "Língua",
+      "en": "Language"
+    },
+    "system": {
+      "pt": "Sistema",
+      "en": "System"
+    },
+    "portuguese": {
+      "pt": "Português",
+      "en": "Português"
+    },
+    "english": {
+      "pt": "English",
+      "en": "English"
+    },
+    "notSaved": {
+      "pt": "Não consegui guardar a língua.",
+      "en": "Bridge couldn't save the language."
+    }
+  },
+  "opens": {
+    "noAnswer": {
+      "pt": "A Bridge que já está aberta não respondeu, por isso esta não abriu. Espere um pouco e abra de novo. Se continuar assim, reinicie o Windows.",
+      "en": "The Bridge that is already open didn't answer, so this one didn't open. Wait a moment and open it again. If it keeps happening, restart Windows."
+    },
+    "stillClosing": {
+      "pt": "A Bridge que você fechou ainda não terminou de sair, por isso esta não abriu. Espere um pouco e abra de novo. Se continuar assim, reinicie o Windows.",
+      "en": "The Bridge you closed hasn't finished quitting, so this one didn't open. Wait a moment and open it again. If it keeps happening, restart Windows."
+    },
+    "noScreen": {
+      "pt": "A Bridge não conseguiu abrir a tela. Use o Sair do ícone da Bridge na bandeja e abra a Bridge de novo.",
+      "en": "Bridge couldn't open its screen. Use Quit on the Bridge icon in the tray, then open Bridge again."
+    }
+  },
+  "hereNow": {
+    "youAreOn": {
+      "pt": "Você está no {computer}.",
+      "en": "You're on {computer}."
+    },
+    "unknown": {
+      "pt": "A Bridge não conseguiu saber em que computador está. Feche e abra de novo.",
+      "en": "Bridge couldn't tell which computer it's on. Close it and open it again."
+    },
+    "version": {
+      "pt": "Versão {version}",
+      "en": "Version {version}"
+    },
+    "versionOf": {
+      "pt": "Versão de {day} ({version})",
+      "en": "Version from {day} ({version})"
+    }
+  },
+  "inSight": {
+    "cut": {
+      "pt": "Os seus outros computadores não veem este. Confira a conta no Perfil.",
+      "en": "Your other computers can't see this one. Check your account in Profile."
+    },
+    "noOne": {
+      "pt": "Nenhum dos seus outros computadores está vendo este agora.",
+      "en": "None of your other computers can see this one right now."
+    },
+    "byOne": {
+      "pt": "À vista de “{name}”",
+      "en": "Visible to “{name}”"
+    },
+    "bySeveral": {
+      "pt": "À vista de {seeing} computadores",
+      "en": "Visible to {seeing} computers"
+    }
+  },
+  "macReady": {
+    "onBattery": {
+      "pt": "O Mac está na bateria. Ligue na tomada pra trazer agentes.",
+      "en": "Your Mac is on battery. Plug it in to move agents here."
+    },
+    "lidSleeps": {
+      "pt": "Sem monitor externo, fechar a tampa faz o Mac dormir, e os agentes param até abrir de novo.",
+      "en": "Without an external display, closing the lid puts your Mac to sleep, and the agents stop until you open it again."
+    }
+  },
+  "doingElsewhere": {
+    "waits": {
+      "pt": "Um pedido no Windows espera a sua resposta.",
+      "en": "A request on Windows is waiting for your answer."
+    },
+    "going": {
+      "pt": "Um pedido no Windows ainda está em andamento.",
+      "en": "A request on Windows is still running."
+    },
+    "over": {
+      "pt": "Um pedido no Windows terminou. Veja o resultado.",
+      "en": "A request on Windows has finished. See the result."
+    },
+    "draft": {
+      "pt": "Você começou uma mensagem para um agente do Windows.",
+      "en": "You started a message to an agent on Windows."
+    }
+  },
+  "keyRegistered": {
+    "reason": {
+      "pt": "registrar a chave do Windows Hello com o código {code}",
+      "en": "register the Windows Hello key with the code {code}"
+    },
+    "notConfirmed": {
+      "pt": "O Touch ID não confirmou. A chave não foi registrada.",
+      "en": "Touch ID didn't confirm. The key wasn't registered."
+    },
+    "added": {
+      "pt": "Chave \"{key}\" registrada.",
+      "en": "Key “{key}” registered."
+    },
+    "expired": {
+      "pt": "O pedido venceu. Peça o registro de novo na Bridge do Windows.",
+      "en": "The request expired. Ask to register again in Bridge on Windows."
+    },
+    "notRemoved": {
+      "pt": "Não consegui tirar a chave ({why}).",
+      "en": "Bridge couldn't remove the key ({why})."
+    }
+  },
+  "windowsFiles": {
+    "invalidPath": {
+      "pt": "Caminho inválido pro Windows: {path}",
+      "en": "Not a valid path on Windows: {path}"
+    },
+    "noAnswer": {
+      "pt": "O Windows não respondeu.",
+      "en": "Windows didn't answer."
+    },
+    "tooLong": {
+      "pt": "O Windows demorou demais.",
+      "en": "Windows took too long."
+    },
+    "exists": {
+      "pt": "Já existe: {path}",
+      "en": "Already exists: {path}"
+    },
+    "missing": {
+      "pt": "Não achei: {path}",
+      "en": "Not found: {path}"
+    },
+    "changed": {
+      "pt": "{path} chegou diferente do que saiu (o hash não confere).",
+      "en": "{path} arrived different from what was sent (the hash doesn't match)."
+    },
+    "unknownAnswer": {
+      "pt": "O Windows respondeu num formato que não conheço.",
+      "en": "Windows answered in a format Bridge doesn't know."
+    },
+    "invalidMacPath": {
+      "pt": "Caminho do Mac inválido: {path}",
+      "en": "Not a valid path on your Mac: {path}"
+    },
+    "notCreated": {
+      "pt": "Não consegui criar {path} no Mac: {why}",
+      "en": "Bridge couldn't create {path} on your Mac: {why}"
+    },
+    "notWritten": {
+      "pt": "Não consegui gravar {path} no Mac: {why}",
+      "en": "Bridge couldn't save {path} on your Mac: {why}"
+    },
+    "notErased": {
+      "pt": "Não consegui apagar {path} no Windows.",
+      "en": "Bridge couldn't delete {path} on Windows."
+    },
+    "exited": {
+      "pt": "O Windows saiu com erro {code}",
+      "en": "Windows exited with error {code}"
+    },
+    "homeClosed": {
+      "pt": "A Bridge não usa o acesso de casa ao Windows.",
+      "en": "Bridge isn't using the SSH link to Windows."
+    }
+  }
+}

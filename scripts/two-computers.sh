@@ -27,6 +27,13 @@ cargo build -p bridge-prova --bin fake-claude --locked
 KIWIBRIDGE_ACCOUNTS="$origin" cargo build -p bridge-host --bin bridge-host --locked
 cp target/debug/bridge-host "$work/bin/"
 
+before=b298f41396b5ead1d77750cb3bdcb3ec66d9edb7
+git fetch -q --depth 1 origin "$before"
+mkdir "$work/before"
+git -C .. archive "$before" | tar -x -C "$work/before"
+(cd "$work/before/tauri" && KIWIBRIDGE_ACCOUNTS="$origin" CARGO_TARGET_DIR="$work/before/target" cargo build -p bridge-host --bin bridge-host --locked)
+cp "$work/before/target/debug/bridge-host" "$work/bin/bridge-host-before"
+
 "$work/bin/caddy" run --adapter caddyfile --config fake-accounts/Caddyfile >"$work/door.log" 2>&1 &
 door=$!
 root="$work/caddy/caddy/pki/authorities/local/root.crt"
@@ -41,7 +48,10 @@ for _ in {1..100}; do
 done
 answers || fail "o servidor imitado não abriu"
 
-KB_REAL_HOST="$work/bin/bridge-host" KB_FAKE_CLAUDE="$PWD/target/debug/fake-claude" KB_TWO_ROOT="$root" KB_TWO_FOLDER="$work/computers" KB_TWO_DOOR="$door" \
-  cargo test -p bridge-host --lib --locked -- --ignored --nocapture --exact keyring::tests::two_computers::two_real_computers_enter_join_and_use_each_other_until_one_forgets \
-  || fail "a prova dos dois computadores falhou"
-echo "two-computers: dois programas verdadeiros entram, juntam-se, usam-se e esquecem-se."
+for proof in two_real_computers_enter_join_and_use_each_other_until_one_forgets a_copied_computer_is_caught_with_the_server_silent_and_the_good_one_comes_back an_update_on_one_side_at_a_time_and_the_way_back_lose_nothing; do
+  KB_REAL_HOST="$work/bin/bridge-host" KB_BEFORE_HOST="$work/bin/bridge-host-before" KB_FAKE_CLAUDE="$PWD/target/debug/fake-claude" KB_TWO_ROOT="$root" KB_TWO_FOLDER="$work/computers" KB_TWO_DOOR="$door" \
+    cargo test -p bridge-host --lib --locked -- --ignored --nocapture --exact "keyring::tests::two_computers::$proof" 2>&1 | tee "$work/said" \
+    || fail "a prova dos dois computadores falhou: $proof"
+  grep -q "1 passed" "$work/said" || fail "a prova não correu: $proof"
+done
+echo "two-computers: dois programas verdadeiros entram, juntam-se, usam-se, atualizam-se, voltam atrás e esquecem-se."

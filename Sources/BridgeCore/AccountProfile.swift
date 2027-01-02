@@ -34,12 +34,12 @@ public struct AccountOwner: Sendable, Equatable {
 
     public func closedLine(_ logins: [HostProvider]?) -> String? {
         guard let provider, let logins, !logins.contains(provider) else { return nil }
-        return "Da última vez você entrou com \(provider.site), e o servidor já não o aceita. Entrar de outra forma abre outra conta."
+        return Words.ProfilePage.lastTime(site: provider.site)
     }
 
     public var providers: [HostProvider] { provider.map { [$0] } ?? [.github, .google] }
 
-    public func sites(_ link: String) -> String { providers.map { "\(link) \($0.site)" }.joined(separator: " ou ") }
+    public func sites(_ link: (HostProvider) -> String = { Words.ProfilePage.ofSite(site: $0.site) }) -> String { Words.either(providers.map(link)) }
 
     public var letter: String { name.trimmingCharacters(in: .whitespaces).first.map { $0.uppercased() } ?? "" }
 }
@@ -65,6 +65,11 @@ public struct AccountProfile: Sendable {
         public let first: String
         public let rest: String
         public let yes: String
+        public let isNow: Bool
+
+        public func yes(with site: String) -> String {
+            isNow ? Words.ProfileAsks.nowYesWith(site: site) : Words.ProfileAsks.weekYesWith(site: site)
+        }
     }
 
     public let account: HostAccount
@@ -85,17 +90,23 @@ public struct AccountProfile: Sendable {
 
     private func mayControl(_ one: HostAccount.Computer) -> Bool { !one.enteredByCode && known(one)?.controls != false }
 
-    private func name(_ one: HostAccount.Computer) -> String? { one.isYou ? "Este Mac" : known(one).map(ComputerHub.name) }
+    private func name(_ one: HostAccount.Computer) -> String? { one.isYou ? Words.ProfilePage.thisMac : known(one).map(ComputerHub.name) }
 
     private func entered(_ one: HostAccount.Computer) -> String { ComputerHub.entered(one.since, now: now, calendar: calendar) }
+
+    private func enteredByCode(_ one: HostAccount.Computer) -> String {
+        let at = Date(timeIntervalSince1970: Double(one.since))
+        return calendar.isDate(at, inSameDayAs: now)
+            ? Words.ProfilePage.byCodeToday(clock: Language.clock(at, calendar)) : Words.ProfilePage.byCodeOn(day: Language.day(at, calendar))
+    }
 
     private static func capital(_ words: String) -> String { words.prefix(1).uppercased() + words.dropFirst() }
 
     private static func says(_ system: HostAccount.System) -> String {
         switch system {
-        case .mac: "Diz ser um Mac. "
-        case .windows: "Diz ser um Windows. "
-        case .linux: "Diz ser um Linux. "
+        case .mac: Words.ProfilePage.saysMac + " "
+        case .windows: Words.ProfilePage.saysWindows + " "
+        case .linux: Words.ProfilePage.saysLinux + " "
         case .unknown: ""
         }
     }
@@ -105,15 +116,17 @@ public struct AccountProfile: Sendable {
         let hasASay = !account.hasNoOwner && me.map { !$0.isLoose && !$0.isForgotten } == true
         return account.machines.map { one in
             let name = name(one)
-            let how = one.enteredByCode ? entered(one).replacing("entrou", with: "entrou por código, no terminal,", maxReplacements: 1) : entered(one)
+            let how = one.enteredByCode ? enteredByCode(one) : entered(one)
             let hasBridge = known(one) != nil
             let tag =
                 one.isYou
-                ? "você está aqui"
-                : one.isForgotten ? "esquecido" : hasBridge ? "com ponte" : one.isLinkedToYou ? "ligado a outro seu" : "sem ponte"
+                ? Words.ProfilePage.youAreHere
+                : one.isForgotten
+                    ? Words.ProfilePage.forgotten
+                    : hasBridge ? Words.ProfilePage.linked : one.isLinkedToYou ? Words.ProfilePage.linkedToYours : Words.ProfilePage.notLinked
             return Row(
-                id: one.number, name: name ?? "Outro computador",
-                line: one.isForgotten && !one.isYou ? "Esquecido por outro computador" : (name == nil ? Self.says(one.saysItIs) : "") + Self.capital(how),
+                id: one.number, name: name ?? Words.ProfilePage.another,
+                line: one.isForgotten && !one.isYou ? Words.ProfilePage.forgottenByAnother : (name == nil ? Self.says(one.saysItIs) : "") + Self.capital(how),
                 tag: tag, isGood: one.isYou || !one.isForgotten && hasBridge, system: one.saysItIs,
                 mayRemove: hasASay && !one.isYou && !one.isLinkedToYou && !one.isForgotten)
         }
@@ -122,73 +135,69 @@ public struct AccountProfile: Sendable {
     public var marked: Marked? {
         guard let deletion = account.deletion else { return nil }
         let at = Date(timeIntervalSince1970: Double(deletion.at))
-        let style = Date.FormatStyle(locale: Locale(identifier: "pt_BR"), calendar: calendar, timeZone: calendar.timeZone)
-        let day = at.formatted(style.day().month(.wide))
-        let hour = at.formatted(style.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
         let asker = account.machines.first { $0.number == deletion.askedBy }
-        let notYou = account.hasNoOwner ? "" : " Se não foi você, cancele e troque a senha \(owner.sites("do"))."
+        let notYou = account.hasNoOwner ? "" : " " + Words.ProfileMarked.notYou(sites: owner.sites())
         let who =
             if asker?.isYou == true {
-                "Você pediu neste computador."
+                Words.ProfileMarked.byYou
             } else if let asker, let name = name(asker) {
-                "Quem pediu foi “\(name)”.\(notYou)"
+                Words.ProfileMarked.byNamed(name: name) + notYou
             } else if let asker {
-                "Quem pediu foi o computador que \(entered(asker)).\(notYou)"
+                Words.ProfileMarked.byEntered(entered: entered(asker)) + notYou
             } else {
-                "Quem pediu foi outro computador.\(notYou)"
+                Words.ProfileMarked.byAnother + notYou
             }
         let oldest = account.machines.filter { !$0.isYou && !$0.isForgotten && !$0.isLoose && mayControl($0) }.min { $0.since < $1.since }
         let isSilent = account.mayCancel || account.hasNoOwner
         return Marked(
-            title: "A conta será apagada em \(day), \(hour)", who: who,
+            title: Words.ProfileMarked.title(day: Language.day(at, calendar), clock: Language.clock(at, calendar)), who: who,
             cancel: isSilent
                 ? nil
                 : oldest.map { one in
-                    "Para cancelar, abra a Bridge \(name(one).map { "em “\($0)”" } ?? "no computador que \(entered(one))")."
-                } ?? "Daqui não dá para cancelar.")
+                    name(one).map { Words.ProfileMarked.cancelOn(name: $0) } ?? Words.ProfileMarked.cancelEntered(entered: entered(one))
+                } ?? Words.ProfileMarked.cannotCancel)
     }
 
     public var notTold: String? {
         let names = account.machines.filter { !$0.isYou && account.notDelivered.contains($0.number) }
-            .map { one in name(one).map { "“\($0)”" } ?? "outro computador" }
-        guard let last = names.last else { return nil }
-        let isOne = names.count == 1
-        let all = isOne ? last : names.dropLast().joined(separator: ", ") + " e " + last
-        return Self.capital(all) + (isOne ? " ainda não soube que foi esquecido." : " ainda não souberam que foram esquecidos.")
-            + " Se apagar agora, só \(isOne ? "vai" : "vão") saber ao entrar de novo na mesma conta."
+            .map { one in name(one).map { "“\($0)”" } ?? Words.People.another }
+        if names.isEmpty { return nil }
+        let who = Self.capital(Words.list(names))
+        return names.count == 1 ? Words.ProfileAsks.notToldOne(who: who) : Words.ProfileAsks.notToldMany(who: who)
     }
 
     public var isAlone: Bool { account.machines.allSatisfy(\.isYou) }
 
     public var deleting: Deleting {
-        if account.deletesNow { return Deleting(first: "Daqui, apaga na hora.", rest: "Não dá para desfazer.", yes: "Entrar de novo e apagar") }
+        if account.deletesNow { return Deleting(first: Words.ProfileAsks.now, rest: Words.ProfileAsks.noUndo, yes: Words.ProfileAsks.nowYes, isNow: true) }
         return Deleting(
-            first: "Daqui, leva 7 dias.",
+            first: Words.ProfileAsks.week,
             rest: account.hasNoOwner
-                ? "Depois disso, ela recomeça limpa."
-                : "Todos os seus computadores são avisados, e os mais antigos da conta podem cancelar.",
-            yes: "Entrar de novo e marcar")
+                ? Words.ProfileAsks.startsClean
+                : Words.ProfileAsks.allTold,
+            yes: Words.ProfileAsks.weekYes, isNow: false)
     }
 
-    public static let noAccountPhoto = "A foto da sua conta não está mais guardada aqui. Escolha outra."
-    public static let notConfirmed = "Não foi confirmado. Ninguém foi esquecido."
-    public static let boxFailed = "Não deu para abrir a confirmação, e ninguém foi esquecido. Tente de novo."
-    public static let unsure = "Não sei se deu certo. Confira aqui como ficou."
+    public static var noAccountPhoto: String { Words.ProfileRefusals.noAccountPhoto }
+    public static var notConfirmed: String { Words.ProfileRefusals.notConfirmed }
+    public static var boxFailed: String { Words.ProfileRefusals.boxFailed }
+    public static var unsure: String { Words.ProfileRefusals.unsure }
 
     public static func refusal(_ why: HostAccountWhy) -> String {
         switch why {
-        case .sameGroup: "Ele tem ponte com um computador ligado a este. Para o tirar, esqueça-o na Ponte."
-        case .notNewer: "Ele está na conta há mais tempo do que este. Tire-o a partir de um computador mais antigo."
-        case .noPower: "Este computador não pode tirar outros: entrou por código, ou ainda não está ligado a um dos seus. Tire-o a partir de outro."
-        case .notThere: "Ele não está mais na conta."
-        case .forgotten: "Ele já foi esquecido."
-        case .needsUpdate: "Atualize a Bridge e tente de novo."
-        case .mayNotCancel: "Só um dos computadores mais antigos da conta pode cancelar."
-        case .noServer: "Sem ligação com o servidor. Confira a internet e tente de novo."
-        case .noAnswer: "O servidor não respondeu. Tente de novo."
-        case .moving: "Há um agente mudando de computador. Espere ele chegar e tente de novo."
-        case .busy: "Outro pedido está em andamento. Espere ele acabar."
-        default: "Não deu certo, e nada mudou. Tente de novo."
+        case .sameGroup: Words.ProfileRefusals.sameGroup
+        case .notNewer: Words.ProfileRefusals.notNewer
+        case .noPower: Words.ProfileRefusals.noPower
+        case .notThere: Words.ProfileRefusals.notThere
+        case .forgotten: Words.ProfileRefusals.forgotten
+        case .needsUpdate: Words.ProfileRefusals.needsUpdate
+        case .mayNotCancel: Words.ProfileRefusals.mayNotCancel
+        case .noServer: Words.ProfileRefusals.noServer
+        case .noAnswer: Words.ProfileRefusals.noAnswer
+        case .moving:
+            Words.ProfileRefusals.moving
+        case .busy: Words.ProfileRefusals.busy
+        default: Words.ProfileRefusals.nothingChanged
         }
     }
 }
@@ -216,27 +225,28 @@ public struct LoginFailure: Sendable, Equatable {
     public func lines(_ provider: HostProvider) -> [String] {
         let site = provider.site
         switch why {
-        case .said(.saidNo), .said(.notAllowed): return ["O \(site) não autorizou a entrada."]
-        case .said(.providerBusy), .said(.providerNoAnswer): return ["O \(site) não respondeu. Tente de novo daqui a pouco."]
-        case .said(.providerClosed): return ["A entrada com o \(site) ainda não está disponível. Use a outra opção."]
-        case .said(.notOpenYet): return ["A Bridge ainda não está aberta a novas contas."]
-        case .said(.needsUpdate): return ["Atualize a Bridge e tente de novo."]
-        case .said(.expired): return ["O login passou do tempo. Tente de novo."]
-        case .said(.inAnotherAccount): return ["Este computador ainda está ligado a outra conta. Entre com ela, ou troque de conta."]
-        case .said(.noServer): return ["Sem ligação com o servidor. Confira a internet e tente de novo."]
-        case .said(.noAnswer): return ["O servidor não respondeu. Tente de novo."]
-        case .said(.tooManyMachines): return ["Esta conta já tem computadores demais."]
-        case .said(.tooManyToday): return ["Foram muitas tentativas. Tente amanhã."]
-        case .said(.busy): return ["Outro pedido está em andamento. Espere ele acabar."]
+        case .said(.saidNo), .said(.notAllowed): return [Words.ProfileLogin.saidNo(site: site)]
+        case .said(.providerBusy), .said(.providerNoAnswer): return [Words.ProfileLogin.providerBusy(site: site)]
+        case .said(.providerClosed): return [Words.ProfileLogin.providerClosed(site: site)]
+        case .said(.notOpenYet): return [Words.ProfileLogin.notOpenYet]
+        case .said(.needsUpdate): return [Words.ProfileRefusals.needsUpdate]
+        case .said(.expired): return [Words.ProfileLogin.expired]
+        case .said(.inAnotherAccount): return [Words.ProfileLogin.inAnotherAccount]
+        case .said(.noServer): return [Words.ProfileRefusals.noServer]
+        case .said(.noAnswer): return [Words.ProfileRefusals.noAnswer]
+        case .said(.tooManyMachines): return [Words.ProfileLogin.tooManyMachines]
+        case .said(.tooManyToday): return [Words.ProfileLogin.tooManyToday]
+        case .said(.busy): return [Words.ProfileRefusals.busy]
         case .noPage, .lost, .said:
-            let again = ["A Bridge não conseguiu abrir o login. Tente de novo."]
-            return times > 1 ? again + ["Se continuar, feche a Bridge e abra de novo."] : again
+            let again = [Words.ProfileLogin.notOpened]
+            return times > 1 ? again + [Words.ProfileLogin.reopen] : again
         }
     }
 }
 
 public enum DemoProfile: String, Sendable, CaseIterable {
-    case profile, profileMarked, profileElsewhere, profileBlocked, profileDelete, profileRemoved, profileSwitch, profilePhoto, enter, enterOther, enterSwitched
+    case profile, profileMarked, profileElsewhere, profileBlocked, profileDelete, profileRemoved, profileSwitch, profilePhoto, profileAway, enter, enterOther
+    case enterSwitched, enterGithub
 
     public var owner: AccountOwner {
         let photo = self == .profilePhoto ? Self.photo : nil
@@ -276,7 +286,7 @@ public enum DemoProfile: String, Sendable, CaseIterable {
                 hasNoOwner: self == .profileBlocked, deletesNow: self == .profileSwitch, mayCancel: self == .profileMarked,
                 deletion: isMarked ? .init(at: today + 7 * day, askedBy: 4) : nil, notDelivered: self == .profileDelete ? [2] : [],
                 machines: self == .profileSwitch ? Array(machines.prefix(1)) : self == .profileRemoved ? Array(machines.dropLast()) : machines),
-            computers: [(2, "Torre", HostAccount.System.windows), (3, "Servidor", .linux)].compactMap { at, name, system in
+            computers: [(2, Words.DemoNames.tower, HostAccount.System.windows), (3, Words.DemoNames.server, .linux)].compactMap { at, name, system in
                 id(at).map { HostComputer(machine: $0, name: name, system: system, controls: system != .linux, waiting: false) }
             }, owner: owner ?? self.owner, now: now)
     }

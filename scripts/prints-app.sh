@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+part=${1:-all}
+only_names=${2:-}
+case $part in
+  all | pairs | rest) ;;
+  *) echo "prints-app: uso: prints-app.sh [all|pairs|rest] [names]" >&2; exit 2 ;;
+esac
 app="build/app.noindex/Bridge.app"
 bin="$app/Contents/MacOS/KiwiBridge"
 shots="build/prints"
@@ -10,20 +16,27 @@ if ! [[ $sha =~ ^[0-9a-f]{7,40}$ ]]; then
   exit 1
 fi
 sha=${sha:0:7}
-if [ ! -x "$bin" ]; then
+if [ -z "$only_names" ] && [ ! -x "$bin" ]; then
   echo "prints-app: não achei $bin. Monte antes: scripts/build-app.sh release" >&2
   exit 1
 fi
-rm -rf "$shots"
-mkdir -p "$shots"
-log=$(mktemp -t kiwibridge-prints)
-tools=$(mktemp -d -t kiwibridge-prints-tools)
+in_pairs() {
+  [[ $1 =~ ^bridge-mac-((agents|bridge|presets|history|settings|appearance)-(light|dark)|agents-dark-(nocturne-rose|cathode-amber|ember-hollow)|agents-light-(sunlit-parchment|silver-point-light)|settings-dark-nocturne-rose|first-(login-light|login-dark|pairing-dark|agent-light|welcome-dark|welcome-dark-maximo))-[0-9a-f]{7}\.png$ ]]
+}
+log=
+tools=
 pid=
-trap 'if [ -n "$pid" ]; then kill -9 "$pid" 2>/dev/null || true; fi; rm -f "$log"; rm -rf "$tools"' EXIT
-swiftc -O scripts/window-fits.swift -o "$tools/window-fits"
-swiftc -O scripts/open-list.swift -o "$tools/open-list"
-swiftc -O scripts/choose-photo.swift -o "$tools/choose-photo"
-cp Resources/AppIcon-flat.png "$tools/photo.png"
+if [ -z "$only_names" ]; then
+  rm -rf "$shots"
+  mkdir -p "$shots"
+  log=$(mktemp -t kiwibridge-prints)
+  tools=$(mktemp -d -t kiwibridge-prints-tools)
+  trap 'if [ -n "$pid" ]; then kill -9 "$pid" 2>/dev/null || true; fi; rm -f "$log"; rm -rf "$tools"' EXIT
+  swiftc -O scripts/window-fits.swift -o "$tools/window-fits"
+  swiftc -O scripts/open-list.swift -o "$tools/open-list"
+  swiftc -O scripts/choose-photo.swift -o "$tools/choose-photo"
+  cp Resources/AppIcon-flat.png "$tools/photo.png"
+fi
 list=
 photo=
 shoot() {
@@ -31,6 +44,14 @@ shoot() {
   theme=$2
   name=$3
   shift 3
+  case $part in
+    pairs) in_pairs "$name" || return 0 ;;
+    rest) ! in_pairs "$name" || return 0 ;;
+  esac
+  if [ -n "$only_names" ]; then
+    echo "$name"
+    return 0
+  fi
   extra=${*:+ $*}
   open -n --stdout "$log" --stderr "$log" "$app" --args --demo --section "$section" "--demo-$theme" "$@"
   pid=
@@ -101,13 +122,22 @@ shoot agents dark "bridge-mac-agents-dark-ember-hollow-$sha.png" --demo-color-th
 shoot agents light "bridge-mac-agents-light-silver-point-light-$sha.png" --demo-color-theme silver-point-light --demo-failed
 shoot bridge light "bridge-mac-bridge-files-stay-$sha.png" --demo-default-folder
 for theme in light dark; do
+  shoot bridge "$theme" "bridge-mac-bridge-shared-folder-$theme-$sha.png" --demo-shared-folder
+done
+shoot bridge light "bridge-mac-bridge-shared-folder-touchid-$sha.png" --demo-shared-folder --demo-bring --demo-bring-ask
+SHOT_WAIT=25 shoot bridge light "bridge-mac-bridge-shared-folder-send-$sha.png" --demo-bring --demo-send-ask
+for theme in light dark; do
+  SHOT_WAIT=15 shoot bridge "$theme" "bridge-mac-bridge-some-came-$theme-$sha.png" --demo-bring --demo-fail
+done
+for theme in light dark; do
   shoot bridge "$theme" "bridge-mac-computer-$theme-$sha.png" --demo-computer
+  shoot bridge "$theme" "bridge-mac-computer-silent-$theme-$sha.png" --demo-computer --demo-computer-silent
 done
 shoot bridge light "bridge-mac-computer-moving-$sha.png" --demo-computer --demo-computer-moving
 for form in open bring send; do
   shoot bridge light "bridge-mac-computer-$form-$sha.png" --demo-computer --demo-computer-form "$form"
 done
-for word in hub hubOther hubFull hubThree hubFive hubForget hubOne hubAway hubCut hubForgot hubStuck hubStuckAll hubBig hubBox hubNoClaude hubNobody hubHomeForget hubHomeOff startAgain startAgainAll startAgainServer; do
+for word in hub hubOther hubFull hubThree hubFive hubForget hubOne hubAway hubCut hubForgot hubStuck hubStuckAll hubBig hubBox hubNoClaude hubNobody hubOpens hubHomeForget hubHomeOff hubStopped startAgain startAgainAll startAgainServer; do
   shoot bridge dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
 done
 shoot bridge dark "bridge-mac-computer-orders-$sha.png" --demo-computer hubOrders --demo-narrow
@@ -122,7 +152,7 @@ done
 SHOT_WAIT=1 shoot bridge dark "bridge-mac-computer-join-$sha.png" --demo-computer join --demo-narrow
 SHOT_WAIT=40 shoot bridge light "bridge-mac-computer-hub-send-$sha.png" --demo-computer hubFull --demo-narrow --demo-bring
 SHOT_WAIT=40 shoot bridge dark "bridge-mac-computer-hub-send-maximo-$sha.png" --demo-computer hubFull --demo-narrow --demo-bring --demo-text-size maximo
-for word in profile profileMarked profileElsewhere profileBlocked profileDelete profileRemoved profileSwitch profilePhoto enter enterOther enterSwitched; do
+for word in profile profileMarked profileElsewhere profileBlocked profileDelete profileRemoved profileSwitch profilePhoto profileAway enter enterGithub enterOther enterSwitched; do
   shoot profile dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
 done
 photo="$tools/photo.png"
@@ -137,6 +167,10 @@ shoot agents light "bridge-mac-agents-light-ready-$sha.png" --demo-ready
 shoot agents light "bridge-mac-agents-message-$sha.png" --demo-message web-server-exp
 shoot agents light "bridge-mac-agents-narrow-$sha.png" --demo-narrow
 shoot settings light "bridge-mac-default-folder-$sha.png" --demo-scroll-to default-folder
+for theme in light dark; do
+  shoot settings "$theme" "bridge-mac-erase-$theme-$sha.png" --demo-scroll-to erase
+  shoot settings "$theme" "bridge-mac-erase-ask-$theme-$sha.png" --demo-scroll-to erase --demo-erase
+done
 list="Pasta padrão"
 for computer in mac windows; do
   shoot agents light "bridge-mac-new-agent-$computer-$sha.png" --demo-new-agent "$computer"
@@ -159,12 +193,12 @@ for section in agents bridge presets; do
   done
 done
 for theme in light dark; do
-  shoot agents "$theme" "bridge-mac-first-login-$theme-$sha.png" --demo-first-open login --demo-first-open-at 6
+  shoot agents "$theme" "bridge-mac-first-login-$theme-$sha.png" --demo-first-open login --demo-first-open-at 7
 done
 shoot agents dark "bridge-mac-first-pairing-dark-$sha.png" --demo-first-open film --demo-first-open-at 5.5
 shoot agents light "bridge-mac-first-agent-light-$sha.png" --demo-first-open film --demo-first-open-at 17
 shoot agents dark "bridge-mac-first-welcome-dark-$sha.png" --demo-first-open film --demo-first-open-at 24
-shoot agents dark "bridge-mac-first-login-reduzido-$sha.png" --demo-motion reduzido --demo-first-open login
+shoot agents dark "bridge-mac-first-login-reduzido-$sha.png" --demo-motion reduzido --demo-first-open login --demo-first-open-at 7
 for at in 5.5 17 24; do
   shoot agents dark "bridge-mac-first-film-$at-reduzido-$sha.png" --demo-motion reduzido --demo-first-open film --demo-first-open-at "$at"
 done
@@ -172,4 +206,5 @@ for word in joinNumbers joinConfirm joinDone; do
   shoot bridge dark "bridge-mac-computer-$word-reduzido-$sha.png" --demo-motion reduzido --demo-computer "$word" --demo-narrow
 done
 shoot agents dark "bridge-mac-first-welcome-dark-maximo-$sha.png" --demo-narrow --demo-text-size maximo --demo-first-open film --demo-first-open-at 24
-echo "prints-app: $(find "$shots" -name "*.png" | wc -l | tr -d ' ') prints da Bridge do Mac em $shots, de cada aba, no claro e no escuro, a aba Agentes com os 4 temas da amostra e os 3 de estados mais próximos, os Ajustes com o Nocturne Rose, as grades da Aparência com os 44 (escuros e claros) , Agentes, Ponte e Presets no Máximo, a janela mínima, um agente pronto, a lista de pastas aberta e a pergunta ao sair dos Presets."
+[ -z "$only_names" ] || exit 0
+echo "prints-app: $(find "$shots" -name "*.png" | wc -l | tr -d ' ') prints da Bridge do Mac em $shots ($part), no macOS $(sw_vers -productVersion)."

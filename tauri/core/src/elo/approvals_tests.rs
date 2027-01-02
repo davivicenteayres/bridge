@@ -110,7 +110,7 @@ async fn a_hello_that_fails_says_why() {
     approvals.answer(card.id, true);
     assert_eq!(
         asking.await.unwrap(),
-        ApprovalAnswer::Failed(CANCELED.to_owned())
+        ApprovalAnswer::Failed(canceled().to_owned())
     );
     assert_eq!(approvals.card(), None);
 }
@@ -139,11 +139,11 @@ async fn a_hello_that_breaks_says_what_happened_naming_the_hello_once_and_that_n
 
 #[test]
 fn refusing_canceling_and_letting_it_expire_speak_the_same_way() {
-    for text in [REFUSED, CANCELED, EXPIRED, BUSY, STOPPED] {
+    for text in [refused(), canceled(), expired(), busy(), stopped()] {
         assert!(text.ends_with(": nada mudou no Mac."), "{text}");
         assert!(text.matches("Windows Hello").count() <= 1, "{text}");
     }
-    assert!(!REFUSED.contains("Windows Hello"));
+    assert!(!refused().contains("Windows Hello"));
     for what_happened in [
         "não está configurado neste Windows",
         "não tem a chave da Bridge",
@@ -183,7 +183,7 @@ async fn the_card_closes_by_itself_at_the_deadline() {
     let started = Instant::now();
     assert_eq!(
         asking.await.unwrap(),
-        ApprovalAnswer::Failed(EXPIRED.to_owned())
+        ApprovalAnswer::Failed(expired().to_owned())
     );
     assert_eq!(started.elapsed(), Duration::from_secs(110));
     assert_eq!(approvals.card(), None);
@@ -199,7 +199,7 @@ async fn only_one_card_at_a_time() {
     let card = opened(&approvals).await;
     assert_eq!(
         approvals.approve(ask(Duration::from_secs(110))).await,
-        ApprovalAnswer::Failed(BUSY.to_owned())
+        ApprovalAnswer::Failed(busy().to_owned())
     );
     assert_eq!(approvals.card().map(|open| open.id), Some(card.id));
     approvals.answer(card.id, false);

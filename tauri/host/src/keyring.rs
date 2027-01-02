@@ -5,6 +5,7 @@ use std::{fmt, fs};
 
 use iroh::SecretKey;
 
+use crate::about_you::is_in_an_account;
 use crate::confirm::{ConfirmKey, Role};
 use crate::crossing::bundle::{new_file, new_folder};
 use crate::crossing::ledger::sync_folder;
@@ -13,7 +14,8 @@ use crate::joining::{JoinKeys, delete_left_keys};
 use crate::link::Link;
 use crate::peers::{MachineId, OrderKey};
 use crate::roster::{CouldNotAsk, Keys, Roster, RosterError, has_a_list};
-use crate::starting_again::{Again, finish, start_again};
+use crate::starting_again::{Again, MayGo, finish, start_again};
+use bridge_core::words::linux::linux_program;
 
 pub(crate) const IDENTITY: &str = "identity";
 
@@ -27,20 +29,13 @@ impl fmt::Display for ListError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Identity(why) => {
-                return write!(f, "não li a identidade deste computador ({why:?})");
+                return f.write_str(&linux_program::identity_unread(&format!("{why:?}")));
             }
-            Self::List(RosterError::Tampered) => {
-                "a lista de computadores não confere: ninguém entra até ela ser refeita"
-            }
-            Self::List(RosterError::Newer) => {
-                "a lista de computadores é de uma versão mais nova do bridge-host: atualize-o; \
-                 ninguém entra até lá, e a lista fica como estava"
-            }
-            Self::List(RosterError::CouldNotAsk) => {
-                "não consegui perguntar pelas chaves deste computador: a lista ficou como estava"
-            }
-            Self::List(RosterError::AlreadyOpen) => "outro bridge-host já tem a lista aberta",
-            Self::List(_) => "não consegui ler a lista de computadores",
+            Self::List(RosterError::Tampered) => linux_program::list_tampered(),
+            Self::List(RosterError::Newer) => linux_program::list_newer(),
+            Self::List(RosterError::CouldNotAsk) => linux_program::list_not_asked(),
+            Self::List(RosterError::AlreadyOpen) => linux_program::list_open(),
+            Self::List(_) => linux_program::list_unread(),
         })
     }
 }
@@ -50,7 +45,7 @@ pub fn list_at(
     link: Option<Arc<Link>>,
     now: u64,
 ) -> Result<Option<Roster<Keyring>>, ListError> {
-    if !has_a_list(folder) {
+    if !has_a_list(folder) && !is_in_an_account(folder) {
         return Ok(None);
     }
     list_or_new(folder, link, now).map(Some)
@@ -59,7 +54,7 @@ pub fn list_at(
 pub fn why_it_never_opens(folder: &Path, now: u64) -> Option<String> {
     match list_at(folder, None, now) {
         Ok(_) | Err(ListError::List(RosterError::AlreadyOpen)) => None,
-        Err(why) => Some(format!("A Bridge não abre neste computador: {why}.")),
+        Err(why) => Some(linux_program::never_opens(&why.to_string())),
     }
 }
 
@@ -69,9 +64,23 @@ pub fn list_or_new(
     now: u64,
 ) -> Result<Roster<Keyring>, ListError> {
     finish(folder, link.as_ref()).map_err(ListError::List)?;
+    tidied(opened(folder, link)?, now)
+}
+
+fn opened(folder: &Path, link: Option<Arc<Link>>) -> Result<Roster<Keyring>, ListError> {
     let mut keys = Keyring::at(folder).map_err(|why| ListError::Identity(why.kind()))?;
     keys.link = link;
-    let mut list = Roster::open(folder, role_here(), keys).map_err(ListError::List)?;
+    Roster::open(folder, role_here(), keys).map_err(ListError::List)
+}
+
+pub fn list_as_it_is(folder: &Path) -> Result<Roster<Keyring>, ListError> {
+    if !folder.join(IDENTITY).is_file() {
+        return Err(ListError::Identity(io::ErrorKind::NotFound));
+    }
+    opened(folder, None)
+}
+
+pub fn tidied(mut list: Roster<Keyring>, now: u64) -> Result<Roster<Keyring>, ListError> {
     list.drop_the_late(now).map_err(ListError::List)?;
     let _ = delete_left_keys(&mut list);
     Ok(list)
@@ -209,7 +218,7 @@ mod here {
     };
 
     use super::{
-        Accepting, Again, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId,
+        Accepting, Again, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId, MayGo,
         OrderKey, Roster, RosterError, start_again,
     };
     use crate::chip::{ChipSigner, yes_here};
@@ -282,7 +291,7 @@ mod here {
         fn start_again(
             list: &mut Roster<Self>,
             again: Again,
-            is_free: &dyn Fn() -> bool,
+            is_free: MayGo<'_>,
         ) -> Result<(), RosterError> {
             start_again(list, again, is_free)
         }
@@ -328,7 +337,7 @@ mod here {
 #[cfg(any(unix, feature = "keys-from-the-bridge"))]
 mod here {
     use super::{
-        Accepting, Again, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId,
+        Accepting, Again, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId, MayGo,
         OrderKey, Roster, RosterError, start_again,
     };
     use crate::link::{Answer, QUICK, Question, yes_of};
@@ -434,7 +443,7 @@ mod here {
         fn start_again(
             list: &mut Roster<Self>,
             again: Again,
-            is_free: &dyn Fn() -> bool,
+            is_free: MayGo<'_>,
         ) -> Result<(), RosterError> {
             start_again(list, again, is_free)
         }
@@ -496,6 +505,8 @@ mod tests {
     mod again;
     #[cfg(unix)]
     mod bridge;
+    #[cfg(target_os = "linux")]
+    mod long_away;
     #[cfg(target_os = "linux")]
     mod two_computers;
     #[cfg(target_os = "linux")]
@@ -613,8 +624,10 @@ mod tests {
         use std::rc::Rc;
         use std::sync::Mutex;
 
+        use crate::about_you::{AboutYou, Entered, Fetches};
         use crate::join::tests::NOW;
         use crate::joining::tests::{Safe, joins, list_of};
+        use crate::login::Provider;
 
         let folder = std::env::var_os("KB_LIST_TO").unwrap();
         let keys_to = std::env::var_os("KB_KEYS_TO").unwrap();
@@ -627,9 +640,22 @@ mod tests {
         let mut list = ours.into_inner().unwrap();
         let said = list.transcript_of(other.identity()).unwrap();
         list.met(other.identity(), &said, NOW).unwrap();
-        let mut identity = new_file(&folder.join(IDENTITY)).unwrap();
+        let entered = std::env::var_os("KB_ENTERED_TO").unwrap();
+        let entered = Path::new(&entered);
+        fs::create_dir_all(entered).unwrap();
         let secret = safe.secret_for_tests().to_bytes();
-        identity.write_all(&secret).unwrap();
+        for folder in [folder, entered] {
+            let mut identity = new_file(&folder.join(IDENTITY)).unwrap();
+            identity.write_all(&secret).unwrap();
+        }
+        let fetches: Fetches = Box::new(|_| Box::pin(std::future::pending()));
+        let about = AboutYou::at(entered, safe.identity(), Box::new(|| NOW), fetches);
+        about.entered(Entered {
+            account: Some("conta".to_owned()),
+            with: Provider::GitHub,
+            name: Some("Pessoa de Teste"),
+            photo: None,
+        });
         fs::write(keys_to, safe.keys_for_the_mac().to_string()).unwrap();
     }
 }

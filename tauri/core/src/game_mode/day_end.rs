@@ -1,3 +1,4 @@
+use crate::words::asking::both_ends;
 use std::sync::Mutex;
 use std::sync::PoisonError;
 use std::sync::atomic::AtomicBool;
@@ -48,13 +49,6 @@ impl DayEndAsk {
             Self::Resume => ModeTarget::Code,
         }
     }
-
-    const fn mac_verb(&self) -> &'static str {
-        match self {
-            Self::Park | Self::ParkNow | Self::StopAnyway { .. } => "desligou",
-            Self::Resume => "religou",
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -98,9 +92,6 @@ pub enum MacPart<'a> {
     Asked(&'a dyn MacMover, &'a dyn Approver),
 }
 
-const NOTHING_CHANGED: &str = "Nada mudou no Mac nem no Windows.";
-const MAC_DOWN: &str = "o Mac não responde";
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Moved {
@@ -131,7 +122,7 @@ fn mac_side(outcome: MoveOutcome) -> MacSide {
         MoveOutcome::Refused => MacSide::Refused,
         MoveOutcome::Expired => MacSide::Expired,
         MoveOutcome::NotOffered | MoveOutcome::NotTried | MoveOutcome::Unread => MacSide::Failed {
-            why: MAC_DOWN.to_owned(),
+            why: both_ends::mac_down().to_owned(),
         },
         MoveOutcome::Failed(why) | MoveOutcome::Unanswered(why) => MacSide::Failed { why },
     }
@@ -142,26 +133,27 @@ fn stopped_before(ask: &DayEndAsk, mac: &MacSide) -> Option<String> {
         MacSide::Left | MacSide::Settled | MacSide::Asks { .. } | MacSide::Done { .. } => {
             return None;
         }
-        MacSide::Refused => "Você recusou o pedido.".to_owned(),
-        MacSide::Expired => "O pedido venceu sem resposta.".to_owned(),
-        MacSide::Failed { why } => format!(
-            "O Mac não {}: {}.",
-            ask.mac_verb(),
-            why.trim_end_matches('.')
-        ),
+        MacSide::Refused => both_ends::refused().to_owned(),
+        MacSide::Expired => both_ends::expired().to_owned(),
+        MacSide::Failed { why } => {
+            let why = why.trim_end_matches('.');
+            if *ask == DayEndAsk::Resume {
+                both_ends::mac_not_resumed(why)
+            } else {
+                both_ends::mac_not_paused(why)
+            }
+        }
     };
-    Some(format!("{first} {NOTHING_CHANGED}"))
+    Some(format!("{first} {}", both_ends::nothing_changed()))
 }
 
 fn mac_line(ask: &DayEndAsk, problems: &[String]) -> String {
-    if problems.is_empty() {
-        format!("O Mac {}.", ask.mac_verb())
-    } else {
-        format!(
-            "O Mac {}, mas com problema: {}.",
-            ask.mac_verb(),
-            problems.join("; ")
-        )
+    let why = problems.join("; ");
+    match (*ask == DayEndAsk::Resume, problems.is_empty()) {
+        (true, true) => both_ends::mac_resumed().to_owned(),
+        (true, false) => both_ends::mac_resumed_but(&why),
+        (false, true) => both_ends::mac_paused().to_owned(),
+        (false, false) => both_ends::mac_paused_but(&why),
     }
 }
 
@@ -170,14 +162,8 @@ fn windows_line(ask: &DayEndAsk, ok: bool, finished: Option<String>) -> String {
     let said = finished.trim_end_matches('.');
     match (ok, ask) {
         (true, _) => format!("{said}."),
-        (false, DayEndAsk::Resume) => {
-            format!(
-                "O Windows não voltou ao trabalho: {said}. O \"Religar o Windows\" continua à mão."
-            )
-        }
-        (false, _) => {
-            format!("O Windows não ficou livre: {said}. O \"Liberar\" continua à mão.")
-        }
+        (false, DayEndAsk::Resume) => both_ends::windows_not_back(said),
+        (false, _) => both_ends::windows_not_free(said),
     }
 }
 
@@ -249,7 +235,9 @@ pub async fn end_the_day(
     let message = match (&mac_side, mac_words) {
         (_, Some(mac)) => format!("{mac} {windows}"),
         (MacSide::Settled, None) => windows,
-        (_, None) => format!("{windows} O Mac ficou como estava: {MAC_DOWN}."),
+        (_, None) => {
+            format!("{windows} {}", both_ends::mac_as_was(both_ends::mac_down()))
+        }
     };
     DayEnd {
         mac: mac_side,

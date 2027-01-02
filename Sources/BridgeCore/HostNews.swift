@@ -391,9 +391,11 @@ public struct HostComputer: Sendable, Equatable, Decodable {
     public let controls: Bool
     public let waiting: Bool
     public let vouched: [HostMachine]
+    public let stopped: HostStopped?
 
     public init(
-        machine: HostMachine, name: String?, system: HostAccount.System?, controls: Bool, waiting: Bool, vouched: [HostMachine] = []
+        machine: HostMachine, name: String?, system: HostAccount.System?, controls: Bool, waiting: Bool, vouched: [HostMachine] = [],
+        stopped: HostStopped? = nil
     ) {
         self.machine = machine
         self.name = name
@@ -401,6 +403,7 @@ public struct HostComputer: Sendable, Equatable, Decodable {
         self.controls = controls
         self.waiting = waiting
         self.vouched = vouched
+        self.stopped = stopped
     }
 }
 

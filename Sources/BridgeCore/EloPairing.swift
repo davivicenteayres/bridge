@@ -102,7 +102,7 @@ public actor EloPairings {
             try keys.add(EloKey(name: request.key, publicKey: request.publicKey, addedAt: now()))
             return .added
         } catch {
-            return .failed("Não consegui gravar a chave (\(error.localizedDescription)).")
+            return .failed(Words.LinkLines.keyNotSaved(why: error.localizedDescription))
         }
     }
 

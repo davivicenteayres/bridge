@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readAccountNews, type AccountEnded, type AccountNews, type Met } from "../host/people.ts";
 import { lookWhileShown } from "../shell/looking.ts";
 import joinEnds from "../../../Tests/shared/join-ends.json" with { type: "json" };
+import joinSteps from "../../../Tests/shared/join-steps.json" with { type: "json" };
 import { Join } from "./Join.tsx";
 import {
   failureOf,
@@ -22,7 +23,7 @@ const met: Met = {
   with: { number: 3, since: 0, saysItIs: "mac", enteredByCode: false },
 };
 const told = (joining: Joining, ...all: AccountNews[]) =>
-  all.reduce((so, news) => hear(so, news, 0, "windows"), joining);
+  all.reduce((so, news) => hear(so, news, 0), joining);
 const numbers = told(waiting, { met });
 const confirming = send(numbers, "730264");
 const ends = (ended: AccountEnded) => told(confirming, { ended });
@@ -116,7 +117,7 @@ test("every other end has words of its own, and an end is the last word", () => 
     ] as const
   ).map((notDone) => {
     const over = ends({ notDone });
-    return over.at === "failed" ? over.why.title : "";
+    return over.at === "failed" ? failureOf(over.ended, "windows").title : "";
   });
   expect(new Set(titles).size).toBe(10);
   expect(titles).not.toContain("Não deu para juntar");
@@ -137,7 +138,7 @@ test("back from the tray, the time left is the real one, not where it stopped", 
   const changes: (() => void)[] = [];
   const ticks = new Set<() => void>();
   const seen: string[] = [];
-  const joining = hear(waiting, { met }, now, "windows");
+  const joining = hear(waiting, { met }, now);
   const endsAt = joining.at === "numbers" ? joining.endsAt : 0;
   const stop = lookWhileShown(
     () => seen.push(leftOf(endsAt, now)),
@@ -183,6 +184,28 @@ test("both apps say the same at every end", () => {
     const ended = typeof read === "object" && "ended" in read ? read.ended : "unknown";
     expect(failureOf(ended, computer)).toEqual(said as ReturnType<typeof failureOf>);
   }
+});
+
+const marks = (joining: Joining) =>
+  [...shown(joining).matchAll(/<li class="(done|now|ahead|bad|unsure)"/g)].map(([, mark]) => mark);
+
+test("whatever fails, the steps stop where it failed, and none after it looks done", () => {
+  const vouched = told(confirming, { waitsForAVouch: { secondsLeft: 240, by: [] } });
+  const theirs = told(confirming, "waitsForTheirYes");
+  const stages = { calling, waiting, numbers, confirming, theirs, vouch: vouched };
+  expect(Object.keys(stages)).toEqual(Object.keys(joinSteps.stages));
+  for (const [at, joining] of Object.entries(stages)) {
+    const reached = joinSteps.stages[at as keyof typeof joinSteps.stages];
+    for (const why of new Set(joinEnds.map((end) => end.why))) {
+      const news = readAccountNews({ ended: { notDone: why } });
+      const step = joinSteps.numbersFailed.includes(why) ? Math.min(2, reached) : reached;
+      const wanted = [0, 1, 2, 3].map((one) =>
+        one < step ? "done" : one === step ? "bad" : "ahead",
+      );
+      expect({ at, why, marks: marks(told(joining, news)) }).toEqual({ at, why, marks: wanted });
+    }
+  }
+  expect(marks(ends("unsure"))).toEqual(["done", "done", "done", "unsure"]);
 });
 
 test("joined before the other says its name, the screen does not make one up", () => {

@@ -32,11 +32,13 @@ pub const DEMO_APPROVAL_FLAG: &str = "--demo-approval";
 pub const DEMO_APPROVAL_MESSAGE_FLAG: &str = "--demo-approval-message";
 pub const DEMO_APPROVAL_AGENT_FLAG: &str = "--demo-approval-agent";
 pub const DEMO_STUCK_FLAG: &str = "--demo-stuck";
+pub const DEMO_FAIL_FLAG: &str = "--demo-fail";
+pub const DEMO_SHARED_FOLDER_FLAG: &str = "--demo-shared-folder";
 
-pub fn wants_demo_stuck<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+pub fn wants_demo_fail<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
     arguments
         .into_iter()
-        .any(|argument| argument.as_ref() == DEMO_STUCK_FLAG)
+        .any(|argument| argument.as_ref() == DEMO_FAIL_FLAG)
 }
 
 pub fn wants_demo_approval<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -182,6 +184,14 @@ pub fn demo_motion<S: AsRef<str>>(
         .and_then(|word| crate::text_size::Motion::from_word(&word))
 }
 
+pub const DEMO_LANGUAGE_FLAG: &str = "--demo-language";
+
+pub fn demo_language<S: AsRef<str>>(
+    arguments: impl IntoIterator<Item = S>,
+) -> Option<crate::language::Language> {
+    demo_word(arguments, DEMO_LANGUAGE_FLAG).and_then(|word| crate::language::Language::of(&word))
+}
+
 pub const DEMO_SCROLL_TO_FLAG: &str = "--demo-scroll-to";
 
 pub fn demo_scroll_to<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<String> {
@@ -195,8 +205,9 @@ pub fn demo_scroll_to<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> 
 }
 
 pub const DEMO_COMPUTER_FLAG: &str = "--demo-computer";
-pub const DEMO_COMPUTER_WORDS: [&str; 48] = [
+pub const DEMO_COMPUTER_WORDS: [&str; 54] = [
     "list",
+    "silent",
     "moving",
     "orders",
     "open",
@@ -218,8 +229,10 @@ pub const DEMO_COMPUTER_WORDS: [&str; 48] = [
     "hubBox",
     "hubNoClaude",
     "hubNobody",
+    "hubOpens",
     "hubHomeForget",
     "hubHomeOff",
+    "hubStopped",
     "startAgain",
     "startAgainAll",
     "startAgainServer",
@@ -241,9 +254,12 @@ pub const DEMO_COMPUTER_WORDS: [&str; 48] = [
     "profileRemoved",
     "profileSwitch",
     "profilePhoto",
+    "profileAway",
     "enter",
     "enterOther",
     "enterSwitched",
+    "enterGithub",
+    "noticesOff",
 ];
 
 pub fn demo_computer<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<String> {
@@ -260,6 +276,7 @@ pub const DEMO_FIRST_OPEN_MEASURE_FLAG: &str = "--demo-first-open-measure";
 #[serde(rename_all = "lowercase")]
 pub enum FirstOpenPart {
     Login,
+    Waiting,
     Film,
 }
 
@@ -277,6 +294,7 @@ pub fn demo_first_open<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) ->
     let words: Vec<&str> = words.iter().map(AsRef::as_ref).collect();
     let part = match demo_word(words.iter(), DEMO_FIRST_OPEN_FLAG)?.as_str() {
         "login" => FirstOpenPart::Login,
+        "waiting" => FirstOpenPart::Waiting,
         "film" => FirstOpenPart::Film,
         _ => return None,
     };
@@ -751,9 +769,21 @@ impl DemoSession {
 #[derive(Default)]
 pub struct DemoMac {
     pub stuck: bool,
+    pub shares_folder: bool,
+    pub has_more: bool,
 }
 
 impl DemoMac {
+    pub fn told<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Self {
+        let words: Vec<S> = arguments.into_iter().collect();
+        let has = |flag: &str| words.iter().any(|argument| argument.as_ref() == flag);
+        Self {
+            stuck: has(DEMO_STUCK_FLAG),
+            shares_folder: has(DEMO_SHARED_FOLDER_FLAG),
+            has_more: has(DEMO_FAIL_FLAG),
+        }
+    }
+
     pub fn stuck_crossing() -> MacStuckCrossing {
         MacStuckCrossing {
             agent: "b2".to_owned(),
@@ -767,14 +797,23 @@ impl DemoMac {
     pub fn reading(&self) -> MacReading {
         let story = demo_story();
         let now = Stamp::now().unix();
-        let sessions = story
-            .mac
-            .iter()
+        let shown = || {
+            let all = story.mac.iter();
+            all.filter(|session| self.has_more || !session.more)
+        };
+        let moves = shown()
+            .find(|session| session.kind == StoryKind::Background)
+            .filter(|_| self.shares_folder)
+            .map(|session| &session.project);
+        let sessions = shown()
             .map(|session| MacSession {
                 session: Some(session.session.clone()),
                 short_id: session.short.clone(),
                 name: Some(session.name.clone()),
-                folder: session.project.clone(),
+                folder: moves
+                    .filter(|_| session.kind == StoryKind::Interactive)
+                    .unwrap_or(&session.project)
+                    .clone(),
                 kind: match session.kind {
                     StoryKind::Background => "background",
                     StoryKind::Interactive => "terminal",
@@ -1221,6 +1260,13 @@ mod tests {
                 measured: true,
             })
         );
+        assert_eq!(
+            demo_first_open(["bridge", "--demo", "--demo-first-open", "waiting"]),
+            Some(FirstOpen {
+                part: FirstOpenPart::Waiting,
+                ..login
+            })
+        );
         for odd in ["-1", "NaN", "inf", "601", "soon"] {
             assert_eq!(
                 demo_first_open([
@@ -1249,6 +1295,20 @@ mod tests {
             r#"{"part":"film","at":2.5,"framesPerSecond":60,"measured":false}"#
         );
         Ok(())
+    }
+
+    #[test]
+    fn every_word_the_smoke_asks_for_opens_something() {
+        let smoke = include_str!("../../../scripts/smoke-tauri.ps1");
+        let asked: Vec<&str> = smoke
+            .split("@{ Word = \"")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .collect();
+        assert!(asked.len() > 30, "{asked:?}");
+        for word in asked {
+            assert!(DEMO_COMPUTER_WORDS.contains(&word), "{word}");
+        }
     }
 
     #[test]
@@ -1465,6 +1525,31 @@ mod tests {
             told.project_folders.into_iter().collect::<Vec<_>>()
         );
         assert!(!folders.is_empty());
+    }
+
+    #[test]
+    fn the_demo_mac_shares_a_folder_or_sends_three_only_when_asked() {
+        let shown = |flags: &[&str]| -> Vec<(String, String)> {
+            let words = ["bridge", "--demo"].iter().chain(flags);
+            let sessions = DemoMac::told(words).reading().sessions.sessions;
+            sessions
+                .into_iter()
+                .map(|it| (it.name.unwrap_or_default(), it.folder))
+                .collect()
+        };
+        let pair = |name: &str, folder: &str| (name.to_owned(), folder.to_owned());
+        let usual = [
+            pair("web-server-exp", "web-server"),
+            pair("notas", "side-project"),
+        ];
+        assert_eq!(shown(&[]), usual);
+        let shared = [
+            pair("web-server-exp", "web-server"),
+            pair("notas", "web-server"),
+        ];
+        assert_eq!(shown(&[DEMO_SHARED_FOLDER_FLAG]), shared);
+        let more = [pair("docs-b1", "docs"), pair("docs-b2", "docs")];
+        assert_eq!(shown(&[DEMO_FAIL_FLAG]), [usual, more].concat());
     }
 
     #[tokio::test]
@@ -1807,7 +1892,7 @@ mod tests {
         let request = SessionResume {
             session_id: "ee55ff66-0000-4000-8000-00000000b003".to_owned(),
             folder: None,
-            message: Some(crate::agents::RESUME_MESSAGE.to_owned()),
+            message: Some(crate::words::opening::paused_agents::resume_message().to_owned()),
             options: Vec::new(),
             name: None,
         };
@@ -1946,7 +2031,7 @@ mod tests {
         let told = story.windows.iter().filter(|session| !session.more).count();
         assert_eq!(told, DEMO_SESSIONS_DEFAULT);
         let mac: Vec<&str> = story.mac.iter().map(shown_on_mac).collect();
-        assert_eq!(mac, ["waiting", "working"]);
+        assert_eq!(mac, ["waiting", "working", "working", "waiting"]);
         let freeings: Vec<(&str, bool)> = story
             .history
             .iter()

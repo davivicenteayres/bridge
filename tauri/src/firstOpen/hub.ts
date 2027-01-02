@@ -13,12 +13,13 @@ import {
   type Stage,
   type Standing,
 } from "./stage.ts";
+import { firstHub } from "../words/firstOpen.ts";
 
 type Spoke = {
   kind: Machine;
   x: number;
   y: number;
-  name: string;
+  name: () => string;
   agent: Role;
   start: number;
 };
@@ -27,18 +28,18 @@ const DESK: Spoke = {
   kind: "desk",
   x: 262,
   y: -318,
-  name: "Desktop",
+  name: firstHub.desktop,
   agent: "builder",
   start: 1.3,
 };
 
 const SPOKES: readonly Spoke[] = [
   DESK,
-  { kind: "cloud", x: 345, y: 0, name: "Nuvem", agent: "reviewer", start: 2.1 },
-  { kind: "server", x: 262, y: 318, name: "Servidor", agent: "bug-hunter", start: 2.9 },
-  { kind: "desk", x: -262, y: 318, name: "Outro desktop", agent: "builder", start: 3.7 },
-  { kind: "cloud", x: -345, y: 0, name: "VM na nuvem", agent: "releaser", start: 4.5 },
-  { kind: "note", x: -262, y: -318, name: "Outro notebook", agent: "explorer", start: 5.3 },
+  { kind: "cloud", x: 345, y: 0, name: firstHub.cloud, agent: "reviewer", start: 2.1 },
+  { kind: "server", x: 262, y: 318, name: firstHub.server, agent: "bug-hunter", start: 2.9 },
+  { kind: "desk", x: -262, y: 318, name: firstHub.otherDesktop, agent: "builder", start: 3.7 },
+  { kind: "cloud", x: -345, y: 0, name: firstHub.cloudVm, agent: "releaser", start: 4.5 },
+  { kind: "note", x: -262, y: -318, name: firstHub.otherLaptop, agent: "explorer", start: 5.3 },
 ];
 
 const TRAVELER = 3;
@@ -207,7 +208,7 @@ export function hub(t: number, clock: number, calm: boolean): Shape[] {
             spoke.x,
             spoke.y,
             SPOKE,
-            swapped ? "Notebook" : spoke.name,
+            swapped ? firstHub.laptop() : spoke.name(),
             swapped ? noteDone : deskDone,
             seen * turnover,
           )
@@ -216,7 +217,7 @@ export function hub(t: number, clock: number, calm: boolean): Shape[] {
             spoke.x,
             spoke.y,
             SPOKE,
-            spoke.name,
+            spoke.name(),
             wrapped(((clock - spoke.start) / (20 + index)) * 1.02 + 0.08),
             seen,
           )),
@@ -229,7 +230,7 @@ export function hub(t: number, clock: number, calm: boolean): Shape[] {
       0,
       0,
       CENTRE,
-      swapped ? "Desktop" : "Notebook",
+      swapped ? firstHub.desktop() : firstHub.laptop(),
       swapped ? deskDone : noteDone,
       here,
     ),
@@ -239,7 +240,7 @@ export function hub(t: number, clock: number, calm: boolean): Shape[] {
     const top = v + (CENTRE * 0.56 + 30) * stage.zoom + 18;
     shapes.push(
       rect(u - 62, top, 124, 24, 12, "live", here),
-      text(u, top + 16.5, 13, "onLive", "Você está aqui", { weight: 700, alpha: here }),
+      text(u, top + 16.5, 13, "onLive", firstHub.youAreHere(), { weight: 700, alpha: here }),
     );
   }
   return shapes;

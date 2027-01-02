@@ -38,7 +38,8 @@ for place in "mac-home $root/alheio" "windows-home $data/windows-home/projeto"; 
 done
 before=$(others)
 
-prove || fail "a prova falhou com agentes alheios a trabalhar"
+said=$(prove | tee /dev/stderr) || fail "a prova falhou com agentes alheios a trabalhar"
+grep -qF "a pasta padrão era nova: a confiança foi pedida, e só dessa vez" <<<"$said" || fail "numa pasta padrão nova, a Bridge não pediu a confiança"
 [ "$(others)" = "$before" ] || fail "um agente alheio mudou, ou ficou um agente da prova"
 
 opened=$(on mac-home "$root/alheio" --bg --name que-acaba "oi")

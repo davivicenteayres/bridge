@@ -18,10 +18,10 @@ struct MenuBarPanel: View {
             }
 
             if let m = model.status?.windowsMemory {
-                LabeledContent("RAM livre", value: "\(Format.gb(m.freeBytes)) de \(Format.gbWhole(m.totalBytes))")
+                LabeledContent(Words.MenuBar.memory, value: Words.MenuBar.freeOf(free: Format.gb(m.freeBytes), total: Format.gbWhole(m.totalBytes)))
             }
             if model.mode == .code, model.windowsSessions != nil {
-                LabeledContent("Agentes", value: "\(model.windowsAgents.count) em segundo plano")
+                LabeledContent(Words.Tabs.agents, value: Words.MenuBar.background(total: "\(model.windowsAgents.count)"))
             }
 
             if let run = model.modeRun {
@@ -31,8 +31,8 @@ struct MenuBarPanel: View {
                     Text(confirmText(confirm))
                         .scaledFont(.callout)
                     HStack {
-                        Button("Cancelar") { confirmGame = nil }.buttonStyle(.glass)
-                        Button("Confirmar") {
+                        Button(Words.MenuBar.cancel) { confirmGame = nil }.buttonStyle(.glass)
+                        Button(Words.MenuBar.confirm) {
                             model.switchMode(to: confirm); confirmGame = nil
                         }
                         .buttonStyle(.glassProminent).tint(Tone.alert)
@@ -43,19 +43,27 @@ struct MenuBarPanel: View {
             }
 
             ThemeLine()
+            if let inSight = host?.inSight { Text(inSight).scaledFont(.callout).fixedSize(horizontal: false, vertical: true) }
+            if let asked = host?.account?.vouching, !asked.isOver {
+                Button(Words.Waits.title) {
+                    openWindow(id: "main")
+                    NSApp.activate()
+                }
+                .buttonStyle(.glassProminent)
+            }
             if host?.answersOthers == true {
-                Text(SettingsTexts.leavesOthers)
+                Text(Words.SettingsPage.leavesOthers)
                     .scaledFont(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
-                Button("Abrir a Bridge") {
+                Button(Words.MenuBar.open) {
                     openWindow(id: "main")
                     NSApp.activate()
                 }
                 Spacer()
-                Button("Sair") { NSApp.terminate(nil) }
+                Button(Words.MenuBar.quit) { NSApp.terminate(nil) }
             }
             .buttonStyle(.borderless)
         }
@@ -65,17 +73,17 @@ struct MenuBarPanel: View {
 
     private func confirmText(_ target: ModeTarget) -> String {
         target == .game(now: true)
-            ? "Liberar o Windows agora? Os agentes param no meio do que estiverem fazendo."
-            : "Liberar o Windows? Os agentes esperam terminar o que estão fazendo (até \(BridgeConfig().turnWaitMinutes) min). Se alguém não terminar, a Bridge pergunta antes de parar."
+            ? Words.MenuBar.askNow
+            : Words.MenuBar.ask(minutes: "\(BridgeConfig().turnWaitMinutes)")
     }
 
     private var modeTitle: String {
         switch model.mode {
-        case .code: "Windows trabalhando"
-        case .game: "Windows livre"
-        case .offline: "Windows fora do ar"
-        case .unknown: "Estado desconhecido"
-        case nil: "Procurando o Windows…"
+        case .code: Words.MenuBar.working
+        case .game: Words.MenuBar.free
+        case .offline: Words.MenuBar.away
+        case .unknown: Words.MenuBar.unknown
+        case nil: Words.MenuBar.looking
         }
     }
 }

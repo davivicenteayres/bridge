@@ -223,7 +223,13 @@ mod tests {
     #[tokio::test]
     async fn the_demo_stuck_crossing_reaches_the_reading_through_the_source() {
         let link = Arc::new(Link::default());
-        let stuck = mac_source(Some(DemoMac { stuck: true }), Arc::clone(&link));
+        let stuck = mac_source(
+            Some(DemoMac {
+                stuck: true,
+                ..DemoMac::default()
+            }),
+            Arc::clone(&link),
+        );
         let read = stuck.read().await.map(|reading| reading.stuck);
         assert_eq!(read, Ok(Some(vec![DemoMac::stuck_crossing()])));
         let calm = mac_source(Some(DemoMac::default()), Arc::clone(&link));

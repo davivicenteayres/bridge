@@ -1,0 +1,782 @@
+{
+  "modeStep": {
+    "reach": {
+      "pt": "Alcançar o Windows",
+      "en": "Reach Windows"
+    },
+    "list": {
+      "pt": "Ver os agentes abertos",
+      "en": "Look at the running agents"
+    },
+    "wait": {
+      "pt": "Esperar os turnos acabarem",
+      "en": "Wait for the agents to finish what they are doing"
+    },
+    "stop": {
+      "pt": "Parar os agentes",
+      "en": "Pause the agents"
+    },
+    "free": {
+      "pt": "Liberar a memória do Windows",
+      "en": "Free the memory on Windows"
+    },
+    "resume": {
+      "pt": "Retomar os agentes",
+      "en": "Resume the agents"
+    }
+  },
+  "modeRun": {
+    "canceled": {
+      "pt": "Cancelado: nenhum agente foi parado",
+      "en": "Canceled: no agent was paused"
+    },
+    "isBack": {
+      "pt": "O Windows voltou ao trabalho.",
+      "en": "Windows is back at work."
+    },
+    "back": {
+      "pt": "O Windows voltou ao trabalho",
+      "en": "Windows resumed"
+    },
+    "notReached": {
+      "pt": "Não alcancei o Windows",
+      "en": "Bridge couldn't reach Windows"
+    },
+    "noStore": {
+      "pt": "Esta Bridge não tem onde guardar os agentes estacionados",
+      "en": "Bridge has nowhere to keep the paused agents"
+    },
+    "nobodyParked": {
+      "pt": "Nenhum agente estava estacionado",
+      "en": "No agents were paused"
+    },
+    "already": {
+      "pt": "já estava rodando: {agent}",
+      "en": "was already running: {agent}"
+    },
+    "resumed": {
+      "pt": "retomado: {agent}",
+      "en": "resumed: {agent}"
+    },
+    "justCanceled": {
+      "pt": "Cancelado",
+      "en": "Canceled"
+    },
+    "of": {
+      "pt": "{back} de {total}",
+      "en": "{back} of {total}"
+    },
+    "counts": {
+      "pt": "{running} rodando, {sleeping} dormindo",
+      "en": "{running} running, {sleeping} sleeping"
+    },
+    "unchecked": {
+      "pt": "Parei os agentes, mas não consegui conferir se ficaram parados: {why}",
+      "en": "The agents were paused, but Bridge couldn't check that they stayed that way: {why}"
+    },
+    "wokenBy": {
+      "pt": "O Windows não ficou livre: outro programa voltou a ligar {agents}",
+      "en": "Not everything on Windows is paused: another program started {agents} again"
+    },
+    "memory": {
+      "pt": " · {free} livres de {total}",
+      "en": " · {free} free of {total}"
+    },
+    "now": {
+      "pt": "Desligando agora, sem esperar",
+      "en": "Pausing now, without waiting"
+    },
+    "nobodyRuns": {
+      "pt": "Nenhum agente rodando",
+      "en": "No agents running"
+    },
+    "busy": {
+      "pt": "ainda trabalhando: {agents}",
+      "en": "still working: {agents}"
+    },
+    "nobodyStopped": {
+      "pt": "Ninguém foi parado",
+      "en": "No agent was paused"
+    },
+    "nobodyOpen": {
+      "pt": "Nenhum agente aberto",
+      "en": "No agents running"
+    },
+    "mayWake": {
+      "pt": "{agents} na lista do Claude: outro programa ainda pode acordar",
+      "en": "{agents}: still in Claude Code's list, so another program could wake them"
+    },
+    "stopped": {
+      "pt": "{total} parados",
+      "en": "{total} paused"
+    },
+    "unreachable": {
+      "pt": "Não alcancei o Windows. Ele está ligado e na mesma rede de casa?",
+      "en": "Bridge couldn't reach Windows. Is it on and on the same network?"
+    },
+    "tookLong": {
+      "pt": "{what} passou do tempo",
+      "en": "{what} took too long"
+    },
+    "exited": {
+      "pt": "{what} saiu com erro {code}",
+      "en": "{what} ended with error {code}"
+    },
+    "notBack": {
+      "pt": "{total} agente(s) não voltaram; ficam guardados pra tentar de novo",
+      "en": "{total} agent(s) didn't resume; they are kept so you can try again"
+    },
+    "backWith": {
+      "pt": "O Windows voltou ao trabalho: {total} agente(s) retomados",
+      "en": "Windows resumed: {total} agent(s) back"
+    },
+    "freeWith": {
+      "pt": "O Windows está livre · {total} agente(s) guardados",
+      "en": "Everything on Windows is paused · {total} agent(s) kept"
+    },
+    "noHistory": {
+      "pt": "não gravei o histórico: {why}",
+      "en": "the history wasn't saved: {why}"
+    }
+  },
+  "parking": {
+    "parkingMac": {
+      "pt": "Estacionando os agentes do Mac…",
+      "en": "Pausing the agents on your Mac…"
+    },
+    "nobodyOnMac": {
+      "pt": "Nenhum agente rodando no Mac.",
+      "en": "No agents running on your Mac."
+    },
+    "resumingMac": {
+      "pt": "Retomando os agentes do Mac…",
+      "en": "Resuming the agents on your Mac…"
+    },
+    "someBack": {
+      "pt": "{done} de {total} voltaram; {left} não.",
+      "en": "{done} of {total} resumed; {left} didn't."
+    },
+    "endOfDay": {
+      "pt": "FIM DO DIA",
+      "en": "END OF THE DAY"
+    },
+    "endOfDayPlain": {
+      "pt": "Fim do dia",
+      "en": "End of the day"
+    },
+    "resume": {
+      "pt": "Retomar",
+      "en": "Resume"
+    },
+    "onlyMac": {
+      "pt": "Desligar só o Mac",
+      "en": "Pause only your Mac"
+    },
+    "all": {
+      "pt": "Desligar tudo",
+      "en": "Pause all"
+    },
+    "askOnlyMac": {
+      "pt": "Desligar só os agentes deste Mac?",
+      "en": "Pause only the agents on this Mac?"
+    },
+    "askAll": {
+      "pt": "Desligar todos os agentes?",
+      "en": "Pause all agents?"
+    },
+    "now": {
+      "pt": "Desligar agora, sem esperar",
+      "en": "Pause now, without waiting"
+    },
+    "runningOnMac": {
+      "pt": "{running} neste Mac",
+      "en": "{running} on this Mac"
+    },
+    "runningOnWindows": {
+      "pt": "{running} neste Windows",
+      "en": "{running} on this Windows computer"
+    },
+    "nobody": {
+      "pt": "Nenhum agente rodando",
+      "en": "No agents running"
+    },
+    "onlyMacKeeps": {
+      "pt": "\"Desligar só o Mac\" desliga só os daqui. Os do Windows continuam.",
+      "en": "“Pause only your Mac” pauses only the agents here. The ones on Windows keep running."
+    },
+    "onlyMacAway": {
+      "pt": "O Windows está ligado pela internet: \"Desligar só o Mac\" desliga só os daqui, e os do Windows continuam.",
+      "en": "Windows is linked over the internet: “Pause only your Mac” pauses only the agents here, and the ones on Windows keep running."
+    },
+    "windowsFree": {
+      "pt": "Windows livre",
+      "en": "Windows: all paused"
+    },
+    "windowsSilent": {
+      "pt": "Windows sem resposta",
+      "en": "Windows: no answer"
+    },
+    "macSilent": {
+      "pt": "Mac sem resposta",
+      "en": "Mac: no answer"
+    },
+    "how": {
+      "pt": "\"Desligar tudo\" estaciona cada um num ponto seguro, e \"Retomar\" traz de volta.",
+      "en": "“Pause all” pauses each one at a safe point, and “Resume” brings them back."
+    },
+    "onMac": {
+      "pt": "No Mac: {agents}.",
+      "en": "On your Mac: {agents}."
+    },
+    "onWindows": {
+      "pt": "No Windows: {agents}, e o Windows fica livre.",
+      "en": "On Windows: {agents}. Everything there is paused."
+    },
+    "windowsGoesOn": {
+      "pt": "Os agentes do Windows continuam.",
+      "en": "The agents on Windows keep running."
+    },
+    "windowsAway": {
+      "pt": "O Windows está ligado pela internet, e os agentes de lá continuam.",
+      "en": "Windows is linked over the internet, and its agents keep running."
+    },
+    "macAway": {
+      "pt": "O Mac está ligado pela internet, e os agentes de lá continuam.",
+      "en": "Your Mac is linked over the internet, and its agents keep running."
+    },
+    "macQuiet": {
+      "pt": "O Mac não responde, então ele fica como está.",
+      "en": "Your Mac isn't responding, so it stays as it is."
+    },
+    "inBackground": {
+      "pt": "São os agentes em segundo plano (claude --bg).",
+      "en": "These are the background agents (claude --bg)."
+    },
+    "terminals": {
+      "pt": "Ficam ligados os abertos num terminal: {agents}.",
+      "en": "The ones open in a terminal keep running: {agents}."
+    },
+    "picksUp": {
+      "pt": "O \"Retomar\" traz cada um de volta de onde parou.",
+      "en": "“Resume” brings each one back where it left off."
+    },
+    "finishing": {
+      "pt": "terminando o turno",
+      "en": "finishing its task"
+    },
+    "returning": {
+      "pt": "voltando…",
+      "en": "resuming…"
+    },
+    "stopping": {
+      "pt": "parando…",
+      "en": "pausing…"
+    },
+    "parked": {
+      "pt": "estacionado",
+      "en": "paused"
+    },
+    "mayWake": {
+      "pt": "estacionado, mas outro programa ainda pode acordar",
+      "en": "paused, but another program could still wake it"
+    },
+    "isBack": {
+      "pt": "voltou",
+      "en": "resumed"
+    },
+    "macIsBack": {
+      "pt": "O Mac voltou do \"Desligar tudo\".",
+      "en": "The Mac is back from “Pause all”."
+    },
+    "stillWorking": {
+      "pt": "Ainda está trabalhando. Ficou ligado.",
+      "en": "It is still working. It keeps running."
+    },
+    "leftOn": {
+      "pt": "Ficou ligado.",
+      "en": "It keeps running."
+    },
+    "goneMeanwhile": {
+      "pt": "Já não estava aberto quando a espera acabou.",
+      "en": "It was no longer running when the wait ended."
+    },
+    "canceled": {
+      "pt": "Cancelado. Ficou ligado.",
+      "en": "Canceled. It keeps running."
+    },
+    "openedOne": {
+      "pt": "{agent} abriu enquanto isso e continua ligado.",
+      "en": "{agent} started in the meantime and keeps running."
+    },
+    "openedMany": {
+      "pt": "{agents} abriram enquanto isso e continuam ligados.",
+      "en": "{agents} started in the meantime and keep running."
+    },
+    "notFound": {
+      "pt": "Não achei o agente em segundo plano dele. Ficou como estava.",
+      "en": "Its background agent wasn't found. It stays as it was."
+    },
+    "notStopped": {
+      "pt": "Não consegui parar ({why}). Ficou ligado.",
+      "en": "Bridge couldn't pause it ({why}). It keeps running."
+    },
+    "unchecked": {
+      "pt": "Parei, mas não consegui conferir se ficou parado: {why}",
+      "en": "It was paused, but Bridge couldn't check that it stayed that way: {why}"
+    },
+    "woken": {
+      "pt": "Outro programa voltou a ligar. Ficou ligado.",
+      "en": "Another program started it again. It keeps running."
+    },
+    "it": {
+      "pt": "Ele {what}.",
+      "en": "It {what}."
+    },
+    "withoutOptions": {
+      "pt": "voltou sem as opções dele: confira o modelo e as permissões",
+      "en": "came back without its options: check the model and the permissions"
+    },
+    "safePoint": {
+      "pt": "{opening} Você foi parado num ponto seguro e voltou de onde estava: confira se ficou algo pela metade.",
+      "en": "{opening} You were paused at a safe point and are back where you were: check if anything was left half done."
+    },
+    "windowsUnknown": {
+      "pt": "O Windows não respondeu, então não sei quem está estacionado lá ({why}).",
+      "en": "Windows didn't answer, so it isn't known which agents are paused there ({why})."
+    },
+    "recordUnread": {
+      "pt": "Não consegui ler o diário de quem está estacionado ({path}); nada foi retomado.",
+      "en": "Bridge couldn't read the record of paused agents ({path}), so nothing was resumed."
+    },
+    "recordUnwritten": {
+      "pt": "Não consegui gravar o diário de quem está estacionado ({path}).",
+      "en": "Bridge couldn't save the record of paused agents ({path})."
+    },
+    "recordPlace": {
+      "pt": "o diário de quem está estacionado no Windows",
+      "en": "the record of paused agents on Windows"
+    },
+    "notBuilt": {
+      "pt": "não consegui montar o pedido pro Windows",
+      "en": "Bridge couldn't build the request for Windows"
+    },
+    "noConnection": {
+      "pt": "sem conexão",
+      "en": "no connection"
+    },
+    "tookLong": {
+      "pt": "passou do tempo",
+      "en": "it took too long"
+    },
+    "agent": {
+      "pt": "agente",
+      "en": "agent"
+    },
+    "parkedMac": {
+      "one": {
+        "pt": "{count} agente estacionado no Mac",
+        "en": "{count} agent paused on your Mac"
+      },
+      "other": {
+        "pt": "{count} agentes estacionados no Mac",
+        "en": "{count} agents paused on your Mac"
+      }
+    },
+    "parkedWindows": {
+      "one": {
+        "pt": "{count} agente estacionado no Windows",
+        "en": "{count} agent paused on Windows"
+      },
+      "other": {
+        "pt": "{count} agentes estacionados no Windows",
+        "en": "{count} agents paused on Windows"
+      }
+    },
+    "someParked": {
+      "pt": "{done} de {total} estacionados no Mac; {left}.",
+      "en": "{done} of {total} paused on your Mac; {left}."
+    },
+    "left": {
+      "one": {
+        "pt": "{count} ficou ligado",
+        "en": "{count} keeps running"
+      },
+      "other": {
+        "pt": "{count} ficaram ligados",
+        "en": "{count} keep running"
+      }
+    },
+    "backOnMac": {
+      "one": {
+        "pt": "{count} agente voltou no Mac.",
+        "en": "{count} agent resumed on your Mac."
+      },
+      "other": {
+        "pt": "{count} agentes voltaram no Mac.",
+        "en": "{count} agents resumed on your Mac."
+      }
+    },
+    "running": {
+      "one": {
+        "pt": "{count} agente rodando",
+        "en": "{count} agent running"
+      },
+      "other": {
+        "pt": "{count} agentes rodando",
+        "en": "{count} agents running"
+      }
+    },
+    "openStay": {
+      "one": {
+        "pt": "O que está aberto num terminal fica como está.",
+        "en": "The one open in a terminal stays as it is."
+      },
+      "other": {
+        "pt": "Os {count} abertos num terminal ficam como estão.",
+        "en": "The {count} open in a terminal stay as they are."
+      }
+    },
+    "oneOpenStays": {
+      "pt": "O aberto num terminal fica como está.",
+      "en": "The one open in a terminal stays as it is."
+    },
+    "terminalLeft": {
+      "one": {
+        "pt": "{count} agente aberto num terminal ficou ligado.",
+        "en": "{count} agent open in a terminal keeps running."
+      },
+      "other": {
+        "pt": "{count} agentes abertos num terminal ficaram ligados.",
+        "en": "{count} agents open in a terminal keep running."
+      }
+    }
+  },
+  "dayEnd": {
+    "hello": {
+      "pt": "Esperando o Windows Hello pro pedido ao Mac…",
+      "en": "Waiting for Windows Hello to ask your Mac…"
+    },
+    "macAccepted": {
+      "pt": "O Mac aceitou.",
+      "en": "Your Mac accepted."
+    },
+    "onlyWindows": {
+      "pt": "Liberar só o Windows",
+      "en": "Pause only Windows"
+    },
+    "askOnlyWindows": {
+      "pt": "Liberar só o Windows?",
+      "en": "Pause only Windows?"
+    },
+    "freeNow": {
+      "pt": "Liberar agora",
+      "en": "Pause now"
+    },
+    "awayHow": {
+      "pt": "O Mac está ligado pela internet: \"Liberar só o Windows\" desliga só os daqui, e os do Mac continuam.",
+      "en": "Your Mac is linked over the internet: “Pause only Windows” pauses only the agents here, and the ones on your Mac keep running."
+    },
+    "silentHow": {
+      "pt": "O Mac não responde: \"Liberar só o Windows\" desliga só os daqui, e o Mac fica como está.",
+      "en": "Your Mac isn't responding: “Pause only Windows” pauses only the agents here, and your Mac stays as it is."
+    },
+    "macFirst": {
+      "pt": "Primeiro o Mac pede o Windows Hello. Se você recusar, ou se o Mac disser não, nada muda em lado nenhum.",
+      "en": "Your Mac asks for Windows Hello first. If you decline, or your Mac says no, nothing changes anywhere."
+    },
+    "unknown": {
+      "pt": "A Bridge respondeu num formato que a tela não conhece.",
+      "en": "Bridge got an answer this screen can't read."
+    },
+    "resumesWindows": {
+      "pt": "Retomando os do Windows…",
+      "en": "Resuming the agents on Windows…"
+    },
+    "freesWindows": {
+      "pt": "Liberando só o Windows…",
+      "en": "Pausing only Windows…"
+    },
+    "resumesBoth": {
+      "pt": "Retomando: o Mac primeiro, depois o Windows…",
+      "en": "Resuming: your Mac first, then Windows…"
+    },
+    "pausesBoth": {
+      "pt": "Desligando: o Mac primeiro, depois o Windows…",
+      "en": "Pausing: your Mac first, then Windows…"
+    },
+    "unseen": {
+      "pt": "Não consegui ver os agentes deste Windows. Liberar mesmo assim?",
+      "en": "Bridge couldn't see the agents on this computer. Pause anyway?"
+    },
+    "isFree": {
+      "pt": "O Windows está livre.",
+      "en": "Everything on Windows is paused."
+    },
+    "noText": {
+      "pt": "erro sem texto",
+      "en": "an error without details"
+    },
+    "oddState": {
+      "pt": "O núcleo mandou o estado do Windows numa forma que a tela não conhece.",
+      "en": "Bridge got the state of Windows in a form this screen can't read."
+    },
+    "counting": {
+      "pt": "Contando os agentes daqui antes de liberar.",
+      "en": "Counting the agents here before pausing."
+    },
+    "freeKept": {
+      "one": {
+        "pt": "O Windows está livre · {count} agente guardado.",
+        "en": "Everything on Windows is paused · {count} agent kept."
+      },
+      "other": {
+        "pt": "O Windows está livre · {count} agentes guardados.",
+        "en": "Everything on Windows is paused · {count} agents kept."
+      }
+    },
+    "seeing": {
+      "pt": "Vendo se o Windows está livre…",
+      "en": "Checking if Windows is paused…"
+    }
+  },
+  "stillWorking": {
+    "wait": {
+      "pt": "Esperar mais",
+      "en": "Keep waiting"
+    },
+    "stop": {
+      "pt": "Parar mesmo assim",
+      "en": "Pause anyway"
+    },
+    "keep": {
+      "pt": "Deixar ligado",
+      "en": "Keep running"
+    },
+    "cost": {
+      "pt": "\"{button}\" para todos agora, e o que estiver no meio se perde.",
+      "en": "“{button}” pauses them all now, and whatever is half done is lost."
+    },
+    "macNot": {
+      "pt": "O Mac ainda não desligou: {reason}. Nenhum agente do Mac foi parado.",
+      "en": "Your Mac isn't paused yet: {reason}. No agent on your Mac was paused."
+    },
+    "windowsNot": {
+      "pt": "O Windows ainda não está livre: {reason}. Nenhum agente do Windows foi parado.",
+      "en": "Windows isn't paused yet: {reason}. No agent on Windows was paused."
+    },
+    "slowOne": {
+      "pt": "{agents} continua trabalhando depois de {time}",
+      "en": "{agents} is still working after {time}"
+    },
+    "slowMany": {
+      "pt": "{agents} continuam trabalhando depois de {time}",
+      "en": "{agents} are still working after {time}"
+    },
+    "unread": {
+      "pt": "passaram {time} e não consegui ver se os agentes terminaram",
+      "en": "{time} passed and Bridge couldn't see if the agents finished"
+    },
+    "changedOne": {
+      "pt": "{agents} começou a trabalhar depois da pergunta",
+      "en": "{agents} started working after the question"
+    },
+    "changedMany": {
+      "pt": "{agents} começaram a trabalhar depois da pergunta",
+      "en": "{agents} started working after the question"
+    },
+    "andSeconds": {
+      "pt": "{minutes} min e {seconds} s",
+      "en": "{minutes} min {seconds} s"
+    },
+    "and": {
+      "pt": "{head} e {last}",
+      "en": "{head} and {last}"
+    }
+  },
+  "menuBar": {
+    "memory": {
+      "pt": "RAM livre",
+      "en": "Free memory"
+    },
+    "cancel": {
+      "pt": "Cancelar",
+      "en": "Cancel"
+    },
+    "confirm": {
+      "pt": "Confirmar",
+      "en": "Confirm"
+    },
+    "open": {
+      "pt": "Abrir a Bridge",
+      "en": "Open Bridge"
+    },
+    "quit": {
+      "pt": "Sair",
+      "en": "Quit"
+    },
+    "background": {
+      "pt": "{total} em segundo plano",
+      "en": "{total} in the background"
+    },
+    "askNow": {
+      "pt": "Liberar o Windows agora? Os agentes param no meio do que estiverem fazendo.",
+      "en": "Pause all on Windows now? The agents stop in the middle of what they are doing."
+    },
+    "ask": {
+      "pt": "Liberar o Windows? Os agentes esperam terminar o que estão fazendo (até {minutes} min). Se alguém não terminar, a Bridge pergunta antes de parar.",
+      "en": "Pause all on Windows? The agents finish what they are doing first (up to {minutes} min). If one doesn't finish, Bridge asks before stopping it."
+    },
+    "working": {
+      "pt": "Windows trabalhando",
+      "en": "Windows is working"
+    },
+    "free": {
+      "pt": "Windows livre",
+      "en": "Windows: all paused"
+    },
+    "away": {
+      "pt": "Windows fora do ar",
+      "en": "Windows is offline"
+    },
+    "unknown": {
+      "pt": "Estado desconhecido",
+      "en": "Unknown state"
+    },
+    "looking": {
+      "pt": "Procurando o Windows…",
+      "en": "Looking for Windows…"
+    },
+    "resuming": {
+      "pt": "Religando o Windows",
+      "en": "Resuming Windows"
+    },
+    "freeing": {
+      "pt": "Liberando o Windows",
+      "en": "Pausing all on Windows"
+    },
+    "freeOf": {
+      "pt": "{free} de {total}",
+      "en": "{free} of {total}"
+    }
+  },
+  "leaving": {
+    "moving": {
+      "pt": "Um agente está mudando de computador",
+      "en": "An agent is moving right now"
+    },
+    "movingWhy": {
+      "pt": "Se você sair agora, a mudança para no meio, e a Bridge só a resolve quando abrir de novo.",
+      "en": "If you quit now, the move stops halfway, and Bridge only sorts it out when you open it again."
+    },
+    "wait": {
+      "pt": "Esperar",
+      "en": "Wait"
+    },
+    "anyway": {
+      "pt": "Sair mesmo assim",
+      "en": "Quit anyway"
+    },
+    "unseen": {
+      "pt": "Os seus outros computadores deixam de ver este",
+      "en": "Your other computers will stop seeing this one"
+    },
+    "unseenWhy": {
+      "pt": "Eles voltam a vê-lo quando a Bridge abrir. Para continuar à vista, feche só a janela: a Bridge fica na barra de menus.",
+      "en": "They see it again when you open Bridge. To stay visible, just close the window: Bridge stays in the menu bar."
+    },
+    "toApplications": {
+      "pt": "Arraste a Bridge para Aplicativos",
+      "en": "Drag Bridge to Applications"
+    },
+    "toApplicationsWhy": {
+      "pt": "Aberta daqui, ela não consegue se atualizar nem abrir com o Mac. Arraste o ícone para a pasta Aplicativos e abra a Bridge de lá.",
+      "en": "From here, Bridge can't update itself or open with your Mac. Drag its icon to the Applications folder and open it from there."
+    }
+  },
+  "frame": {
+    "discardAsk": {
+      "pt": "Descartar as alterações em {what}?",
+      "en": "Discard the changes in {what}?"
+    },
+    "discard": {
+      "pt": "Descartar",
+      "en": "Discard"
+    },
+    "keepEditing": {
+      "pt": "Continuar editando",
+      "en": "Keep editing"
+    },
+    "lost": {
+      "pt": "O que você mudou e não salvou se perde.",
+      "en": "Anything you changed and didn't save is lost."
+    },
+    "refresh": {
+      "pt": "Atualizar",
+      "en": "Refresh"
+    },
+    "refreshHelp": {
+      "pt": "Olhar os computadores agora",
+      "en": "Check the computers now"
+    },
+    "tabs": {
+      "pt": "Abas",
+      "en": "Tabs"
+    },
+    "demo": {
+      "pt": "Demonstração",
+      "en": "Demo"
+    },
+    "connected": {
+      "pt": "Windows · conectado",
+      "en": "Windows · connected"
+    },
+    "offline": {
+      "pt": "Windows · fora do ar",
+      "en": "Windows · offline"
+    },
+    "searching": {
+      "pt": "Windows · procurando…",
+      "en": "Windows · searching…"
+    },
+    "minimize": {
+      "pt": "Minimizar a janela",
+      "en": "Minimize the window"
+    },
+    "maximize": {
+      "pt": "Maximizar a janela",
+      "en": "Maximize the window"
+    },
+    "restore": {
+      "pt": "Restaurar a janela",
+      "en": "Restore the window"
+    },
+    "close": {
+      "pt": "Fechar a janela",
+      "en": "Close the window"
+    },
+    "youAreHere": {
+      "pt": "{computer}: você está aqui",
+      "en": "{computer}: you are here"
+    },
+    "copied": {
+      "pt": "Copiei o comando {command}. Cole no terminal do Windows pra ver o agente {agent}.",
+      "en": "The command {command} was copied. Paste it in the Windows terminal to see the agent {agent}."
+    },
+    "demoOpens": {
+      "pt": "Na demonstração nada abre. No app de verdade, o agente {agent} abriria no terminal padrão.",
+      "en": "Nothing opens in the demo. In the real app, the agent {agent} would open in the default terminal."
+    },
+    "demoFocus": {
+      "pt": "Na demonstração nenhuma janela muda. No app de verdade, o terminal desse agente viria pra frente.",
+      "en": "No window changes in the demo. In the real app, this agent's terminal would come to the front."
+    },
+    "started": {
+      "pt": "O agente {agent} abriu em segundo plano no {computer}.",
+      "en": "The agent {agent} started in the background on {computer}."
+    },
+    "demoNothing": {
+      "pt": "Na demonstração nada abre.",
+      "en": "Nothing opens in the demo."
+    }
+  }
+}

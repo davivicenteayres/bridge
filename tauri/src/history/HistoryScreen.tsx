@@ -1,8 +1,9 @@
 import { Glass, Page } from "../shell/Glass.tsx";
 import { PauseCircle } from "../shell/Icons.tsx";
 import { ReturnIcon } from "../shell/StateIcon.tsx";
+import { pastPauses } from "../words/history.ts";
 import {
-  stateWords,
+  stateTints,
   summaryOf,
   summaryTint,
   titleOf,
@@ -11,20 +12,18 @@ import {
   type HistoryState,
 } from "./history.ts";
 
-const subtitle = "Cada vez que o Windows foi liberado, quem estava rodando e quem voltou";
-
 function Agent({ line }: { line: HistoryLine }) {
-  const words = stateWords[line.state];
+  const tint = stateTints[line.state];
   return (
     <li className="history-agent" title={`claude --resume ${line.sessionId}`}>
-      <span className={`history-mark ${words.tint}`} aria-hidden="true">
+      <span className={`history-mark ${tint}`} aria-hidden="true">
         <ReturnIcon state={line.state} />
       </span>
       <span className="history-who">
         <b>{line.name}</b>
         <small className="secondary">{line.project}</small>
       </span>
-      <small className={`history-state ${words.tint}`}>{words.label}</small>
+      <small className={`history-state ${tint}`}>{pastPauses[line.state]()}</small>
     </li>
   );
 }
@@ -39,7 +38,7 @@ function Card({ card, now }: { card: HistoryCard; now: Date }) {
         <span className={`history-summary ${summaryTint(card)}`}>{summaryOf(card)}</span>
       </header>
       {card.agents.length === 0 ? (
-        <p className="secondary">Nenhum agente rodava</p>
+        <p className="secondary">{pastPauses.noneRan()}</p>
       ) : (
         <ul className="history-agents">
           {card.agents.map((line) => (
@@ -55,10 +54,10 @@ export function HistoryScreen({ history, onMac }: { history: HistoryState; onMac
   if (history.state !== "seen") {
     const lines =
       history.state === "looking"
-        ? [{ text: subtitle }, { text: "Lendo o histórico…" }]
-        : [{ text: subtitle }, { text: history.why, problem: true }];
+        ? [{ text: pastPauses.about() }, { text: pastPauses.reading() }]
+        : [{ text: pastPauses.about() }, { text: history.why, problem: true }];
     return (
-      <Page title="Histórico" lines={lines}>
+      <Page title={pastPauses.title()} lines={lines}>
         {null}
       </Page>
     );
@@ -66,19 +65,17 @@ export function HistoryScreen({ history, onMac }: { history: HistoryState; onMac
   const { sessions, problems } = history.history;
   const now = history.now;
   const lines = [
-    { text: subtitle },
+    { text: pastPauses.about() },
     ...problems.map((problem) => ({ text: problem, problem: true })),
   ];
   return (
-    <Page title="Histórico" lines={lines}>
+    <Page title={pastPauses.title()} lines={lines}>
       {sessions.length === 0 ? (
-        <Glass className="history-empty" label="O Windows ainda não foi liberado nenhuma vez">
-          <b>O Windows ainda não foi liberado nenhuma vez</b>
-          {onMac ? (
-            <p className="secondary">Aparece aqui cada vez que ele for liberado.</p>
-          ) : (
-            <p className="secondary">Aparece aqui cada vez que ele for liberado pela Bridge.</p>
-          )}
+        <Glass className="history-empty" label={pastPauses.none()}>
+          <b>{pastPauses.none()}</b>
+          <p className="secondary">
+            {onMac ? pastPauses.showsHere() : pastPauses.showsHereByBridge()}
+          </p>
         </Glass>
       ) : (
         <div className="history-list">
