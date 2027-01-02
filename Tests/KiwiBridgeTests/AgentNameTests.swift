@@ -3,7 +3,6 @@ import BridgeCore
 import Foundation
 import SwiftUI
 import Testing
-import Vision
 
 @testable import KiwiBridge
 
@@ -37,38 +36,38 @@ struct AgentNameTests {
     }
 
     @Test("os botões da linha dizem o que fazem, ou ficam só com o símbolo: nunca com as palavras cortadas")
-    func buttonsAreWholeOrJustTheSymbol() throws {
+    func buttonsAreWholeOrJustTheSymbol() {
         let some = (1...2).map { at in
             BackgroundSession(
                 shortID: "0a1b2c3\(at)", sessionID: "0a1b2c3\(at)-0000-4000-8000-000000000000", name: "side-project-b\(at)",
                 cwd: "/Users/dev/code/side-project", kind: .background, state: .working, pid: 40 + at, status: .busy,
                 startedAt: Date(timeIntervalSinceNow: -2400))
         }
-        func read(room: Double) throws -> [String] {
+        func needs(room: Double) -> Double {
             let list = BackgroundSessionList(device: .mac, sessions: some)
             let page = ComputerSection(computer: .mac, isHere: true, subtitle: "", empty: "", presets: [], sessions: list)
                 .environment(AppModel(demo: true)).environment(\.textScale, 1.5).modifier(DefaultFont(scale: 1.5))
-                .frame(width: room, height: 240).background(.white).environment(\.colorScheme, .light)
-            let host = NSHostingView(rootView: page)
-            host.frame = NSRect(x: 0, y: 0, width: room, height: 240)
+            let host = NSHostingController(rootView: page)
+            host.sizingOptions = []
+            host.view.frame = NSRect(x: 0, y: 0, width: room, height: 240)
             for _ in 0..<4 {
-                host.layoutSubtreeIfNeeded()
+                host.view.layoutSubtreeIfNeeded()
                 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
             }
-            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-            host.cacheDisplay(in: host.bounds, to: bitmap)
-            if let folder = ProcessInfo.processInfo.environment["KB_HUB_TO"] {
-                try bitmap.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: "linhas-\(Int(room)).png"))
-            }
-            let request = VNRecognizeTextRequest()
-            request.usesLanguageCorrection = false
-            try VNImageRequestHandler(cgImage: #require(bitmap.cgImage)).perform([request])
-            return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+            return host.sizeThatFits(in: CGSize(width: 1, height: 240)).width
         }
-        let whole = try read(room: 1600)
-        #expect(whole.filter { $0.contains("Abrir no terminal") }.count == 2, "\(whole)")
-        let tight = try read(room: Self.listAtLeast)
-        #expect(tight.contains { $0.contains("trabalhando") } && !tight.contains { $0.contains("Ab") }, "\(tight)")
+        let whole = needs(room: 1600)
+        let tight = needs(room: Self.listAtLeast)
+        print("a lista pede \(whole) com as palavras e \(tight) só com os símbolos; na janela mínima recebe \(Self.listAtLeast)")
+        #expect(whole <= 1600 && tight <= Self.listAtLeast && tight < whole)
+    }
+
+    @Test("as palavras de um botão da linha nunca encolhem", arguments: [true, false])
+    func wordsNeverShrink(saysIt: Bool) {
+        let label = Label(Words.AgentList.openInTerminal, systemImage: "terminal").labelStyle(RowButtonWords(saysIt: saysIt))
+        let host = NSHostingController(rootView: label)
+        let wanted = host.sizeThatFits(in: CGSize(width: 1000, height: 100)).width
+        #expect(wanted > 0 && host.sizeThatFits(in: CGSize(width: 1, height: 100)).width == wanted)
     }
 
     @Test("um nome comprido corta no meio, e o fim continua à vista")

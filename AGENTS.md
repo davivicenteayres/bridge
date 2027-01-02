@@ -20,6 +20,7 @@ The rules of this repository, for people and agents. CI checks most of them, and
 - The stand-in accounts server (`tauri/fake-accounts`) never ships in the app: CI refuses it. The same goes for the open relay (`tauri/host/examples/open_relay.rs`).
 - **Two houses** (`.github/workflows/two-houses.yml`) opens a real Windows program and a real Linux one in two separate networks and joins them. It runs when the engine, or anything it is built from, changes, and only on a CI machine. It stays out of `ci-ok`, because it installs a Linux from the internet. **When it runs, the reviewer waits for it to be green on the final commit:** `merge-pr.sh` does not.
 - Every change comes with its check. A bug is fixed with a test that failed before.
+- **A spec never waits for a test on the owner's own computers.** What virtual machines and clean machines prove is enough, once someone has read the log and seen the proof reach its end. Write down what was imitated. An error found in real use comes back as a bug.
 - **A screen change on Windows** is approved by someone who looked at the `tauri / smoke` picture of that exact commit.
 - **Weight on Windows:** memory and size stay within `scripts/regua-windows.json`. Whoever changes the baseline says why in the pull request.
 
