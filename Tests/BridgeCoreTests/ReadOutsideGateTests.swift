@@ -18,7 +18,7 @@ import Testing
             if words.first == "agents" { return Sample.list() }
             return CommandResult(exitCode: 0, stdout: "backgrounded · 7c5dcf5d · b1\n")
         }
-        return (BackgroundSessions(device: device, config: BackgroundSessionsConfig(), runner: runner), runner)
+        return (BackgroundSessions(device: device, config: BackgroundSessionsConfig.lookingOnce, runner: runner), runner)
     }
 
     static func words(_ call: CallRunner.Call, on device: SessionDevice) -> [String] {

@@ -3,6 +3,12 @@ $ErrorActionPreference = "Stop"
 if ($env:GITHUB_ACTIONS -ne "true") { throw "instala a Bridge e põe um claude imitado na pasta da pessoa: só corre no CI." }
 . (Join-Path $PSScriptRoot "windows-clear.ps1")
 . (Join-Path $PSScriptRoot "window-hands.ps1")
+Add-Type -Namespace Bridge -Name Mouse -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+'@
+$null = [Bridge.Mouse]::SetProcessDPIAware()
 $root = Split-Path $PSScriptRoot -Parent
 $place = Join-Path $env:LOCALAPPDATA "Bridge"
 $data = Join-Path $env:APPDATA "KiwiBridge"
@@ -86,6 +92,18 @@ function Open-Downloaded([string]$file) {
   throw "o instalador não abriu em $LoadSeconds s. Janelas à vista: $there"
 }
 
+function Push-WithMouse([string]$name) {
+  $found = @(Get-Elements | Where-Object { $_.Current.ClassName -ceq "Button" -and $_.Current.IsEnabled -and -not $_.Current.IsOffscreen -and "$($_.Current.Name)".Trim() -ceq $name })
+  if ($found.Count -ne 1) { throw "devia haver um botão '$name' à vista, e há $($found.Count)." }
+  $box = $found[0].Current.BoundingRectangle
+  $null = [Bridge.Mouse]::SetCursorPos([int]($box.X + $box.Width / 2), [int]($box.Y + $box.Height / 2))
+  Start-Sleep -Milliseconds 200
+  [Bridge.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+  Start-Sleep -Milliseconds 60
+  [Bridge.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+  Write-Host "rato em '$name', $([int]$box.X),$([int]$box.Y)"
+}
+
 function Install-ByHand {
   $pages = 0
   while ($pages -lt 8) {
@@ -107,22 +125,10 @@ function Install-ByHand {
       $ticked = $run[0].GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState
       if ($ticked -ne [System.Windows.Automation.ToggleState]::On) { throw "abrir a Bridge no fim devia vir marcado, e está $ticked." }
       if ($pages -lt 3) { throw "o instalador só mostrou $pages páginas." }
-      Push-Button "Finish"
-      for ($look = 1; $look -le 20 -and -not $setup.HasExited; $look++) {
-        Start-Sleep -Seconds 1
-        $setup.Refresh()
-        if ($look % 5 -eq 0) {
-          $there = @(Get-OtherWindows 0 | ForEach-Object { $_.Said }) -join ", "
-          Write-Host "instalador, $look s depois de Finish: responde $($setup.Responding), Bridge a correr $(@(Get-Process -Name bridge -ErrorAction SilentlyContinue).Count), janelas $there"
-        }
-      }
-      if (-not $setup.HasExited) {
-        Write-Host "instalador: aperto Finish outra vez"
-        Push-Button "Finish"
-      }
+      Push-WithMouse "Finish"
       return
     }
-    Push-Button $next
+    Push-WithMouse $next
     Wait-Until "a página mudar" { (@(Get-Words | Where-Object { $_ }) -join " | ") -cne $page }
   }
   throw "o instalador passou de 8 páginas sem acabar."

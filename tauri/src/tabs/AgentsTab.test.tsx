@@ -429,10 +429,7 @@ test("a running session says for how long in the Mac's words, a sleeping or park
   );
   expect(plain(page)).toContain("2 h 5 min");
   expect(page).toContain('title="Há quanto tempo este agente está rodando"');
-  expect(page.match(/session-running/g)?.length).toBe(2);
-  expect(page).toMatch(
-    /side-project-b2<\/b>.*?<span class="secondary session-running"[^>]*>–<\/span>/,
-  );
+  expect(page.match(/session-running/g)?.length).toBe(1);
 });
 
 const row = (endAction: "stop" | "remove") =>

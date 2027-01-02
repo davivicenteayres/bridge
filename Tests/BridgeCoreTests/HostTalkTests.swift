@@ -190,13 +190,13 @@ extension HostTalk {
         let shared = try JSONDecoder().decode(Shared.self, from: Self.shared())
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 82 && shared.others.count == 32)
+        #expect(news.count == 85 && shared.others.count == 32)
         #expect(
-            Array(news[34..<37]) == [
+            Array(news[37..<40]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
             ])
         #expect(
-            Array(news[39..<46]) == [
+            Array(news[42..<49]) == [
                 .ended(.accountChanged), .ended(.accountDeleted), .ended(.accountDeletedLater(at: 9)), .ended(.givenUp), .ended(.unknown),
                 .ended(.notDone(.noServer)), .ended(.notDone(.failed)),
             ])
@@ -233,10 +233,10 @@ extension HostTalk {
         #expect(vouches.map(\.count) == [2, 0] && vouches[0].map(\.request) == [4, 5] && vouches[0].map(\.on) == [there, here])
         #expect(vouches[0].map(\.joins) == [here, nil] && vouches[0].map(\.secondsLeft) == [240, 9])
         #expect(vouches[0].map(\.answered) == [false, true])
-        let waits = news[64...65].map { if case .waitsForAVouch(let wait) = $0 { wait.by } else { nil } as [HostMachine]? }
+        let waits = news[67...68].map { if case .waitsForAVouch(let wait) = $0 { wait.by } else { nil } as [HostMachine]? }
         #expect(waits == [[there], []])
-        #expect(news[66] == .ended(.vouched))
-        #expect(Array(news[67..<70]) == [.wrongNumberThere, .notVouched, .answeredElsewhere].map { .ended(.notDone($0)) })
+        #expect(news[69] == .ended(.vouched))
+        #expect(Array(news[70..<73]) == [.wrongNumberThere, .notVouched, .answeredElsewhere].map { .ended(.notDone($0)) })
         let shutOut = shared.others.compactMap { line in
             if case .forgotYou(let by) = line { by } else { nil }
         }
@@ -260,7 +260,7 @@ extension HostTalk {
             ])
         let allGone = shared.others.compactMap { if case .gone(let all) = $0 { all } else { nil } }
         #expect(allGone == [[HostGone(machine: here, isFromHere: true), HostGone(machine: there, isFromHere: false)]])
-        guard case .met(let met) = news[47] else {
+        guard case .met(let met) = news[50] else {
             Issue.record("nobody met")
             return
         }
@@ -269,12 +269,12 @@ extension HostTalk {
             .twoOthers, .onlyReceives, .wrongNumber, .otherStopped, .incomplete, .notAccepted, .moving, .needsAVouch, .tooManyTries,
             .noKey, .forgottenHere, .notOpenYet,
         ]
-        #expect([news[46], news[48], news[49]] == [.waitsForOther, .waitsForTheirYes, .ended(.joined(there))])
-        #expect(Array(news[50..<64]) == whys.map { .ended(.notDone($0)) } + [.ended(.youChanged), .ended(.computerNamed)])
+        #expect([news[49], news[51], news[52]] == [.waitsForOther, .waitsForTheirYes, .ended(.joined(there))])
+        #expect(Array(news[53..<67]) == whys.map { .ended(.notDone($0)) } + [.ended(.youChanged), .ended(.computerNamed)])
         let big: [HostNews] = [nil, 1_801_440_000].map { .isBig(HostBig(bytes: 94_371_841, slowUntil: $0)) }
         let tree = try #require(HostTree(String(repeating: "ab", count: 20)))
         #expect(
-            Array(news[70..<80]) == big + [
+            Array(news[73..<83]) == big + [
                 .ended(.moved(.arrivedStillListed(.awake))),
                 .ordersClaude(
                     HostOrdersAsked(
@@ -293,8 +293,8 @@ extension HostTalk {
                 .ended(.moved(.stayed(.noAnswer))), .ended(.notDone(.providerClosed)), .ended(.moved(.stayed(.boxFailed))), .ended(.boxFailed),
                 .ended(.done(.notDone(.kindUnknown))),
             ])
-        #expect(news[80] == .ended(.notDone(.needsUpdate)))
-        guard case .met(let newer) = news[81] else {
+        #expect(news[83] == .ended(.notDone(.needsUpdate)))
+        guard case .met(let newer) = news[84] else {
             Issue.record("the unknown one is not read")
             return
         }
@@ -304,7 +304,7 @@ extension HostTalk {
         }
         #expect(you.map(\.name) == ["Meu", nil] && you.map(\.provider) == [.github, nil] && you.map(\.hasAccountPhoto) == [true, false])
         #expect(you.map(\.photo) == [HostPhoto(pixels: Data(repeating: 7, count: 49_152)), nil])
-        guard case .ended(.account(let account)) = news[38] else {
+        guard case .ended(.account(let account)) = news[41] else {
             Issue.record("no account")
             return
         }
@@ -333,9 +333,12 @@ extension HostTalk {
         }
         #expect(list.agents.first?.shown == .needsYou && list.lastMessages.first?.ending == .lost(.stopped))
         #expect(
-            Array(news[13..<34]) == [
+            Array(news[13..<37]) == [
                 .ended(.done(.stopped(.init(stillListed: true)))),
-                .ended(.done(.opened(.init(name: "b1", withoutReading: true)))), .ended(.done(.said(.queued))),
+                .ended(.done(.opened(.init(name: "b1", withoutReading: true)))),
+                .ended(.done(.opened(.init(name: "b1", withoutReading: false, seen: .notYet)))),
+                .ended(.done(.opened(.init(name: "b1", withoutReading: false, seen: .failed)))),
+                .ended(.done(.opened(.init(name: "b1", withoutReading: false, seen: .unseen)))), .ended(.done(.said(.queued))),
                 .ended(.done(.said(.queuedBehindPermission))),
                 .ended(.done(.notDone(.presetClosed))), .ended(.done(.notDone(.noClaude))),
                 .ended(.done(.notDone(.noClaudeOnServer))), .ended(.moved(.stayed(.refused(.noClaudeOnServer)))),

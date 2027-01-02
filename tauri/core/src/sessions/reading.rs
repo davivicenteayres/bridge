@@ -84,7 +84,7 @@ mod tests {
     use crate::fake::FakeRunner;
     use crate::models::ModelList;
     use crate::presets::Preset;
-    use crate::sessions::{SessionResume, SessionStart, StartedSession, options};
+    use crate::sessions::{SessionResume, SessionStart, SessionsConfig, StartedSession, options};
 
     const ID: &str = "7c5dcf5d-38d0-483b-94c0-0f58eb87dc79";
     const FOLDER: &str = "C:\\Users\\dev\\code\\a";
@@ -110,7 +110,14 @@ mod tests {
         }));
         let host = ClaudeHost::new(Computer::Windows, Some("C:\\bin\\claude.exe".to_owned()))
             .with_folder_check(|_| true);
-        (Sessions::new(host, runner.clone()), runner)
+        let config = SessionsConfig {
+            seen_within: std::time::Duration::ZERO,
+            ..SessionsConfig::default()
+        };
+        (
+            Sessions::new(host, runner.clone()).with_config(config),
+            runner,
+        )
     }
 
     fn opened(runner: &FakeRunner) -> Vec<String> {

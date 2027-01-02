@@ -1,5 +1,16 @@
 import Foundation
 
+extension StartedSession {
+    public func notOpened(name: String, there: String) -> String? {
+        switch seen {
+        case .running: nil
+        case .notYet: Words.AfterOpening.notYet(name: name, there: there)
+        case .failed: Words.AfterOpening.failed(name: name, there: there)
+        case .unseen: Words.AfterOpening.unseen(name: name, there: there)
+        }
+    }
+}
+
 public struct NewSession: Sendable, Equatable {
     public var device: SessionDevice
     public var preset: Preset
