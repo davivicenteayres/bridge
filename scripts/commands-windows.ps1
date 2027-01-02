@@ -87,6 +87,15 @@ function Wait-OnMac([string[]]$names) {
   foreach ($one in $names) { Wait-Says "Parar o agente $one no Mac" }
 }
 
+function Move-OwnToMac {
+  $mine = @(Get-Agents | Where-Object { $_.name -ceq $own })
+  $one = @{ session = $mine[0].sessionId } | ConvertTo-Json -Compress
+  $null = Assert-Order "Mandar $own pro Mac" "crossing.toMac" $one { Push-Button "Mandar o agente $own pro Mac" }
+  Wait-Says "Foi pro Mac."
+  Wait-OnMac $own
+  return $one
+}
+
 try {
   foreach ($used in @($claude, (Join-Path $env:APPDATA "KiwiBridge"), $log)) {
     if (Test-Path -LiteralPath $used) { throw "já existe $used, e a prova começa numa máquina onde a Bridge nunca abriu." }
@@ -111,7 +120,7 @@ try {
   }
   Push-Button $question
   Wait-Gone $question
-  $macProcess = Start-Process -FilePath $FakeMac -ArgumentList "--data", $macData, "--claude", $claude, "--folder", $arrives -RedirectStandardError (Join-Path $Shots "mac-imitado.txt") -PassThru
+  $macProcess = Start-Process -FilePath $FakeMac -ArgumentList "--data", $macData, "--claude", $claude, "--folder", $arrives -RedirectStandardError (Join-Path $Shots "mac-imitado.txt") -WindowStyle Hidden -PassThru
   $null = $macProcess.Handle
   Push-Button "Agentes"
   Wait-OnMac "b-vem", "b-ouve", "b-para"
@@ -220,10 +229,7 @@ try {
   Wait-OnMac "b-vem", "b-ouve", "b-novo"
 
   Start-Step "levar o agente do Windows pro Mac"
-  $mine = @(Get-Agents | Where-Object { $_.name -ceq $own })
-  $null = Assert-Order "Mandar $own pro Mac" "crossing.toMac" (@{ session = $mine[0].sessionId } | ConvertTo-Json -Compress) { Push-Button "Mandar o agente $own pro Mac" }
-  Wait-Says "Foi pro Mac."
-  Wait-OnMac $own
+  $null = Move-OwnToMac
   Assert-Here @()
 
   Start-Step "trazer todos do Mac"
@@ -252,8 +258,18 @@ try {
   Assert-Here "b-vem", "b-ouve", "b-novo", $own
   Save-Window "commands-9-back"
 
+  Start-Step "levar um agente pro Mac, e trazer só esse"
+  Push-Button "Agentes"
+  $alone = Move-OwnToMac
+  Assert-Here "b-vem", "b-ouve", "b-novo"
+  Push-Button "Ponte"
+  $null = Assert-Order "Trazer $own pra cá" "crossing.toWindows" $alone { Push-Button "Trazer o $own pra cá" }
+  Wait-Says "Veio pra cá."
+  Assert-Here "b-vem", "b-ouve", "b-novo", $own
+  Save-Window "commands-10-one-back"
+
   $all = @(Get-Orders "fez").action -join ", "
-  $want = "session.start, session.message, session.stop, mac.park, mac.resume, mac.park, mac.resume, mac.park, mac.resume, crossing.toMac, crossing.toWindowsBatch"
+  $want = "session.start, session.message, session.stop, mac.park, mac.resume, mac.park, mac.resume, mac.park, mac.resume, crossing.toMac, crossing.toWindowsBatch, crossing.toMac, crossing.toWindows"
   if ($all -cne $want) { throw "o Mac imitado fez '$all' em vez de '$want'." }
   if (@(Get-Orders "recusou").Count -ne 0) { throw "o Mac imitado recusou um pedido." }
   Stop-Bridge
