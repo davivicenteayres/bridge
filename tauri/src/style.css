@@ -2411,7 +2411,7 @@ dialog > .window-buttons {
 .first-words {
   position: absolute;
   inset: calc(50% + var(--first-unit) * 11) 24px auto;
-  transform: translateY(-50%);
+  translate: 0 -50%;
 }
 
 .first-welcome h1 {
@@ -2435,7 +2435,7 @@ dialog > .window-buttons {
   left: 50%;
   min-width: 190px;
   min-height: 50px;
-  transform: translate(-50%, -50%);
+  translate: -50% -50%;
 }
 
 @media (max-height: 620px) {
@@ -2555,7 +2555,7 @@ dialog > .window-buttons {
 .hub-scene > .spoke {
   position: absolute;
   max-width: calc(50cqw - var(--beside));
-  transform: translateY(-50%);
+  translate: 0 -50%;
 }
 
 .hub-scene > .at-left {
@@ -2584,7 +2584,7 @@ dialog > .window-buttons {
   flex-direction: column;
   align-items: center;
   margin: 0;
-  transform: translateX(-50%);
+  translate: -50% 0;
   font-size: var(--text-callout);
 }
 

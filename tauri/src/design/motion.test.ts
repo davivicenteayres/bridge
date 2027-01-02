@@ -164,3 +164,10 @@ test("sheets, confirmations and the card on top open at once: animating them dro
   expect(moving.filter((selector) => /dialog|\.over|::backdrop/.test(selector))).toEqual([]);
   expect(style).not.toContain("@starting-style");
 });
+
+test("a posição não depende do transform, que o movimento reduzido apaga ao premir", () => {
+  expect(style).toMatch(/button:active:not\(:disabled\) \{\s+transform: none !important;/);
+  expect([...style.matchAll(/transform:[^;]*translate[^;]*%[^;]*;/g)].map(([one]) => one)).toEqual(
+    [],
+  );
+});
