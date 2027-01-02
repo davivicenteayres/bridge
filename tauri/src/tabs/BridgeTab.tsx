@@ -32,6 +32,7 @@ import { Glass, Page } from "../shell/Glass.tsx";
 import type { AwakeNote } from "../host/awake.ts";
 import { HereBadge } from "../shell/HereBadge.tsx";
 import { MiddleName } from "../shell/MiddleName.tsx";
+import { MenuArrow } from "../shell/Icons.tsx";
 import { Modal } from "../shell/Modal.tsx";
 import { noTrayAsks, type TrayAsks } from "../shell/trayAsk.ts";
 import { macState, type Home } from "../ponte/hub.ts";
@@ -100,7 +101,9 @@ function PlaceCard({
       </ul>
       {awake ? (
         <details className="stays-awake secondary">
-          <summary title={awake.details}>{awake.line}</summary>
+          <summary title={awake.details}>
+            {awake.line} <MenuArrow />
+          </summary>
           <p>{awake.details}</p>
         </details>
       ) : null}

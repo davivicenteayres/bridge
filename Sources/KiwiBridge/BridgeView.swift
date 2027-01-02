@@ -397,9 +397,16 @@ struct AwakeLine: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Button(note.line) { isOpen.toggle() }
-                .buttonStyle(.plain)
-                .help(note.details)
+            Button {
+                isOpen.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Text(note.line)
+                    Image(systemName: isOpen ? "chevron.up" : "chevron.down").accessibilityHidden(true)
+                }
+            }
+            .buttonStyle(.plain)
+            .help(note.details)
             if isOpen { Text(note.details) }
         }
         .scaledFont(.caption)
