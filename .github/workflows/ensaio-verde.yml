@@ -1,0 +1,37 @@
+name: ensaio-verde
+on:
+  workflow_dispatch:
+  push:
+    branches: [ensaio-verde-vai]
+permissions:
+  contents: read
+jobs:
+  cores:
+    runs-on: macos-26
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          cp ensaio/verde.swift main.swift && swiftc -swift-version 5 main.swift -o verde
+          mkdir -p fotos
+          sw_vers; xcrun --show-sdk-version
+          for more in normal contraste; do
+            if [ "$more" = contraste ]; then
+              defaults write com.apple.universalaccess increaseContrast -bool true || sudo defaults write com.apple.universalaccess increaseContrast -bool true || echo "sem aumentar contraste"
+              killall cfprefsd || true
+            fi
+            for side in claro escuro; do
+              ./verde "$side" & pid=$!
+              sleep 4
+              screencapture -x "fotos/$more-$side.png"
+              kill "$pid"
+            done
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: fotos-verde
+          path: fotos
+          retention-days: 2
