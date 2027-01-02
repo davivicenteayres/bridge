@@ -120,6 +120,7 @@ type Step = {
   target: () => HTMLElement | null;
   done: () => boolean;
   turnsMidway?: true;
+  byHand?: true;
 };
 
 export type FrameCheck = { shown: boolean; at: number };
@@ -133,6 +134,9 @@ export type TraceStop =
 export const FRAME_GAP_MS = 25;
 export const IDLE_SECONDS = 5;
 export const STEP_SECONDS = 5;
+export const HAND_SECONDS = 15;
+export const HAND_RESTS_MS = 300;
+export const HAND_PLACES = 20;
 
 function numberIn(entry: PerformanceEntry, key: string): number | null {
   const value: unknown = Reflect.get(entry, key);
@@ -262,6 +266,21 @@ function otherPreset(): Step {
   };
 }
 
+function otherComputer(): Step {
+  let wanted: HTMLElement | null = null;
+  return {
+    step: "abrir um cartão",
+    target: () => {
+      const spokes = document.querySelectorAll<HTMLElement>(
+        '.hub button.spoke[aria-pressed="false"]',
+      );
+      wanted = [...spokes].find((each) => each.getClientRects().length > 0) ?? null;
+      return wanted;
+    },
+    done: () => wanted?.getAttribute("aria-pressed") === "true",
+  };
+}
+
 const themeName = (choice: Element) =>
   choice.querySelector(":scope > span:last-of-type")?.textContent ?? "";
 
@@ -291,6 +310,13 @@ function otherTheme(): Step {
 
 const ROUTE: Step[] = [
   tab("bridge", "Ponte"),
+  otherComputer(),
+  {
+    step: "arrastar a janela",
+    target: () => document.querySelector<HTMLElement>("nav.top"),
+    done: () => true,
+    byHand: true,
+  },
   tab("agents", "Agentes"),
   {
     step: "abrir a folha Novo agente",
@@ -371,6 +397,36 @@ async function untilShown(shown: () => boolean, clicked: number): Promise<number
   return clickToFrame(checks, clicked);
 }
 
+export type Place = { at: number; x: number; y: number };
+
+export function dragOf(places: readonly Place[]): { from: number; to: number } | null {
+  const moved = places.filter(
+    (place, index) =>
+      index > 0 && (place.x !== places[index - 1]?.x || place.y !== places[index - 1]?.y),
+  );
+  const [first] = moved;
+  const last = moved.at(-1);
+  if (!first || !last || moved.length < HAND_PLACES) return null;
+  return { from: first.at, to: last.at };
+}
+
+export const handRests = (places: readonly Place[], now: number): boolean => {
+  const drag = dragOf(places);
+  return drag !== null && now - drag.to >= HAND_RESTS_MS;
+};
+
+async function dragged(): Promise<{ from: number; to: number } | null> {
+  const places: Place[] = [];
+  const asked = performance.now();
+  await invoke("trace_hands");
+  while (performance.now() - asked < HAND_SECONDS * 1000) {
+    await new Promise((next) => requestAnimationFrame(next));
+    places.push({ at: performance.now(), x: window.screenX, y: window.screenY });
+    if (handRests(places, performance.now())) return dragOf(places);
+  }
+  return null;
+}
+
 export function settled(animations: { playState: string }[]): boolean {
   return animations.every((each) => each.playState !== "running");
 }
@@ -444,6 +500,14 @@ async function route(): Promise<{ steps: StepTime[]; stamps: number[]; windows: 
     for (const [index, each] of ROUTE.entries()) {
       const target = each.target();
       if (!target) throw new StepFailed({ at: "step", index });
+      if (each.byHand) {
+        const drag = await dragged();
+        if (drag === null) throw new StepFailed({ at: "step", index });
+        const late = droppedBetween(stamps, drag.from, drag.to);
+        steps.push({ step: each.step, ms: 0, scriptMs: 0, settledMs: 0, droppedFrames: late });
+        windows.push({ step: each.step, ...drag });
+        continue;
+      }
       const clicked = performance.now();
       const scriptMs = await timeClick(() => press(target));
       const ms = await untilShown(each.done, clicked);

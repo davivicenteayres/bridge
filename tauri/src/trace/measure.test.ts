@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
+  dragOf,
+  HAND_PLACES,
+  handRests,
   IDLE_SECONDS,
   ROUTE_STEPS,
   buildReport,
@@ -299,4 +302,21 @@ test("a long task keeps when it started and the step it overlapped, rounded", ()
   expect(longTask({ startTime: 1790, duration: 60 }, windows).step).toBe("aba Ponte");
   expect(longTask({ startTime: 1900, duration: 60 }, windows).step).toBeNull();
   expect(longTask({ startTime: 2060, duration: 60 }, windows).step).toBe("aba Ajustes");
+});
+
+test("a drag goes from the first place to the last, and a window that barely moved was not dragged", () => {
+  const still = { at: 0, x: 10, y: 10 };
+  const moved = Array.from({ length: HAND_PLACES }, (_, n) => ({
+    at: 100 + n * 16,
+    x: 12 + n,
+    y: 10,
+  }));
+  const last = moved.at(-1)?.at ?? 0;
+  const rest = { at: last + 100, x: 11 + HAND_PLACES, y: 10 };
+  const places = [still, { ...still, at: 84 }, ...moved, rest];
+  expect(dragOf(places)).toEqual({ from: 100, to: last });
+  expect(dragOf(places.slice(0, -2))).toBeNull();
+  expect(dragOf([still])).toBeNull();
+  expect(handRests(places, last + 299)).toBe(false);
+  expect(handRests(places, last + 300)).toBe(true);
 });

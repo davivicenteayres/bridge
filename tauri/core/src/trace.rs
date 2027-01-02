@@ -6,8 +6,11 @@ use crate::glass::Glass;
 pub const DEMO_TRACE_FLAG: &str = "--demo-trace";
 pub const TRACE_PREFIX: &str = "Fluidez: ";
 pub const TRACE_STOPPED_PREFIX: &str = "Fluidez parou: ";
-pub const ROUTE: [&str; 12] = [
+pub const TRACE_HANDS_LINE: &str = "Fluidez pede a mão: arrastar a janela.";
+pub const ROUTE: [&str; 14] = [
     "aba Ponte",
+    "abrir um cartão",
+    "arrastar a janela",
     "aba Agentes",
     "abrir a folha Novo agente",
     "fechar a folha",

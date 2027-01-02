@@ -468,6 +468,7 @@ fn main() -> ExitCode {
             glass::choose_glass,
             this_computer,
             trace::trace_wanted,
+            trace::trace_hands,
             trace::trace_report,
             trace::trace_failed,
             sheets::sheets_forced,

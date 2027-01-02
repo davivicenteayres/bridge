@@ -23,6 +23,42 @@ if ($TurnOnMotion -and $env:GITHUB_ACTIONS -ne "true") {
 }
 $app = $null
 $log = $null
+Add-Type -Namespace Trace -Name Hand -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)] public struct Box { public int Left, Top, Right, Bottom; }
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Box box);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint what, int x, int y, uint data, UIntPtr extra);
+'@
+function Move-ByHand($app) {
+  $app.Refresh()
+  $window = $app.MainWindowHandle
+  $was = New-Object Trace.Hand+Box
+  if (-not [Trace.Hand]::GetWindowRect($window, [ref]$was)) { throw "não achei a janela da Bridge para a arrastar." }
+  [void][Trace.Hand]::SetForegroundWindow($window)
+  $x = $was.Left + [int](($was.Right - $was.Left) * 0.2)
+  $y = $was.Top + 24
+  $far = 0
+  [void][Trace.Hand]::SetCursorPos($x, $y)
+  Start-Sleep -Milliseconds 200
+  [Trace.Hand]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+  try {
+    Start-Sleep -Milliseconds 150
+    foreach ($step in (1..60) + (59..1)) {
+      [void][Trace.Hand]::SetCursorPos($x + 2 * $step, $y + $step)
+      Start-Sleep -Milliseconds 12
+      if ($step -eq 60) {
+        $now = New-Object Trace.Hand+Box
+        [void][Trace.Hand]::GetWindowRect($window, [ref]$now)
+        $far = $now.Left - $was.Left
+      }
+    }
+  } finally {
+    [Trace.Hand]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+  }
+  if ($far -lt 80) { throw "arrastei a janela pela fila das abas e ela andou $far px, e devia andar uns 120." }
+  Write-Output "a janela andou $far px com o rato e voltou."
+}
 function Get-Tail {
   if ($log -and (Test-Path -LiteralPath $log)) { return (Get-Content -LiteralPath $log -Encoding UTF8 -Tail 25) -join "`n" }
   return "nem o log ($log) existe."
@@ -46,7 +82,7 @@ public static extern bool Write(uint action, uint param, IntPtr value, uint flag
     Write-Output "as animações do Windows estavam $(if ($was -ne 0) { 'ligadas' } else { 'desligadas' }); ficam ligadas durante o trace."
   }
 
-  $arguments = @("--demo", "--demo-trace")
+  $arguments = @("--demo", "--demo-trace", "--demo-computer", "hubFive")
   # Sem -Glass, o trace mede a janela sem vidro: o padrão da Bridge é o Acrylic (T11254), então o "nenhum" vai dito.
   $arguments += @("--demo-glass", $(if ($Glass) { $Glass } else { "nenhum" }))
   if ($Spring) { $arguments += "--demo-spring" }
@@ -55,16 +91,19 @@ public static extern bool Write(uint action, uint param, IntPtr value, uint flag
   $log = Join-Path $folder "Logs\bridge.log"
   if ($Glass) { Write-Output "vidro $($Glass): $(Assert-Glass $app $Glass)" }
   $found = $false
+  $moved = $false
   for ($i = 0; $i -lt $WaitSeconds * 2 -and -not $found; $i++) {
     Start-Sleep -Milliseconds 500
     if ($app.HasExited) { throw "a demonstração fechou sozinha durante o trace (saída $($app.ExitCode)). O fim do log:`n$(Get-Tail)" }
     if (Test-Path -LiteralPath $log) {
+      if (-not $moved -and (Select-String -LiteralPath $log -SimpleMatch "Fluidez pede a mão: " -Quiet)) { $moved = $true; Move-ByHand $app }
       $stopped = Select-String -LiteralPath $log -SimpleMatch "Fluidez parou: " | Select-Object -Last 1
       if ($stopped) { throw "o trace de fluidez não terminou. $($stopped.Line)`nO fim do log:`n$(Get-Tail)" }
       $found = Select-String -LiteralPath $log -SimpleMatch "Fluidez: " -Quiet
     }
   }
   if (-not $found) { throw "em $WaitSeconds s a página não escreveu a linha 'Fluidez:' no log. O fim dele:`n$(Get-Tail)" }
+  if (-not $moved) { throw "o trace acabou sem pedir para arrastar a janela." }
   Copy-Item -LiteralPath $log -Destination (Join-Path $out "bridge.log")
   $sheets = @(Select-String -LiteralPath $log -SimpleMatch "As folhas abrem logo: " | ForEach-Object { $_.Line })
   if ($Spring -and $sheets.Count -gt 0) { throw "a mola foi pedida à força e a Bridge abriu as folhas logo: $($sheets[0])" }
