@@ -40,12 +40,12 @@ function Get-Real {
 
 function Get-Shown {
   $names = @((& $program agents --json --all) -join "`n" | ConvertFrom-Json | ForEach-Object { $_.name })
-  $lines = [System.Collections.Generic.List[string]]::new()
-  $name = $null
-  foreach ($element in @(Get-Elements)) {
-    try { $said = "$($element.Current.Name)".Trim() } catch [System.Windows.Automation.ElementNotAvailableException] { continue }
-    if ($names -ccontains $said) { $name = $said; continue }
-    if ($name -and $words -ccontains $said) { $lines.Add("${name}: $said"); $name = $null }
+  $lines = foreach ($said in @(Get-Words)) {
+    foreach ($name in $names) {
+      foreach ($word in $words) {
+        if ("$said" -cmatch "^$([regex]::Escape($name))–dentro$([regex]::Escape($word))(\d|–|agora|$)") { "${name}: $word" }
+      }
+    }
   }
   return @($lines | Sort-Object) -join "`n"
 }
