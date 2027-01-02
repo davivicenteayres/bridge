@@ -51,6 +51,15 @@ struct AccountProfileTests {
         #expect(rows.last?.line == "Diz ser um Mac. Entrou hoje, 14:20")
     }
 
+    @Test("a conta só está atrasada quando falta lá uma ponte daqui, e há um estranho que pode ser ela")
+    func theAccountIsBehindOnlyWhileABridgeIsMissing() throws {
+        let (you, stranger) = (try one(1, isYou: true), try one(9, isMet: false))
+        #expect(try profile([you, stranger]).isBehind)
+        #expect(try !profile().isBehind)
+        #expect(try !profile([you]).isBehind)
+        #expect(try !profile([you, one(9, isForgotten: true, isMet: false)]).isBehind)
+    }
+
     @Test("um tipo de computador que ainda não conhecemos aparece, e pode sair")
     func anUnknownKindIsShown() throws {
         let row = try #require(try profile([one(1, isYou: true), one(9, .unknown, isMet: false)]).rows.last)

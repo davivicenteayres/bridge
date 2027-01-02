@@ -6,6 +6,7 @@ import { Profile, type ProfileAsk } from "./Profile.tsx";
 import {
   deleteProof,
   deletingWords,
+  isBehind,
   loginLines,
   markedOf,
   notToldLine,
@@ -205,4 +206,17 @@ test("deleting says first who confirms it, and when nothing here can", () => {
   expect(deleteProof(true)).toBe(
     "Este Windows não tem o Windows Hello. Só entrar de novo na conta confirma que é você.",
   );
+});
+
+test("the account is behind only while a bridge here is missing there, and a stranger could be it", () => {
+  const two = [you, stranger];
+  expect(isBehind(account({ machines: two }), known)).toBe(true);
+  expect(isBehind(account(), known)).toBe(false);
+  expect(isBehind(account({ machines: two }), [])).toBe(false);
+  expect(isBehind(account({ machines: two }), [{ ...listed(2, "Torre"), waiting: true }])).toBe(
+    false,
+  );
+  expect(isBehind(account({ machines: [you] }), known)).toBe(false);
+  const gone = machine(9, { machine: null, isForgotten: true });
+  expect(isBehind(account({ machines: [you, gone] }), known)).toBe(false);
 });

@@ -111,6 +111,11 @@ public struct AccountProfile: Sendable {
         }
     }
 
+    public var isBehind: Bool {
+        account.machines.contains { !$0.isYou && !$0.isForgotten && $0.machine == nil }
+            && computers.contains { one in !one.waiting && !account.machines.contains { $0.machine == one.machine } }
+    }
+
     public var rows: [Row] {
         let me = account.machines.first(where: \.isYou)
         let hasASay = !account.hasNoOwner && me.map { !$0.isLoose && !$0.isForgotten } == true
