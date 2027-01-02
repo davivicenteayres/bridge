@@ -341,7 +341,8 @@ impl<'a> Route<'a> {
         let agent = self.open("kb-prova-pasta", "", &preset(false)).await?;
         let listed = self.ours.look(&agent.session_id).await?;
         let cwd = listed.map(|session| session.cwd).unwrap_or_default();
-        if cwd != wanted {
+        let real = |folder: &str| std::fs::canonicalize(folder).map_err(|error| error.to_string());
+        if real(&cwd)? != real(wanted)? {
             return Err(format!("abriu em {cwd}, e a pasta padrão é {wanted}"));
         }
         self.ours.close(&agent.short_id).await
