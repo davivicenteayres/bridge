@@ -445,14 +445,14 @@ impl Typed {
         self.said.lock().unwrap().clone()
     }
 
-    pub(super) fn is_cut(mut self) -> Place {
+    pub(super) fn cuts(mut self) -> Place {
         self.program.kill().unwrap();
         self.program.wait().unwrap();
         self.place
     }
 
     fn closes(self) {
-        self.is_cut();
+        self.cuts();
     }
 }
 
