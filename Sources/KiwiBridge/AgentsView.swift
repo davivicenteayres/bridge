@@ -80,7 +80,7 @@ struct AgentsView: View {
 
     private var summary: String {
         guard let mac = model.macAgents else { return Words.AgentList.looking }
-        guard model.mode == .code, model.windowsSessions != nil else {
+        guard !model.isHomeNew, model.mode == .code, model.windowsSessions != nil else {
             return Words.AgentList.agentsOn(count: mac.agents.count, there: Computer.mac.name)
         }
         return Words.AgentList.agentsOnBoth(
