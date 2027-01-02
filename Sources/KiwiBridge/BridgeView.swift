@@ -25,6 +25,12 @@ struct BridgeView: View {
                 if let told = HomeClosed.told(model.homeKept) { ProblemsBox(problems: [told]) }
                 if let notice = model.homeNotice { ProblemsBox(problems: [notice]) }
             }
+            if scene.kind == .alone, let hub, hub.computers.isEmpty {
+                GrowingButton(Words.FirstJoin.button, action: hub.join)
+                    .buttonStyle(.glassProminent)
+                    .tint(Tone.live)
+                    .controlSize(.extraLarge)
+            }
             if let host = hub?.host ?? host, let opensWithMac, opensWithMac.mayAsk { OpensAtLoginQuestion(host: host, opens: opensWithMac) }
             if let host = hub?.host ?? host { HostNotices(model: host, showsAll: hub?.showsAllStuck == true) }
             if let hub, !hub.notices.isEmpty {

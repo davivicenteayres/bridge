@@ -690,6 +690,10 @@ dialog > .window-buttons {
   gap: 8px;
 }
 
+.join-first {
+  align-self: flex-start;
+}
+
 .first-join {
   flex-direction: row;
   align-items: center;

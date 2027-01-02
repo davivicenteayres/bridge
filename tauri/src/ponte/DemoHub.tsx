@@ -299,6 +299,7 @@ export function DemoHub({
         isAway={showsAway}
         isHomeClosed={isHomeOff || isNew}
         isAlone={isNew}
+        onJoin={() => setJoins("join")}
         keepsMine={showsAway}
         awake={awakeNote(word === "hubAwake" ? 2 : 0, "pluggedIn")}
         others={otherPlaces(
