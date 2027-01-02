@@ -43,6 +43,7 @@ jobs:
       actions: read
     outputs:
       tauri: ${{ steps.decide.outputs.tauri }}
+      host-mac: ${{ steps.decide.outputs.host-mac }}
       mac: ${{ steps.mac.outputs.mac }}
       english: ${{ github.event_name == 'workflow_dispatch' && inputs.english }}
     steps:
@@ -56,6 +57,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REHEARSAL: ${{ github.event_name == 'workflow_dispatch' && !inputs.mac }}
         run: |
           if [ "$EVENT" = "pull_request" ]; then
             files=$(git diff --name-only --no-renames "$BASE...$HEAD_SHA")
@@ -65,6 +67,13 @@ jobs:
           fi
           echo "tauri=$tauri" >> "$GITHUB_OUTPUT"
           echo "os jobs do tauri rodam: $tauri"
+          host_mac=$tauri
+          if [ "$REHEARSAL" = true ]; then
+            host_mac=false
+            echo "**Ensaio sem Mac:** o host / mac ficou por provar, e com ele tudo o que só corre num Mac. Não vale pra merge." >>"$GITHUB_STEP_SUMMARY"
+          fi
+          echo "host-mac=$host_mac" >> "$GITHUB_OUTPUT"
+          echo "o host / mac roda: $host_mac"
       - name: can this change touch the Mac Bridge?
         id: mac
         env:
@@ -633,7 +642,7 @@ jobs:
   host-mac:
     name: host / mac
     needs: changes
-    if: needs.changes.outputs.tauri == 'true'
+    if: needs.changes.outputs.host-mac == 'true'
     runs-on: macos-26
     timeout-minutes: 20
     defaults:

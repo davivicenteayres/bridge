@@ -27,7 +27,7 @@ decided=$(said tauri)
 for job in $optional; do
   result=$(jq -r --arg job "$job" '.[$job].result' <<<"$needs")
   area=tauri
-  case $job in mac | mac-prints) area=mac ;; mac-english) area=english ;; esac
+  case $job in mac | mac-prints) area=mac ;; mac-english) area=english ;; host-mac) area=host-mac ;; esac
   case $result in
     success) ;;
     skipped)
@@ -45,6 +45,7 @@ done
 if [ "$decided" = "true" ]; then
   for job in $optional; do
     case $job in mac | mac-prints | mac-english) continue ;; esac
+    if [ "$job" = host-mac ] && [ "$(said host-mac)" = false ] && [ "$(said mac)" = false ]; then continue; fi
     if [ "$(jq -r --arg job "$job" '.[$job].result' <<<"$needs")" != "success" ]; then
       echo "ci-ok: o PR mexe no tauri e o job $job não passou." >&2
       bad=1
@@ -52,4 +53,4 @@ if [ "$decided" = "true" ]; then
   done
 fi
 [ "$bad" -eq 0 ] || exit 1
-echo "ci-ok: todos os jobs passaram (o mac: $(jq -r '.mac.result' <<<"$needs"); os do tauri: $(jq -r '."tauri-build".result' <<<"$needs"))."
+echo "ci-ok: todos os jobs passaram (o mac: $(jq -r '.mac.result' <<<"$needs"); o host / mac: $(jq -r '."host-mac".result' <<<"$needs"); os do tauri: $(jq -r '."tauri-build".result' <<<"$needs"))."
