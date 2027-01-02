@@ -376,7 +376,7 @@ struct PlaceCard: View {
                         HStack(spacing: 8) { named }
                         VStack(alignment: .leading, spacing: 4) { named }
                     }
-                    Text(status).scaledFont(.callout).foregroundStyle(.secondary)
+                    Text(status).scaledFont(.callout).foregroundStyle(.quietText)
                 }
                 Spacer(minLength: 0)
             }
@@ -384,7 +384,7 @@ struct PlaceCard: View {
             if tokens.isEmpty {
                 Text(empty)
                     .scaledFont(.callout)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.quietText)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 86, maximum: 110), spacing: 10, alignment: .top)], alignment: .leading, spacing: 14) {
@@ -414,7 +414,7 @@ struct PlaceCard: View {
                 .foregroundStyle(.liveText)
                 .background(.live.opacity(0.14), in: .capsule)
         } else {
-            Text(Words.Card.otherComputer).scaledFont(.caption).foregroundStyle(.secondary).fixedSize()
+            Text(Words.Card.otherComputer).scaledFont(.caption).foregroundStyle(.quietText).fixedSize()
         }
     }
 }
@@ -438,7 +438,7 @@ struct AwakeLine: View {
             if isOpen { Text(note.details) }
         }
         .scaledFont(.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.quietText)
         .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -455,13 +455,13 @@ struct AgentToken: View {
                     if token.style != .plain {
                         RoundedRectangle(cornerRadius: 58 * 0.25)
                             .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quietText)
                     }
                 }
             Text(token.name).scaledFont(.callout) { $0.bold() }.lineLimit(1).truncationMode(.middle).help(token.name)
             Text(token.caption)
                 .scaledFont(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quietText)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
             if token.inTerminal {
@@ -518,7 +518,7 @@ struct BridgeColumn: View {
                 } label: {
                     Label(Words.Buttons.again, systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.filled(.accent))
                 .controlSize(.extraLarge)
                 .disabled(model.isRefreshing)
                 note(
@@ -604,7 +604,7 @@ struct BridgeColumn: View {
             Label(ask.title, systemImage: "touchid")
                 .scaledFont(.headline)
                 .symbolRenderingMode(.multicolor)
-            Text(ask.lead).scaledFont(.callout).foregroundStyle(.secondary)
+            Text(ask.lead).scaledFont(.callout).foregroundStyle(.quietText)
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(ask.agents) { agent in
                     HStack(spacing: 8) {
@@ -628,9 +628,9 @@ struct BridgeColumn: View {
             AgentAvatar(role: traveller.role, asleep: traveller.agent.isResting, alert: traveller.agent.needsPerson, size: 58)
             Text(traveller.name).scaledFont(.callout) { $0.bold() }
             if case .crossing(let step)? = run.states[traveller.id] {
-                Text(step + "…").scaledFont(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(step + "…").scaledFont(.caption).foregroundStyle(.quietText).multilineTextAlignment(.center)
             } else if returning {
-                Text(Words.Moving.goingBack(computer: Words.place(run.origin))).scaledFont(.caption).foregroundStyle(.secondary)
+                Text(Words.Moving.goingBack(computer: Words.place(run.origin))).scaledFont(.caption).foregroundStyle(.quietText)
             }
         }
         ProgressView(value: Double(run.arrived.count), total: Double(max(1, run.agents.count)))
@@ -651,7 +651,7 @@ struct BridgeColumn: View {
                 ForEach(run.agents) { agent in
                     HStack(spacing: 6) {
                         Text(agent.name).bold()
-                        Text(Self.words(run.states[agent.id], origin: run.origin)).foregroundStyle(.secondary)
+                        Text(Self.words(run.states[agent.id], origin: run.origin)).foregroundStyle(.quietText)
                         Spacer(minLength: 0)
                     }
                     .scaledFont(.caption)
@@ -671,7 +671,7 @@ struct BridgeColumn: View {
                 .symbolRenderingMode(.multicolor)
                 .scaledFont(.callout) { $0.bold() }
                 ForEach(together.lines, id: \.self) { line in
-                    Text(line).scaledFont(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Text(line).scaledFont(.caption).foregroundStyle(.quietText).multilineTextAlignment(.center)
                 }
                 if run.direction == .toMac { note(Words.Moving.windowsNotFreed) }
             } else {
@@ -777,7 +777,7 @@ struct BridgeColumn: View {
     private func eloWorking(_ line: String) -> some View {
         Label(line, systemImage: "arrow.triangle.2.circlepath")
             .scaledFont(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.quietText)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -818,7 +818,7 @@ struct BridgeColumn: View {
     private func note(_ text: String) -> some View {
         Text(text)
             .scaledFont(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.quietText)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -856,7 +856,7 @@ struct ModeButtons: View {
             case .offline, .unknown, nil:
                 Text(model.mode == .offline ? Words.Card.turnOnWindows : Words.Card.waitingWindows)
                     .scaledFont(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quietText)
             }
         }
         .controlSize(compact ? .regular : .large)
@@ -876,13 +876,13 @@ struct StuckCrossingCard: View {
             Label(stuck.title, systemImage: "exclamationmark.triangle.fill")
                 .symbolRenderingMode(.multicolor)
                 .scaledFont(.headline)
-            Text(stuck.reached).scaledFont(.callout).foregroundStyle(.secondary)
+            Text(stuck.reached).scaledFont(.callout).foregroundStyle(.quietText)
             ForEach(stuck.problems, id: \.self) { problem in
                 Text(problem).scaledFont(.callout).fixedSize(horizontal: false, vertical: true)
             }
             Text(note)
                 .scaledFont(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quietText)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer(minLength: 0)

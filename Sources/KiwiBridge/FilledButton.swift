@@ -9,6 +9,8 @@ struct FilledColors: Equatable {
         switch (tone, palette.tones) {
         case (.live, let tones?): (fill, ink) = (Color(tones.live), Color(tones.onLive))
         case (.alert, let tones?): (fill, ink) = (Color(tones.alert), Color(tones.onAlert))
+        case (.accent, let tones?): (fill, ink) = (Color(tones.accent), Color(tones.onAccent))
+        case (.accent, nil): (fill, ink) = (Palette.blue, .white)
         case (.live, nil): (fill, ink) = isDark ? (Color(hex: 0x30D158), Color(hex: 0x07140A)) : (Color(hex: 0x1A7F37), .white)
         case (.alert, nil): (fill, ink) = isDark ? (Color(hex: 0xFF6B6B), Color(hex: 0x1A0505)) : (Color(hex: 0xD1342A), .white)
         }
@@ -16,7 +18,7 @@ struct FilledColors: Equatable {
 }
 
 struct FilledButton: ButtonStyle {
-    enum Tone: CaseIterable { case live, alert }
+    enum Tone: CaseIterable { case accent, live, alert }
 
     let tone: Tone
     @Environment(\.palette) private var palette

@@ -27,7 +27,7 @@ struct EloPairSheet: View {
                 .scaledFont(.title2) { $0.bold() }
             Text(Words.SettingsMac.pairSays)
                 .scaledFont(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quietText)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 6) {
                 Text(EloPairCode.shown(request.code))
@@ -37,7 +37,7 @@ struct EloPairSheet: View {
                     .accessibilityLabel(Words.SettingsPair.code(code: spelled))
                 Text(Words.SettingsPair.key(name: request.key))
                     .scaledFont(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quietText)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
@@ -47,17 +47,17 @@ struct EloPairSheet: View {
                     Words.SettingsPair.replaces(name: request.key, day: day(replaces), clock: Language.clock(replaces))
                 )
                 .scaledFont(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quietText)
             }
             Label(Words.SettingsMac.pairCheck, systemImage: "exclamationmark.triangle.fill")
                 .scaledFont(.callout)
                 .foregroundStyle(.decideText)
                 .fixedSize(horizontal: false, vertical: true)
             if let notice = model.eloNotice {
-                Text(notice).scaledFont(.callout).foregroundStyle(.secondary)
+                Text(notice).scaledFont(.callout).foregroundStyle(.quietText)
             }
             HStack {
-                Text(Words.SettingsPair.lasts).scaledFont(.caption).foregroundStyle(.tertiary)
+                Text(Words.SettingsPair.lasts).scaledFont(.caption).foregroundStyle(.quietText)
                 Spacer()
                 Button(Words.SettingsPair.refuse) {
                     Task { await model.declinePairing(request) }
@@ -73,7 +73,7 @@ struct EloPairSheet: View {
                 } label: {
                     Label(Words.SettingsPair.accept, systemImage: "lock")
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.filled(.accent))
             }
             .controlSize(.large)
             .disabled(working)
@@ -97,7 +97,7 @@ struct EloPairClashSheet: View {
             HStack {
                 Spacer()
                 Button(Words.Buttons.close) { Task { await model.closeClash() } }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.filled(.accent))
                     .keyboardShortcut(.defaultAction)
             }
             .controlSize(.large)

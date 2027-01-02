@@ -59,7 +59,7 @@ struct HostCodeRow: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).scaledFont(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text(text).scaledFont(.caption).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -77,13 +77,13 @@ struct HostOrdersSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(phrases.code(.ordersTitle)).scaledFont(.title2) { $0.bold() }
-            Text(from + " " + phrases.code(.ordersNote)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(from + " " + phrases.code(.ordersNote)).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) { ForEach(asked.changes, id: \.path) { HostOrdersChange(change: $0, phrases: phrases) } }
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxHeight: 420 * scale)
-            Text(phrases.code(.refusing)).scaledFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(phrases.code(.refusing)).scaledFont(.callout).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
             if isLast { Text(phrases.code(.lastMinute)).foregroundStyle(.decideText).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
@@ -135,7 +135,7 @@ struct HostOrdersChange: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(HostOrdersSheet.visible(change.path)).scaledFont(.callout) { $0.monospaced().bold() }
-            Text(phrases.code(kind) + " · " + phrases.counts(change)).scaledFont(.caption).foregroundStyle(.secondary)
+            Text(phrases.code(kind) + " · " + phrases.counts(change)).scaledFont(.caption).foregroundStyle(.quietText)
             if !change.lines.isEmpty {
                 VStack(alignment: .leading, spacing: 2) { ForEach(change.lines.indices, id: \.self) { row(change.lines[$0]) } }
                     .padding(.vertical, 8)

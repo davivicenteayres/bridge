@@ -10,6 +10,7 @@ extension Color {
 struct Palette: Equatable {
     static let book = ThemeBook.load(Bundle.main.url(forResource: ThemeBook.fileName, withExtension: "json"))
     static let cardTint = 0.55
+    static let blue = Color(hex: 0x0068D6)
 
     var tones: ThemeTones?
 
@@ -64,7 +65,7 @@ struct Tone: ShapeStyle {
         if environment.palette.tones == nil {
             let isLight = environment.colorScheme == .light
             if name == .liveText, isLight { return Color(hex: 0x17692C) }
-            if name == .alertText { return Color(hex: isLight ? 0xB3261E : 0xFF8585) }
+            if name == .alertText { return Color(hex: isLight ? 0xB3261E : 0xFF9C9C) }
         }
         return environment.palette[name]
     }
@@ -76,8 +77,18 @@ struct QuietText: ShapeStyle {
     }
 }
 
+struct PageText: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> Color {
+        environment.palette.tones.map { Color($0.ink2).mix(with: Color($0.ink), by: 0.6) } ?? Color.primary.opacity(0.85)
+    }
+}
+
 extension ShapeStyle where Self == QuietText {
     static var quietText: QuietText { QuietText() }
+}
+
+extension ShapeStyle where Self == PageText {
+    static var pageText: PageText { PageText() }
 }
 
 extension ShapeStyle where Self == Tone {
@@ -182,11 +193,7 @@ struct ThemeAccent: ViewModifier {
     @Environment(\.palette) private var palette
 
     func body(content: Content) -> some View {
-        if let accent = palette.accent {
-            content.tint(accent)
-        } else {
-            content
-        }
+        content.tint(palette.accent ?? Palette.blue)
     }
 }
 

@@ -40,7 +40,7 @@ struct UsedByGone: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(name).bold().lineLimit(1)
-            Text(Words.UsedLines.noLonger).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(Words.UsedLines.noLonger).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
             UsedLine(used: used, name: name)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -67,7 +67,7 @@ struct UsedSheet: View {
                     ForEach(Array(used.times.enumerated()), id: \.offset) { _, one in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(one.title)
-                            Text([Format.day(one.lastAt), one.road.line, one.went.line].joined(separator: " · ")).foregroundStyle(.secondary)
+                            Text([Format.day(one.lastAt), one.road.line, one.went.line].joined(separator: " · ")).foregroundStyle(.quietText)
                         }
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityElement(children: .combine)
@@ -77,7 +77,7 @@ struct UsedSheet: View {
             }
             .frame(maxHeight: 320)
             .fixedSize(horizontal: false, vertical: true)
-            Text(Words.UsedLines.staysHere).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(Words.UsedLines.staysHere).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer(minLength: 0)
                 GrowingButton(Words.Buttons.close) { dismiss() }.keyboardShortcut(.cancelAction)

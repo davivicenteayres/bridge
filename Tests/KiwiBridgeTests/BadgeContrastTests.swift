@@ -5,7 +5,7 @@ import Testing
 
 @testable import KiwiBridge
 
-@MainActor @Suite("O texto de cada selo lê-se, em todos os temas")
+@MainActor @Suite("O texto lê-se em todos os temas: selos, texto secundário e botões")
 struct BadgeContrastTests {
     private static let least = 4.5
     private static let book = ThemeBook.load(
@@ -30,9 +30,10 @@ struct BadgeContrastTests {
         ]
     }
 
-    private static func light(_ color: NSColor) -> Double {
-        let parts = [color.redComponent, color.greenComponent, color.blueComponent].map {
-            $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4)
+    private static func light(_ pixel: UInt32) -> Double {
+        let parts = [pixel & 255, pixel >> 8 & 255, pixel >> 16 & 255].map {
+            let part = Double($0) / 255
+            return part <= 0.04045 ? part / 12.92 : pow((part + 0.055) / 1.055, 2.4)
         }
         return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
     }
@@ -42,18 +43,21 @@ struct BadgeContrastTests {
             content: badge.modifier(DefaultFont(scale: 1)).environment(\.palette, look.palette).environment(\.colorScheme, look.scheme)
                 .background(look.card))
         renderer.scale = 2
-        let image = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
-        let middle = image.pixelsHigh / 2
-        let rows = (middle - middle / 2)..<(middle + middle / 2)
-        var seen: [Double: Int] = [:]
-        for y in rows {
-            for x in image.pixelsHigh / 2..<image.pixelsWide - image.pixelsHigh / 2 {
-                let color = try #require(image.colorAt(x: x, y: y))
-                seen[light(color), default: 0] += 1
-            }
+        let image = try #require(renderer.cgImage)
+        let (wide, high) = (image.width, image.height)
+        var pixels = [UInt32](repeating: 0, count: wide * high)
+        try pixels.withUnsafeMutableBytes { bytes in
+            let canvas = CGContext(
+                data: bytes.baseAddress, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: wide * 4,
+                space: try #require(CGColorSpace(name: CGColorSpace.sRGB)), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            try #require(canvas).draw(image, in: CGRect(x: 0, y: 0, width: wide, height: high))
         }
-        let ground = try #require(seen.max { $0.value < $1.value }?.key)
-        let ratios = seen.filter { $0.value > 8 }.keys.map { (max($0, ground) + 0.05) / (min($0, ground) + 0.05) }
+        var seen: [UInt32: Int] = [:]
+        for y in high / 4..<high * 3 / 4 {
+            for x in high / 2..<wide - high / 2 { seen[pixels[y * wide + x], default: 0] += 1 }
+        }
+        let ground = light(try #require(seen.max { $0.value < $1.value }?.key))
+        let ratios = seen.filter { $0.value > 8 }.keys.map { (max(light($0), ground) + 0.05) / (min(light($0), ground) + 0.05) }
         return try #require(ratios.max())
     }
 
@@ -65,6 +69,40 @@ struct BadgeContrastTests {
             for shown in all {
                 let ratio = try Self.contrast(SessionStateBadge(shown: shown), look)
                 #expect(ratio >= Self.least, "\(shown) em \(look.name): \(ratio)")
+            }
+        }
+    }
+
+    @Test("o texto secundário, no cartão e no fundo da página, e ainda mais claro do que o principal")
+    func secondary() throws {
+        for look in Self.looks {
+            let words = Text(verbatim: "Explorer").scaledFont(.callout).padding(20)
+            let (quiet, main) = (try Self.contrast(words.foregroundStyle(.quietText), look), try Self.contrast(words.foregroundStyle(.primary), look))
+            let page = try Self.contrast(words.foregroundStyle(.pageText), look)
+            let direct = try Self.contrast(Text(verbatim: "Explorer").foregroundStyle(.quietText).padding(20), look)
+            #expect(min(quiet, page, direct) >= Self.least && quiet < main, "\(look.name): \(quiet), \(page), \(direct), \(main)")
+        }
+    }
+
+    @Test("os botões de cada cor")
+    func filledButtons() throws {
+        for look in Self.looks {
+            for tone in FilledButton.Tone.allCases {
+                let ratio = try Self.contrast(Button("Continuar") {}.buttonStyle(.filled(tone)), look)
+                #expect(ratio >= Self.least, "\(tone) em \(look.name): \(ratio)")
+            }
+        }
+    }
+
+    @Test("nenhum texto do app usa os cinzentos do sistema, que não chegam ao mínimo")
+    func noSystemGrey() throws {
+        let sources = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Sources/KiwiBridge").standardizedFileURL
+        let files = try FileManager.default.contentsOfDirectory(at: sources, includingPropertiesForKeys: nil).filter { $0.pathExtension == "swift" }
+        #expect(files.count > 40)
+        for file in files {
+            for line in try String(contentsOf: file, encoding: .utf8).split(separator: "\n") where !line.contains(#"systemName: "circle""#) {
+                let usesIt = line.contains(#/foregroundStyle\(\.(secondary|tertiary)|AnyShapeStyle\(\.(secondary|tertiary)\)|buttonStyle\(\.glassProminent/#)
+                #expect(!usesIt, "\(file.lastPathComponent): \(line)")
             }
         }
     }

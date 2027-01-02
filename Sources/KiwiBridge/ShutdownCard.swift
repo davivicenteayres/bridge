@@ -131,9 +131,9 @@ struct ShutdownCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(Words.Parking.endOfDay).scaledFont(.caption) { $0.weight(.semibold) }.foregroundStyle(.secondary)
+                    Text(Words.Parking.endOfDay).scaledFont(.caption) { $0.weight(.semibold) }.foregroundStyle(.quietText)
                     Text(headline).scaledFont(.title3) { $0.bold() }
-                    Text(detail).scaledFont(.callout).foregroundStyle(.secondary)
+                    Text(detail).scaledFont(.callout).foregroundStyle(.quietText)
                 }
                 Spacer()
                 if canResume {
@@ -225,7 +225,7 @@ struct StillWorkingButtons: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(StillWorking.cost).scaledFont(.callout).foregroundStyle(.secondary)
+            Text(StillWorking.cost).scaledFont(.callout).foregroundStyle(.quietText)
                 .fixedSize(horizontal: false, vertical: true)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { buttons }
@@ -235,7 +235,7 @@ struct StillWorkingButtons: View {
     }
 
     @ViewBuilder private var buttons: some View {
-        Button(StillWorking.wait, action: wait).buttonStyle(.glassProminent)
+        Button(StillWorking.wait, action: wait).buttonStyle(.filled(.accent))
         Button(StillWorking.stop, role: .destructive, action: stop).buttonStyle(.glass)
         Button(StillWorking.keep, action: keep).buttonStyle(.glass)
     }
@@ -250,7 +250,7 @@ struct ParkRunPanel: View {
             HStack {
                 if run.isRunning { ProgressView().controlSize(.small) }
                 Text(run.summary).bold()
-                if let note = run.note { Text(note).foregroundStyle(.secondary) }
+                if let note = run.note { Text(note).foregroundStyle(.quietText) }
                 Spacer()
                 if !run.isRunning, run.question == nil {
                     Button(Words.Buttons.close) { model.parkRun = nil }.buttonStyle(.borderless)
@@ -274,8 +274,8 @@ struct ParkRunPanel: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     icon(row.state).frame(width: 18)
                     Text(row.tab).bold().frame(width: 70, alignment: .leading)
-                    Text(row.project).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).frame(width: 150, alignment: .leading)
-                    Text(label(row.state)).scaledFont(.callout).foregroundStyle(row.isProblem ? AnyShapeStyle(.decideText) : AnyShapeStyle(.secondary))
+                    Text(row.project).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.quietText).frame(width: 150, alignment: .leading)
+                    Text(label(row.state)).scaledFont(.callout).foregroundStyle(row.isProblem ? AnyShapeStyle(.decideText) : AnyShapeStyle(.quietText))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

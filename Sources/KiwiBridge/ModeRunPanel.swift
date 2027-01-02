@@ -77,14 +77,14 @@ struct StepLine: View {
             HStack(spacing: 8) {
                 icon.frame(width: 18)
                 Text(step.title).foregroundStyle(state == nil ? .secondary : .primary)
-                if let detail { Text("· \(detail)").foregroundStyle(.secondary) }
+                if let detail { Text("· \(detail)").foregroundStyle(.quietText) }
                 Spacer(minLength: 8)
-                if let seconds { Text(ModeRunPanel.seconds(seconds)).scaledFont(.callout) { $0.monospacedDigit() }.foregroundStyle(.secondary) }
+                if let seconds { Text(ModeRunPanel.seconds(seconds)).scaledFont(.callout) { $0.monospacedDigit() }.foregroundStyle(.quietText) }
             }
             if !output.isEmpty {
                 Text(output.suffix(6).joined(separator: "\n"))
                     .scaledFont(.caption) { $0.monospaced() }
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quietText)
                     .padding(.leading, 26)
                     .textSelection(.enabled)
             }
@@ -96,7 +96,7 @@ struct StepLine: View {
         case nil: Image(systemName: "circle").foregroundStyle(.tertiary)
         case .running: ProgressView().controlSize(.mini)
         case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.live)
-        case .skipped: Image(systemName: "minus.circle").foregroundStyle(.secondary)
+        case .skipped: Image(systemName: "minus.circle").foregroundStyle(.quietText)
         case .warning: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.decide)
         case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(.alert)
         }

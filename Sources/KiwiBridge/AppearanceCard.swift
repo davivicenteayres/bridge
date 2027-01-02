@@ -74,7 +74,7 @@ struct AppearanceCard: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Words.SettingsLook.motion)
-                    Text(Words.SettingsLook.motionMac).scaledFont(.callout).foregroundStyle(.secondary)
+                    Text(Words.SettingsLook.motionMac).scaledFont(.callout).foregroundStyle(.quietText)
                 }
                 Spacer()
                 Picker(Words.SettingsLook.motion, selection: demo == nil ? $motion : .constant(KiwiBridgeApp.demoText.motion.rawValue)) {
@@ -118,7 +118,7 @@ struct ThemeGrid: View {
             HStack {
                 Text(title)
                 Spacer()
-                TextField(Words.SettingsLook.search, text: $search)
+                TextField(Words.SettingsLook.search, text: $search, prompt: Text(Words.SettingsLook.search).foregroundStyle(.quietText))
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 180)
             }
@@ -157,7 +157,7 @@ struct ThemeSwatch: View {
                 Text(name).scaledFont(.callout) { [chosen] in $0.weight(chosen ? .semibold : .regular) }
                     .lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 if let caption {
-                    Text(caption).scaledFont(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(caption).scaledFont(.caption).foregroundStyle(.quietText).lineLimit(1)
                 }
             }
             .padding(8)

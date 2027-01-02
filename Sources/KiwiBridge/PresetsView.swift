@@ -99,13 +99,13 @@ struct PresetsView: View {
                 Label(Words.PresetsPage.newOne, systemImage: "plus")
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
-                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5, 4])).foregroundStyle(.secondary))
+                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5, 4])).foregroundStyle(.pageText))
                     .contentShape(.rect(cornerRadius: 14))
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.pageText)
             Text(Words.PresetsPage.line)
-                .scaledFont(.callout).foregroundStyle(.secondary)
+                .scaledFont(.callout).foregroundStyle(.pageText)
                 .padding(.top, 12)
         }
     }
@@ -123,7 +123,7 @@ struct PresetsView: View {
                     TextField(Words.PresetBits.shortcutHint, text: $model.presetEditor.draft.shortcut)
                         .textFieldStyle(.roundedBorder).frame(width: 80)
                         .scaledFont(.body) { $0.monospaced() }
-                    Text(shortcutHint).scaledFont(.callout).foregroundStyle(.secondary)
+                    Text(shortcutHint).scaledFont(.callout).foregroundStyle(.quietText)
                 }
             }
             row(Words.PresetFields.program, Words.PresetHints.program) {
@@ -131,8 +131,8 @@ struct PresetsView: View {
                     Picker(Words.PresetFields.program, selection: .constant("claude")) {
                         Text("Claude Code").tag("claude")
                     }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
-                    Text(Words.PresetFields.othersLater).scaledFont(.callout).foregroundStyle(.secondary)
+                    .pickerStyle(.segmented).labelsHidden().fixedSize().themeAccent()
+                    Text(Words.PresetFields.othersLater).scaledFont(.callout).foregroundStyle(.quietText)
                 }
             }
             row(Words.PresetFields.model) {
@@ -140,7 +140,7 @@ struct PresetsView: View {
                     Picker(Words.PresetFields.model, selection: $model.presetEditor.draft.model) {
                         ForEach(model.models.models) { Text($0.label).tag($0.family) }
                     }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    .pickerStyle(.segmented).labelsHidden().fixedSize().themeAccent()
                     if let gone = model.models.problem(editor.draft.model) {
                         Label(gone, systemImage: "exclamationmark.triangle.fill")
                             .foregroundStyle(.decideText).scaledFont(.callout)
@@ -152,7 +152,7 @@ struct PresetsView: View {
                 Picker(Words.PresetFields.effort, selection: $model.presetEditor.draft.effort) {
                     ForEach(model.models.efforts(editor.draft.model, keeping: editor.draft.effort), id: \.self) { Text($0.shortLabel).tag($0) }
                 }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .pickerStyle(.segmented).labelsHidden().fixedSize().themeAccent()
             }
             row(Words.PresetFields.window, Words.PresetHints.window) { WindowSlider(tokens: $model.presetEditor.draft.contextWindow) }
             row(Words.PresetFields.tools, editor.draft.tools == .lean ? Words.PresetFields.leanHint : Words.PresetFields.fullHint) {
@@ -161,7 +161,7 @@ struct PresetsView: View {
                         Text(Words.PresetFields.lean).tag(PresetTools.lean)
                         Text(Words.PresetFields.full).tag(PresetTools.full)
                     }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    .pickerStyle(.segmented).labelsHidden().fixedSize().themeAccent()
                     ToolChips(tools: editor.draft.tools)
                 }
             }
@@ -226,7 +226,7 @@ struct PresetsView: View {
                         ForEach(AgentRole.allCases, id: \.self) { Text($0.presetName).tag(Optional($0.rawValue)) }
                     }
                     .labelsHidden().fixedSize()
-                    Text(Words.PresetFields.characterHint).scaledFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(Words.PresetFields.characterHint).scaledFont(.callout).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
                 }
             }
             if let why = editor.draft.problem, editor.hasChanges {
@@ -237,7 +237,7 @@ struct PresetsView: View {
                 Words.PresetFields.keys,
                 systemImage: "lock.fill"
             )
-            .scaledFont(.callout).foregroundStyle(.secondary)
+            .scaledFont(.callout).foregroundStyle(.quietText)
             .padding(.top, 22)
         }
         .padding(24)
@@ -256,7 +256,7 @@ struct PresetsView: View {
                             .background(.decide.opacity(0.15), in: .capsule)
                     }
                 }
-                Text(editor.saved.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(editor.saved.summary).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 12)
             if editor.saved.builtIn {
@@ -292,7 +292,7 @@ struct PresetsView: View {
             Text(name).bold()
             Text(says)
                 .scaledFont(.callout)
-                .foregroundStyle(warns ? AnyShapeStyle(.decideText) : AnyShapeStyle(.secondary))
+                .foregroundStyle(warns ? AnyShapeStyle(.decideText) : AnyShapeStyle(.quietText))
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -304,7 +304,7 @@ struct PresetsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).scaledFont(.headline)
                     if let hint {
-                        Text(hint).scaledFont(.caption).foregroundStyle(.secondary)
+                        Text(hint).scaledFont(.caption).foregroundStyle(.quietText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -390,14 +390,14 @@ struct PresetCard: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(preset.name.isEmpty ? Words.PresetsPage.unnamed : preset.name).bold()
                     Text("\(model.models.label(preset.model)) · \(preset.effort.shortLabel) · \(WindowSlider.text(preset.contextWindow))")
-                        .scaledFont(.callout).foregroundStyle(.secondary).monospacedDigit()
+                        .scaledFont(.callout).foregroundStyle(.quietText).monospacedDigit()
                 }
                 Spacer(minLength: 4)
                 if edited {
                     Circle().fill(.decide).frame(width: 7, height: 7).accessibilityLabel(Words.PresetsPage.unsaved)
                 }
                 if preset.opensElsewhere {
-                    Image(systemName: preset.opensOnlyFromHome ? "pc" : "network").scaledFont(.caption).foregroundStyle(.secondary)
+                    Image(systemName: preset.opensOnlyFromHome ? "pc" : "network").scaledFont(.caption).foregroundStyle(.quietText)
                         .help(EloSessionTexts.presetSwitch)
                         .accessibilityLabel(EloSessionTexts.presetSwitch)
                 }
@@ -455,12 +455,12 @@ struct WindowSlider: View {
                 ForEach(Self.marks, id: \.self) { mark in
                     Text(Self.text(mark))
                         .scaledFont(.caption) { [bold = mark == tokens] in $0.weight(bold ? .bold : .regular) }
-                        .foregroundStyle(mark == tokens ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(mark == tokens ? AnyShapeStyle(.primary) : AnyShapeStyle(.quietText))
                         .frame(maxWidth: .infinity)
                 }
             }
             if !Self.marks.contains(tokens) {
-                Text(Self.text(tokens)).scaledFont(.caption) { $0.bold() }.foregroundStyle(accent).monospacedDigit()
+                Text(Self.text(tokens)).scaledFont(.caption) { $0.bold() }.foregroundStyle(.primary).monospacedDigit()
             }
         }
         .frame(minWidth: 300, maxWidth: 440)

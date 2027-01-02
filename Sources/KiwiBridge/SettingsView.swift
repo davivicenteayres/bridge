@@ -75,7 +75,7 @@ struct SettingsView: View {
             SettingsCard(Words.SettingsPage.terminal) {
                 withCommands(Words.SettingsPage.terminalSays)
                     .scaledFont(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quietText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             SettingsCard(Words.SettingsPage.log, note: Words.SettingsPage.logSays) {
@@ -89,7 +89,7 @@ struct SettingsView: View {
                 }
             }
             EraseSection().id("erase")
-            Text(BridgeVersion.line(BridgeVersion.ours)).scaledFont(.callout).foregroundStyle(.tertiary).textSelection(.enabled)
+            Text(BridgeVersion.line(BridgeVersion.ours)).scaledFont(.callout).foregroundStyle(.pageText).textSelection(.enabled)
         }
         .sheet(isPresented: $showsAutoAccept) {
             AutoAcceptDetails { showsAutoAccept = false }
@@ -139,7 +139,7 @@ struct SettingsCard<Content: View>: View {
             if let note {
                 Text(note)
                     .scaledFont(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quietText)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 4)
             }
@@ -180,7 +180,7 @@ struct SettingsToggle<Detail: View>: View {
                 Text(title)
                 VStack(alignment: .leading, spacing: 2) { detail }
                     .scaledFont(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quietText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -207,7 +207,7 @@ struct AutoAcceptDetails: View {
             HStack {
                 Spacer()
                 Button(Words.Buttons.close, action: close)
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.filled(.accent))
                     .keyboardShortcut(.defaultAction)
             }
         }
@@ -224,7 +224,7 @@ struct EloKeysRows: View {
         if model.registeredKeys.isEmpty {
             Text(Words.SettingsMac.noKeys)
                 .scaledFont(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quietText)
                 .fixedSize(horizontal: false, vertical: true)
         }
         ForEach(model.registeredKeys, id: \.name) { key in
@@ -233,7 +233,7 @@ struct EloKeysRows: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(key.name).scaledFont(.body) { $0.monospaced() }
                     Text(Words.SettingsMac.keyAdded(ago: Format.ago(key.addedAt)))
-                        .scaledFont(.caption).foregroundStyle(.secondary)
+                        .scaledFont(.caption).foregroundStyle(.quietText)
                 }
                 Spacer()
                 Button(Words.SettingsMac.remove) { removing = key }
@@ -242,7 +242,7 @@ struct EloKeysRows: View {
             }
         }
         if let notice = model.eloNotice, model.pairCard == nil {
-            Text(notice).scaledFont(.callout).foregroundStyle(.secondary)
+            Text(notice).scaledFont(.callout).foregroundStyle(.quietText)
         }
     }
 }

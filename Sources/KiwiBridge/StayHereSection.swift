@@ -23,7 +23,7 @@ struct StayHereSection: View {
             }
             if list.entries.isEmpty, problem == nil {
                 Text(Words.SettingsFolders.stayHereNone)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quietText)
             }
             ForEach(list.entries) { entry in
                 HStack(spacing: 10) {
@@ -34,7 +34,7 @@ struct StayHereSection: View {
                             Words.SettingsFolders.marked(
                                 day: entry.addedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: Language.now.locale)))
                         )
-                        .scaledFont(.caption).foregroundStyle(.secondary)
+                        .scaledFont(.caption).foregroundStyle(.quietText)
                     }
                     Spacer()
                     Button(Words.SettingsFolders.unmark) { removing = entry }
@@ -44,7 +44,7 @@ struct StayHereSection: View {
             }
             HStack {
                 Button(Words.SettingsFolders.markFolder, action: choose).buttonStyle(.glass).disabled(problem != nil)
-                if let note { Text(note).scaledFont(.callout).foregroundStyle(.secondary) }
+                if let note { Text(note).scaledFont(.callout).foregroundStyle(.quietText) }
             }
         }
         .task { load() }

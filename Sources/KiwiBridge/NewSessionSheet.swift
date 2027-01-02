@@ -51,7 +51,7 @@ struct NewSessionSheet: View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(Words.NewAgent.title(there: computer.name)).scaledFont(.title2) { $0.bold() }
-                Text(Words.NewAgent.about).foregroundStyle(.secondary)
+                Text(Words.NewAgent.about).foregroundStyle(.quietText)
             }
 
             Form {
@@ -63,7 +63,7 @@ struct NewSessionSheet: View {
                 if let preset {
                     LabeledContent(Words.NewAgent.startsWith) {
                         Text(Words.NewAgent.startsWithLine(model: modelLabel(preset), effort: preset.effort.label, window: Format.tokens(preset.contextWindow)))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quietText)
                     }
                     if preset.skipPermissions {
                         LabeledContent("") {
@@ -119,7 +119,7 @@ struct NewSessionSheet: View {
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
                         Text(Words.NewAgent.messageNote)
                             .scaledFont(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quietText)
                     }
                 }
             }
@@ -150,7 +150,7 @@ struct NewSessionSheet: View {
                     }
                     .buttonStyle(.glass)
                     if let stepNote {
-                        Text(stepNote).scaledFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text(stepNote).scaledFont(.callout).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             } else if let shown = presetProblem ?? problem {
@@ -172,7 +172,7 @@ struct NewSessionSheet: View {
                         Text(step == nil ? Words.NewAgent.open : Words.NewAgent.again)
                     }
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.filled(.accent))
                 .keyboardShortcut(.defaultAction)
                 .disabled(starting || preset == nil)
             }

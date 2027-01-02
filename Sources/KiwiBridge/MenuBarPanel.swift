@@ -52,12 +52,12 @@ struct MenuBarPanel: View {
                     openWindow(id: "main")
                     NSApp.activate()
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.filled(.accent))
             }
             if host?.answersOthers == true {
                 Text(Words.SettingsPage.leavesOthers)
                     .scaledFont(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quietText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {

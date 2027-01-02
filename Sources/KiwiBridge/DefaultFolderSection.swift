@@ -37,7 +37,7 @@ struct DefaultFolderSection: View {
                 Button(Words.SettingsFolders.change, action: choose).buttonStyle(.borderless).disabled(working)
             }
             if let note {
-                Text(note).scaledFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(note).scaledFont(.callout).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
             }
         }
         .task { load() }

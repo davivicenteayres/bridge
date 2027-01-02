@@ -44,7 +44,7 @@ struct GameModeCard: View {
                 Text(summary).scaledFont(.callout) { $0.weight(.semibold) }.foregroundStyle(summaryColor)
             }
             if session.agents.isEmpty {
-                Text(Words.PastPauses.noneRan).scaledFont(.callout).foregroundStyle(.secondary)
+                Text(Words.PastPauses.noneRan).scaledFont(.callout).foregroundStyle(.quietText)
             } else {
                 FlowRow(items: session.agents)
             }
@@ -69,7 +69,7 @@ struct GameModeCard: View {
     }
 
     private var summaryColor: AnyShapeStyle {
-        if session.isOpen { return AnyShapeStyle(.secondary) }
+        if session.isOpen { return AnyShapeStyle(.quietText) }
         return session.returnedCount == session.agents.count ? AnyShapeStyle(palette[.live]) : AnyShapeStyle(.decideText)
     }
 }
@@ -86,7 +86,7 @@ struct FlowRow: View {
                         Image(systemName: symbol(item.state)).foregroundStyle(color(item.state))
                         VStack(alignment: .leading, spacing: 1) {
                             Text(item.agent.sessionName ?? item.agent.args).bold()
-                            Text(item.agent.project).scaledFont(.caption).foregroundStyle(.secondary)
+                            Text(item.agent.project).scaledFont(.caption).foregroundStyle(.quietText)
                         }
                         Spacer(minLength: 4)
                         Text(label(item.state)).scaledFont(.caption)

@@ -80,7 +80,7 @@ struct MessageBalloon: View {
                 Spacer(minLength: 0)
                 if draft.sending { ProgressView().controlSize(.small) }
                 Button(Words.Sending.sendIt, action: send)
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.filled(.accent))
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!draft.canSend)
                     .help(Words.Sending.sendKeys)
@@ -105,7 +105,7 @@ struct MessageBalloon: View {
             return (outcome.says, color)
         }
         if let problem = draft.problem { return (problem, AnyShapeStyle(.decideText)) }
-        return draft.sending ? (Words.Sending.sendingNow, AnyShapeStyle(.secondary)) : nil
+        return draft.sending ? (Words.Sending.sendingNow, AnyShapeStyle(.quietText)) : nil
     }
 
     private func send() {

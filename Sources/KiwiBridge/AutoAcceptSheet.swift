@@ -14,13 +14,13 @@ struct AutoAcceptSheet: View {
             }
             Text(AutoAccept.changeLater)
                 .scaledFont(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quietText)
             HStack {
                 Spacer()
                 Button(Words.AcceptsAlone.no) { answer(false) }
                     .buttonStyle(.glass)
                 Button(Words.AcceptsAlone.yes) { answer(true) }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.filled(.accent))
             }
         }
         .padding(24)

@@ -44,7 +44,7 @@ struct AgentsView: View {
             }
             if let notice = model.sessionNotice {
                 HStack(spacing: 10) {
-                    Image(systemName: "info.circle").foregroundStyle(.secondary)
+                    Image(systemName: "info.circle").foregroundStyle(.quietText)
                     Text(notice).scaledFont(.callout)
                     Spacer(minLength: 0)
                     Button(Words.AgentList.close) { model.dismissSessionNotice() }
@@ -126,7 +126,7 @@ struct FirstJoin: View {
     var body: some View {
         HStack(spacing: 16) {
             Text(join == nil ? Words.FirstJoin.whenLinked : Words.FirstJoin.line)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quietText)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let join { GrowingButton(Words.FirstJoin.button, action: join).buttonStyle(.bordered) }
@@ -213,7 +213,7 @@ struct ComputerSection: View {
                     .foregroundStyle(computer.tint)
                     .frame(width: 32)
                 Text(computer.name).scaledFont(.title3) { $0.bold() }
-                Text("· \(subtitle)").foregroundStyle(.secondary)
+                Text("· \(subtitle)").foregroundStyle(.quietText)
                 if isHere {
                     Label(Words.MacAgentList.youAreHere, systemImage: "mappin")
                         .scaledFont(.caption) { $0.bold() }
@@ -236,7 +236,7 @@ struct ComputerSection: View {
             if agents.isEmpty, inTerminal.isEmpty, background.isEmpty, sessions?.problem == nil {
                 ThemeLine()
                 Text(empty)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quietText)
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
@@ -249,7 +249,7 @@ struct ComputerSection: View {
                 ThemeLine()
                 Text(Words.AgentList.inTerminal)
                     .scaledFont(.caption) { $0.bold() }
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quietText)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -262,7 +262,7 @@ struct ComputerSection: View {
             if !background.isEmpty || sessions?.problem != nil {
                 ThemeLine()
                 HStack(spacing: 8) {
-                    Text(agents.isEmpty ? Words.AgentList.background : Words.MacAgentList.others).scaledFont(.caption) { $0.bold() }.foregroundStyle(.secondary)
+                    Text(agents.isEmpty ? Words.AgentList.background : Words.MacAgentList.others).scaledFont(.caption) { $0.bold() }.foregroundStyle(.quietText)
                     if let problem = sessions?.problem {
                         Text(problem).scaledFont(.caption).foregroundStyle(.decideText).lineLimit(2)
                     }
@@ -333,7 +333,7 @@ struct AgentRow: View {
             if !isProbe, let notice = model.terminalNotices[agent.id] {
                 Label(notice, systemImage: "info.circle")
                     .scaledFont(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quietText)
             }
         }
         .padding(.horizontal, 16)
@@ -351,9 +351,9 @@ struct AgentRow: View {
         HStack(spacing: NameColumn.gap) {
             AgentAvatar(role: role, asleep: agent.isResting, alert: agent.needsPerson)
             AgentName(name: agent.name, width: nameWidth, hint: nil).frame(width: isProbe ? nameWidth : nil)
-            Text(preset?.name ?? role?.presetName ?? "–").foregroundStyle(.secondary).lineLimit(1)
+            Text(preset?.name ?? role?.presetName ?? "–").foregroundStyle(.quietText).lineLimit(1)
                 .frame(width: NameColumn.role * scale, alignment: .leading)
-            Text(agent.project).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).lineLimit(1)
+            Text(agent.project).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.quietText).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .help(agent.displayCwd)
             if agent.isInTerminal {
@@ -364,7 +364,7 @@ struct AgentRow: View {
             }
             if agent.runningSeconds != nil {
                 Label(Format.running(agent.runningSeconds), systemImage: "clock")
-                    .scaledFont(.callout).monospacedDigit().foregroundStyle(.secondary)
+                    .scaledFont(.callout).monospacedDigit().foregroundStyle(.quietText)
                     .lineLimit(1).fixedSize()
                     .help(Words.AgentList.runningFor)
             }
@@ -434,11 +434,11 @@ struct SessionRow: View {
     var body: some View {
         HStack(spacing: NameColumn.gap) {
             Image(systemName: "rectangle.dashed")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quietText)
                 .frame(width: 34)
                 .accessibilityHidden(true)
             AgentName(name: session.label, width: nameWidth, hint: session.shortID.map { Words.MacAgentList.agentId(id: $0) })
-            Text(session.folderName).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).lineLimit(1)
+            Text(session.folderName).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.quietText).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .help(session.cwd)
             SessionStateBadge(shown: session.shown)

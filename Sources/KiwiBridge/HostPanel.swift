@@ -66,7 +66,7 @@ struct HostPanel: View {
                 }
                 if let noPresets {
                     HStack(spacing: 12) {
-                        WithCommand(noPresets).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        WithCommand(noPresets).foregroundStyle(.quietText).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         CopyCommand(noPresets)
                     }
@@ -76,7 +76,7 @@ struct HostPanel: View {
                 if isOld {
                     HStack(spacing: 12) {
                         TimelineView(.periodic(from: .now, by: 20)) { context in
-                            Text(Self.old(model.listedAt[computer.machine] ?? .distantPast, now: context.date)).foregroundStyle(.secondary)
+                            Text(Self.old(model.listedAt[computer.machine] ?? .distantPast, now: context.date)).foregroundStyle(.quietText)
                         }
                         Spacer(minLength: 0)
                         again
@@ -90,7 +90,7 @@ struct HostPanel: View {
                         HostAgentRow(agent: agent, computer: computer, model: model, nameWidth: nameWidth, isOld: isOld) { form = .bring(agent) }
                     }
                 } else if list != nil || problem == nil {
-                    Text(Self.nobody(isListed: list != nil, answers: problem == nil)).foregroundStyle(.secondary).padding(16)
+                    Text(Self.nobody(isListed: list != nil, answers: problem == nil)).foregroundStyle(.quietText).padding(16)
                 }
             }
             .cardGlass(in: .rect(cornerRadius: 18))
@@ -163,9 +163,9 @@ struct HostPanel: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            Image(systemName: computer.symbol).scaledFont(.title2).foregroundStyle(.secondary).frame(width: 32)
+            Image(systemName: computer.symbol).scaledFont(.title2).foregroundStyle(.quietText).frame(width: 32)
             Text(computer.called).scaledFont(.title3) { $0.bold() }.lineLimit(1)
-            if let list, !isOld { Text("· \(Words.Card.agents(count: list.agents.count))").foregroundStyle(.secondary) }
+            if let list, !isOld { Text("· \(Words.Card.agents(count: list.agents.count))").foregroundStyle(.quietText) }
             Spacer(minLength: 0)
             Menu(Words.Panel.send, systemImage: "arrow.right") {
                 ForEach(movable, id: \.rowID) { session in
@@ -349,7 +349,7 @@ struct OpensAtLoginQuestion: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(Words.Panel.opensMac).scaledFont(.headline)
                     Text(Words.Panel.opensMacWhy)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quietText)
                         .fixedSize(horizontal: false, vertical: true)
                     if let trouble { Text(trouble).foregroundStyle(.decideText).fixedSize(horizontal: false, vertical: true) }
                 }
@@ -361,13 +361,13 @@ struct OpensAtLoginQuestion: View {
                 .buttonStyle(.glass).controlSize(.small)
                 if asks == .waitsForTheSystem {
                     GrowingButton(Words.Panel.openSettings) { SMAppService.openSystemSettingsLoginItems() }
-                        .buttonStyle(.glassProminent).controlSize(.small)
+                        .buttonStyle(.filled(.accent)).controlSize(.small)
                 } else {
                     GrowingButton(Words.Panel.openWithMac) {
                         opens.set(true)
                         WaitingNotice.shared.askPermission()
                     }
-                    .buttonStyle(.glassProminent).controlSize(.small)
+                    .buttonStyle(.filled(.accent)).controlSize(.small)
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in opens.read() }
@@ -437,7 +437,7 @@ struct HostErrandRow: View {
                     ProgressView(value: Double(min(at, total)), total: Double(total))
                 }
                 if !left.isEmpty {
-                    Text(left.joined(separator: " ")).scaledFont(.callout).foregroundStyle(.secondary)
+                    Text(left.joined(separator: " ")).scaledFont(.callout).foregroundStyle(.quietText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -445,19 +445,19 @@ struct HostErrandRow: View {
             CopyCommand(model.line(errand)).controlSize(.small)
             if errand.isOver {
                 if errand.mayTryAgain {
-                    GrowingButton(Words.Buttons.again) { model.tryAgain(errand) }.buttonStyle(.glassProminent).controlSize(.small)
+                    GrowingButton(Words.Buttons.again) { model.tryAgain(errand) }.buttonStyle(.filled(.accent)).controlSize(.small)
                 }
                 GrowingButton(Words.Buttons.ok) { model.dismiss(errand) }.buttonStyle(.glass).controlSize(.small)
             } else {
                 if case .claude(let asked, let since) = errand.step {
-                    GrowingButton(model.phrases.code(.see)) { isReading = true }.buttonStyle(.glassProminent).controlSize(.small)
+                    GrowingButton(model.phrases.code(.see)) { isReading = true }.buttonStyle(.filled(.accent)).controlSize(.small)
                         .sheet(isPresented: $isReading) {
                             HostOrdersSheet(
                                 asked: asked, since: since, from: model.phrases.orders(of: errand.request, errand.shown), phrases: model.phrases,
                                 accept: { model.goesOn(errand) }, refuse: { model.cancel(errand) })
                         }
                 } else if errand.step.asksToGoOn {
-                    GrowingButton(Words.Buttons.goOn) { model.goesOn(errand) }.buttonStyle(.glassProminent).controlSize(.small)
+                    GrowingButton(Words.Buttons.goOn) { model.goesOn(errand) }.buttonStyle(.filled(.accent)).controlSize(.small)
                 }
                 GrowingButton(Words.Buttons.cancel) { model.cancel(errand) }.buttonStyle(.glass).controlSize(.small)
             }
@@ -483,21 +483,21 @@ struct HostAgentRow: View {
     var body: some View {
         HStack(spacing: NameColumn.gap) {
             AgentName(name: shown.agent, width: nameWidth, hint: nil)
-            Text(HostShown.clean(agent.project)).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).lineLimit(1)
+            Text(HostShown.clean(agent.project)).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.quietText).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if agent.messagesWaiting > 0 {
-                Label("\(agent.messagesWaiting)", systemImage: "envelope").scaledFont(.callout).foregroundStyle(.secondary)
+                Label("\(agent.messagesWaiting)", systemImage: "envelope").scaledFont(.callout).foregroundStyle(.quietText)
                     .help(Words.Panel.waiting)
             }
             if agent.isMoving {
-                Text(Words.Panel.moving).scaledFont(.callout).foregroundStyle(.secondary)
+                Text(Words.Panel.moving).scaledFont(.callout).foregroundStyle(.quietText)
             } else {
                 SessionStateBadge(shown: agent.shown.asSession)
             }
             if agent.kind == .unknown {
-                Text(model.phrases.updateHere).scaledFont(.callout).foregroundStyle(.secondary).help(model.phrases.updateHint)
+                Text(model.phrases.updateHere).scaledFont(.callout).foregroundStyle(.quietText).help(model.phrases.updateHint)
             } else if agent.inTerminal {
-                Text(Words.Panel.inTerminal).scaledFont(.callout).foregroundStyle(.secondary)
+                Text(Words.Panel.inTerminal).scaledFont(.callout).foregroundStyle(.quietText)
                     .help(Words.Panel.onlyThere)
             } else {
                 buttons
@@ -558,7 +558,7 @@ struct HostAgentRow: View {
                     model.keepDraft("", to: agent.id, on: computer.machine)
                     writing = false
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.filled(.accent))
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(text.isEmpty || problem != nil)
                 .help(Words.Panel.sendKeys)
@@ -702,7 +702,7 @@ struct HostFormSheet: View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).scaledFont(.title2) { $0.bold() }
-                Text(note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(note).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
             }
             Form {
                 Picker(Words.Panel.preset, selection: $preset) {
@@ -737,7 +737,7 @@ struct HostFormSheet: View {
                                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
                                 .accessibilityLabel(Words.Panel.firstMessage)
                             Text(problem ?? Words.Panel.optional).scaledFont(.caption)
-                                .foregroundStyle(problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.decideText))
+                                .foregroundStyle(problem == nil ? AnyShapeStyle(.quietText) : AnyShapeStyle(.decideText))
                         }
                     }
                 }
@@ -747,7 +747,7 @@ struct HostFormSheet: View {
                 Spacer(minLength: 0)
                 Button(Words.Buttons.cancel) { dismiss() }.buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button(doIt, action: go)
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.filled(.accent))
                     .keyboardShortcut(.defaultAction)
                     .disabled(preset.isEmpty || trimmed.isEmpty || nameProblem != nil || problem != nil || isLooking)
             }

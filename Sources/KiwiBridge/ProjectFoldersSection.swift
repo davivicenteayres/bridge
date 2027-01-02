@@ -32,7 +32,7 @@ struct ProjectFoldersSection: View {
             }
             if projects.isEmpty, !isUnread {
                 Text(Words.SettingsFolders.noProjectsMac)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quietText)
             }
             if !isUnread { ForEach(projects, id: \.self) { row($0) } }
             if isUnread {
@@ -65,13 +65,13 @@ struct ProjectFoldersSection: View {
         HStack(spacing: 10) {
             Image(systemName: "pc").foregroundStyle(.blue).accessibilityHidden(true)
             Text(project).scaledFont(.body) { $0.monospaced() }
-            Image(systemName: "arrow.right").foregroundStyle(.secondary).accessibilityHidden(true)
+            Image(systemName: "arrow.right").foregroundStyle(.quietText).accessibilityHidden(true)
             if let folder {
                 Text(Format.homeRelative(folder)).scaledFont(.body) { $0.monospaced() }.lineLimit(1).truncationMode(.middle)
             } else if let guess {
-                Text("\(Format.homeRelative(guess))?").scaledFont(.body) { $0.monospaced() }.foregroundStyle(.secondary).lineLimit(1)
+                Text("\(Format.homeRelative(guess))?").scaledFont(.body) { $0.monospaced() }.foregroundStyle(.quietText).lineLimit(1)
             } else {
-                Text(Words.SettingsFolders.noFolder).foregroundStyle(.secondary)
+                Text(Words.SettingsFolders.noFolder).foregroundStyle(.quietText)
             }
             Spacer()
             if let guess {
@@ -92,10 +92,10 @@ struct ProjectFoldersSection: View {
                 Text(Format.homeRelative(folder)).scaledFont(.body) { $0.monospaced() }
                 TextField(Words.SettingsFolders.projectName, text: Binding(get: { adding?.name ?? "" }, set: { adding?.name = $0 }))
                     .textFieldStyle(.roundedBorder).onSubmit(add)
-                Text(Words.SettingsFolders.sameName).foregroundStyle(.secondary)
+                Text(Words.SettingsFolders.sameName).foregroundStyle(.quietText)
                 HStack(spacing: 8) {
                     GrowingButton(Words.Buttons.cancel, role: .cancel) { (adding, problem) = (nil, nil) }.buttonStyle(.glass)
-                    GrowingButton(Words.SettingsFolders.keep, action: add).buttonStyle(.glassProminent)
+                    GrowingButton(Words.SettingsFolders.keep, action: add).buttonStyle(.filled(.accent))
                 }
                 .controlSize(.small)
             }

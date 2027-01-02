@@ -255,7 +255,7 @@ struct TabStrip: View {
                     }
                     .scaledFont(.callout)
                     .lineLimit(1)
-                    .foregroundStyle(selection == tab ? .primary : .secondary)
+                    .foregroundStyle(selection == tab ? AnyShapeStyle(.primary) : AnyShapeStyle(.quietText))
                     .padding(.horizontal, 14)
                     .padding(.vertical, 5)
                     .background(selection == tab ? AnyShapeStyle(.primary.opacity(0.12)) : AnyShapeStyle(.clear), in: .capsule)
@@ -281,7 +281,7 @@ struct PageHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).scaledFont(.largeTitle) { $0.bold() }
-            Text(subtitle).foregroundStyle(.secondary)
+            Text(subtitle).foregroundStyle(.pageText)
         }
     }
 }
@@ -295,9 +295,9 @@ struct StatusFooter: View {
             if model.isDemo {
                 Label(Words.Frame.demo, systemImage: "theatermasks").scaledFont(.caption) { $0.bold() }.foregroundStyle(.decideText)
             }
-            if showsWindows { Text(line).scaledFont(.caption).foregroundStyle(.secondary) }
+            if showsWindows { Text(line).scaledFont(.caption).foregroundStyle(.pageText) }
             if showsWindows, let status = model.status {
-                Text("· \(Words.Card.seen(when: Format.ago(status.checkedAt)))").scaledFont(.caption).foregroundStyle(.tertiary)
+                Text("· \(Words.Card.seen(when: Format.ago(status.checkedAt)))").scaledFont(.caption).foregroundStyle(.pageText)
             }
             Spacer(minLength: 0)
         }
