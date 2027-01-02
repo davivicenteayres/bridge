@@ -77,7 +77,7 @@ struct ModeRun: Sendable {
     var config: BridgeConfig { bridge.config }
     var sessions: BackgroundSessions {
         var claude = BackgroundSessionsConfig()
-        claude.backWithin = config.backWithin
+        (claude.backWithin, claude.settlesWithin) = (config.backWithin, config.settlesWithin)
         return BackgroundSessions(device: .windows, config: claude, bridge: config, runner: bridge.runner)
     }
 

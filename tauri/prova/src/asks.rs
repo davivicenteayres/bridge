@@ -18,11 +18,12 @@ use bridge_core::{
 };
 use serde_json::{Value, json};
 
-const USAGE: &str = "kb-asks --claude CAMINHO [--on OPÇÕES | --team PASTA]
+const USAGE: &str = "kb-asks --claude CAMINHO [--on OPÇÕES | --team PASTA] [--fall logo]
 
   --claude CAMINHO  o Claude Code verdadeiro
   --on OPÇÕES       o --settings da caixinha ligada, em vez do da Bridge, para ver a prova falhar
-  --team PASTA      abre na pasta da pessoa um agente em cada estado, diz quando estão em PASTA/ready e fica até haver PASTA/end";
+  --team PASTA      abre na pasta da pessoa um agente em cada estado, diz quando estão em PASTA/ready e fica até haver PASTA/end
+  --fall logo       religa logo após a queda, sem esperar que o Claude Code a marque";
 const READ_HOOK: &str = include_str!("../../../Tests/shared/read-hook.json");
 const NOTE: &str = "--note";
 const WAKE: &str = "--wake";
@@ -504,6 +505,17 @@ fn falls(ours: &[u32]) -> Answer<()> {
     .into())
 }
 
+fn falls_service_first(ours: &[u32]) -> Answer<()> {
+    only_in_ci()?;
+    if cfg!(windows) {
+        let service = ours.first().ok_or("não sei qual é o serviço")?.to_string();
+        Command::new("taskkill")
+            .args(["/F", "/PID", &service])
+            .output()?;
+    }
+    falls(ours)
+}
+
 fn gone(ours: &[u32]) -> Answer<bool> {
     if !cfg!(windows) {
         return Ok(false);
@@ -559,6 +571,7 @@ struct Proof {
     config: Option<PathBuf>,
     at: String,
     shared: Shared,
+    is_at_once: bool,
 }
 
 impl Proof {
@@ -801,7 +814,7 @@ impl Proof {
             .args(["--resume", session, "--bg"])
             .output()?;
         let woken = self.until(name, &place, |one| {
-            one["pid"].is_u64() && one["status"].is_string()
+            one["pid"].is_u64() && one["status"] == "idle"
         })?;
         for word in ["stop", "rm"] {
             self.claude(&place).args([word, id]).output()?;
@@ -841,7 +854,11 @@ impl Proof {
         let (Some(service), Some(agent)) = (pid_said(&service), agent) else {
             return Err(format!("não sei que processos abri: {asking}, {service}").into());
         };
-        falls(&[service, agent])?;
+        if self.is_at_once {
+            falls_service_first(&[service, agent])?;
+        } else {
+            falls(&[service, agent])?;
+        }
         let left = self.until(WAITS, &place, |one| one["pid"].is_null())?;
         let said = self.bridge(&place, &[WAKE, session])?;
         let back = self.until(WAITS, &place, |one| {
@@ -939,21 +956,16 @@ impl Proof {
             let pid = one["pid"].as_u64().and_then(|pid| pid.try_into().ok());
             ours.push(pid.ok_or_else(|| format!("{}: sem processo: {one}", fell.name))?);
         }
-        if cfg!(windows) {
-            only_in_ci()?;
-            let service = ours.first().copied().unwrap_or_default().to_string();
-            Command::new("taskkill")
-                .args(["/F", "/PID", &service])
-                .output()?;
-        }
-        falls(&ours)?;
+        falls_service_first(&ours)?;
         held(&self.shared).slow.clear();
         let config = self.config.as_deref().ok_or("sem a pasta da prova")?;
         let mut parked = Vec::new();
         for (fell, place, one) in &mut open {
-            let left = self.until(fell.name, place, |one| one["state"] == "failed")?;
-            if left["state"] != "failed" || !left["pid"].is_null() {
-                return Err(format!("{}: não ficou caído: {left}", fell.name).into());
+            if !self.is_at_once {
+                let left = self.until(fell.name, place, |one| one["state"] == "failed")?;
+                if left["state"] != "failed" || !left["pid"].is_null() {
+                    return Err(format!("{}: não ficou caído: {left}", fell.name).into());
+                }
             }
             let id = one["id"].as_str().ok_or("sem id")?;
             let state = config.join("jobs").join(id).join("state.json");
@@ -966,8 +978,10 @@ impl Proof {
                 "caiu {}: state {}, tempo {}, needs {}",
                 fell.left, saved["state"], saved["tempo"], saved["needs"]
             );
-            let inside = place.join("dentro");
-            if !fell.comes_back() {
+            let mut inside = place.join("dentro");
+            if !fell.comes_back() && self.is_at_once {
+                inside = place.join("apagada");
+            } else if !fell.comes_back() {
                 fs::remove_dir_all(&inside)?;
             }
             parked.push(ParkedSession {
@@ -983,6 +997,10 @@ impl Proof {
         fs::create_dir_all(&journal)?;
         let store = ParkedStore::new(journal.join("parked.json"));
         store.save(&ParkedSessions::new(Stamp::now(), parked))?;
+        for (fell, ..) in &open {
+            let now = self.listed(fell.name, &self.root.join("caiu-pede"))?;
+            println!("antes de religar, {}: {}", fell.name, now["state"]);
+        }
         let began = Instant::now();
         let said = self.bridge(
             &self.root.join("caiu-pede"),
@@ -1223,6 +1241,7 @@ impl Proof {
 
 fn prove(arguments: &[String]) -> Answer<bool> {
     let (mut claude, mut on, mut team) = (None, None, None);
+    let mut is_at_once = false;
     let mut left = arguments.iter();
     while let Some(word) = left.next() {
         match (word.as_str(), left.next()) {
@@ -1237,6 +1256,7 @@ fn prove(arguments: &[String]) -> Answer<bool> {
             }
             ("--claude", Some(path)) => claude = Some(PathBuf::from(path)),
             ("--on", Some(text)) => on = Some(text.clone()),
+            ("--fall", Some(when)) if when == "logo" => is_at_once = true,
             ("--team", Some(into)) => team = Some(PathBuf::from(into)),
             _ => return Err(USAGE.into()),
         }
@@ -1255,6 +1275,7 @@ fn prove(arguments: &[String]) -> Answer<bool> {
         root,
         at,
         shared,
+        is_at_once,
     };
     let version = Command::new(&proof.claude).arg("--version").output()?;
     println!(

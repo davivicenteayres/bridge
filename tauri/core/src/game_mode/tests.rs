@@ -15,7 +15,7 @@ use crate::fake::{Call, FakeRunner};
 use crate::history::{HistoryStore, ReturnState};
 use crate::parked::{ParkedSession, ParkedSessions, ParkedStore};
 use crate::presets::PresetStore;
-use crate::sessions::Sessions;
+use crate::sessions::{Sessions, SessionsConfig};
 use crate::stamp::Stamp;
 
 const CLAUDE: &str = r"C:\bin\claude.exe";
@@ -33,6 +33,7 @@ struct Live {
     cwd: &'static str,
     alive: bool,
     failed: bool,
+    falling: bool,
     left: Option<&'static str>,
     busy_lists: usize,
     flags: &'static [&'static str],
@@ -72,6 +73,7 @@ impl World {
             cwd: r"C:\Users\dev\code\side-project",
             alive: true,
             failed: false,
+            falling: false,
             left: None,
             busy_lists: 0,
             flags: &["--name", "x", "--model", "haiku"],
@@ -86,6 +88,7 @@ impl World {
             cwd: r"C:\Users\dev\code\work\web-server",
             alive: false,
             failed: false,
+            falling: false,
             left: None,
             busy_lists: 0,
             flags: &["--name", "x", "--model", "haiku"],
@@ -134,8 +137,11 @@ impl World {
                     )
                 } else {
                     format!(
-                        r#"{{"id":"{}","cwd":"{cwd}","kind":"background","startedAt":1797261269617,"sessionId":"{}","name":"{}","state":"done"}}"#,
-                        live.short_id, live.session_id, live.name
+                        r#"{{"id":"{}","cwd":"{cwd}","kind":"background","startedAt":1797261269617,"sessionId":"{}","name":"{}","state":"{}"}}"#,
+                        live.short_id,
+                        live.session_id,
+                        live.name,
+                        if live.falling { "blocked" } else { "done" }
                     )
                 }
             })
@@ -309,7 +315,11 @@ fn build(world: World, kiwi: bool) -> Setup {
     let mut host =
         ClaudeHost::new(Computer::Windows, Some(CLAUDE.to_owned())).with_folder_check(|_| true);
     host.home = home.to_str().map(str::to_owned);
-    let sessions = Sessions::new(host, runner.clone());
+    let sessions = Sessions::new(host, runner.clone()).with_config(SessionsConfig {
+        settles_within: Duration::from_millis(60),
+        came_back_wait: Duration::from_millis(10),
+        ..SessionsConfig::default()
+    });
     let seats = OldSeats::new(runner.clone(), kiwi.then(|| KIWI.to_owned()));
     let store = ParkedStore::windows_in(&folder.0);
     let history = HistoryStore::in_data_dir(&folder.0);
@@ -697,6 +707,48 @@ fn fell(session_id: &'static str, name: &'static str, left: Option<&'static str>
 }
 
 #[tokio::test]
+async fn turning_everyone_back_on_right_after_the_fall_waits_once_for_all() {
+    const SECOND: &str = "3c2b1a0f-4d3c-4e5f-8a6b-7c8d9e0f1a2b";
+    const THIRD: &str = "5d4c3b2a-4d3c-4e5f-8a6b-7c8d9e0f1a2b";
+    let names = [(BUILDER, "b1"), (SECOND, "b2"), (THIRD, "b3")];
+    let falling = names.map(|(id, name)| Live {
+        failed: false,
+        falling: true,
+        ..fell(id, name, None)
+    });
+    let world = World {
+        sessions: falling.to_vec(),
+        ..World::default()
+    };
+    let setup = build(world, true);
+    setup.store.save(&parked_as(&names)).unwrap();
+    run(&setup, ModeTarget::Code).await;
+
+    let calls = setup.runner.calls();
+    let claude = calls.iter().filter(|call| call.executable == CLAUDE);
+    let resumed: Vec<usize> = claude
+        .enumerate()
+        .filter(|(_, call)| call.arguments[0] == "--resume")
+        .map(|(at, _)| at)
+        .collect();
+    assert_eq!(resumed.len(), 3);
+    assert!(resumed[0] > 3, "{resumed:?}");
+    assert!(resumed[2] - resumed[0] <= 6, "{resumed:?}");
+}
+
+fn parked_as(agents: &[(&str, &str)]) -> ParkedSessions {
+    let parked = agents.iter().map(|(id, name)| ParkedSession {
+        session_id: (*id).to_owned(),
+        short_id: None,
+        name: Some((*name).to_owned()),
+        cwd: r"C:\Users\dev\code\side-project".to_owned(),
+        seat: None,
+        options: None,
+    });
+    ParkedSessions::new(Stamp::now(), parked.collect())
+}
+
+#[tokio::test]
 async fn after_a_crash_everyone_parked_comes_back_and_only_who_may_have_asked_needs_the_person() {
     const GONE: &str = "3c2b1a0f-4d3c-4e5f-8a6b-7c8d9e0f1a2b";
     const ASKED: &str = "5d4c3b2a-4d3c-4e5f-8a6b-7c8d9e0f1a2b";
@@ -715,16 +767,7 @@ async fn after_a_crash_everyone_parked_comes_back_and_only_who_may_have_asked_ne
     };
     let setup = build(world, true);
     let parked = [(BUILDER, "b1"), (GONE, "b2"), (ASKED, "b3"), (BROKEN, "b4")];
-    let parked = parked.map(|(id, name)| ParkedSession {
-        session_id: id.to_owned(),
-        short_id: None,
-        name: Some(name.to_owned()),
-        cwd: r"C:\Users\dev\code\side-project".to_owned(),
-        seat: None,
-        options: None,
-    });
-    let parked = ParkedSessions::new(Stamp::now(), parked.to_vec());
-    setup.store.save(&parked).unwrap();
+    setup.store.save(&parked_as(&parked)).unwrap();
 
     let (ok, events) = run(&setup, ModeTarget::Code).await;
     assert!(!ok);

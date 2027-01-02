@@ -14,6 +14,7 @@ public struct BridgeConfig: Sendable {
     public var turnPollInterval: Duration = .seconds(5)
     public var waitClock: WaitClock = .real
     public var backWithin: Duration = .seconds(5)
+    public var settlesWithin: Duration = .seconds(10)
 
     public init() {}
 

@@ -115,6 +115,7 @@ final class WindowsSim: CommandRunner {
         config.turnPollInterval = .milliseconds(5)
         config.turnWaitTimeout = .seconds(5)
         config.waitClock = .stepped
+        config.settlesWithin = .zero
         tweak(&config)
         return WindowsBridge(config: config, runner: self)
     }
@@ -627,6 +628,21 @@ func position(_ log: [String], _ prefix: String) -> Int {
         #expect(sim.log.filter { $0.hasPrefix("claude --resume") }.map { $0.hasSuffix("--bg") } == [false, false, true, true])
         #expect(sim.sessions.map(\.alive) == [true, true, true, true])
         #expect(try store.load() == nil)
+    }
+
+    @Test func turningEveryoneBackOnRightAfterTheFallWaitsOnceForAll() async throws {
+        let falling = ["ab01ab01", "ab02ab02", "ab03ab03"].map {
+            SimSession(shortID: $0, name: $0, cwd: #"C:\Users\dev\code\web"#, state: "blocked", alive: false)
+        }
+        let sim = WindowsSim(sessions: falling)
+        let store = try tempParkedStore()
+        try store.save(ParkedSessions(sessions: falling.map { ParkedSession(sessionID: $0.sessionID, name: $0.name, cwd: $0.cwd) }))
+        _ = await collect(sim.bridge(store: store) { $0.settlesWithin = .seconds(2) }.switchMode(to: .code))
+        let claude = sim.log.filter { $0.hasPrefix("claude ") }
+        let resumed = claude.indices.filter { claude[$0].hasPrefix("claude --resume") }
+        #expect(resumed.count == 3)
+        #expect(try #require(resumed.first) >= 3)
+        #expect(try #require(resumed.last) - resumed[0] <= 6)
     }
 
     @Test func failedBindKeepsTheTokenForLater() async throws {
