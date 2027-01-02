@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Claude, [Parameter(Mandatory)][string]$Shots, [int]$Minutes = 300, [int]$Team = 6, [double]$MaxMB = 150, [double]$MaxGrowth = 1.25, [int]$LoadSeconds = 60)
+param([Parameter(Mandatory)][string]$Claude, [Parameter(Mandatory)][string]$Shots, [int]$Minutes = 300, [int]$Team = 6, [double]$MaxMB = 150, [double]$MaxGrowth = 1.25, [double]$MaxClimbMB = 10, [int]$LoadSeconds = 60)
 $ErrorActionPreference = "Stop"
 if ($env:GITHUB_ACTIONS -ne "true") { throw "instala a Bridge, põe um claude imitado na pasta da pessoa e carrega em botões: só corre no CI." }
 . (Join-Path $PSScriptRoot "windows-clear.ps1")
@@ -11,6 +11,10 @@ $work = Join-Path $env:RUNNER_TEMP "bridge-day-$PID"
 $log = Join-Path $place "Logs\bridge.log"
 $app = $null
 $turn = 0
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$port = 9333
+$policy = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+$page = Join-Path $root "tauri\tools\page.ts"
 
 foreach ($used in $place, $data, $program) {
   if (Test-Path -LiteralPath $used) { throw "esta máquina não está limpa: já há $used" }
@@ -30,23 +34,28 @@ function Get-Agents {
   return @($said | ConvertFrom-Json)
 }
 
+function Invoke-Page([string[]]$asked) {
+  $said = @(& bun $page $port @asked 2>&1 | ForEach-Object { "$_" })
+  if ($LASTEXITCODE -ne 0) { throw "a página não fez '$($asked -join ' ')': $($said -join ' ')" }
+  return $said
+}
+
+function Get-Words {
+  $app.Refresh()
+  if ($app.HasExited) { throw "a Bridge fechou sozinha." }
+  return @(Invoke-Page @("words"))
+}
+
 function Test-Says([string]$words) { return @(Get-Words | Where-Object { "$_".Contains($words) }).Count -gt 0 }
 
-function Find-Field([string]$name) {
-  foreach ($element in @(Get-Elements)) {
-    try {
-      $value = $null
-      if ($element.Current.Name -ceq $name -and $element.Current.ControlType -eq [System.Windows.Automation.ControlType]::Edit -and $element.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$value)) { return $value }
-    }
-    catch [System.Windows.Automation.ElementNotAvailableException] { continue }
-  }
-  return $null
+function Push-Button([string]$name) {
+  Wait-Until "haver '$name'" { @(Get-Words) -ccontains $name }
+  $null = Invoke-Page @("press", $name)
 }
 
 function Set-Field([string]$name, [string]$text) {
-  Wait-Until "haver o campo '$name'" { $script:field = Find-Field $name; $null -ne $script:field }
-  $script:field.SetValue($text)
-  Wait-Until "o campo '$name' ficar escrito" { $now = Find-Field $name; $null -ne $now -and $now.Current.Value -ceq $text }
+  Wait-Until "haver o campo '$name'" { Test-Says $name }
+  $null = Invoke-Page @("type", $name, $text)
 }
 
 function Get-Life([int]$id) {
@@ -105,6 +114,7 @@ function Stop-Agent($agent) {
 
 function Assert-Nobody-Lost {
   $there = @(Get-Agents)
+  if ($mine.Count -ne $Team) { throw "o time devia ter $Team agentes, e tem $($mine.Count)." }
   foreach ($agent in $mine) {
     $one = @($there | Where-Object { $_.sessionId -ceq $agent.Session })
     if ($one.Count -ne 1) { throw "perdeu-se $($agent.Name): está $($one.Count) vezes na lista do Claude." }
@@ -137,8 +147,15 @@ function Get-Middle([double[]]$numbers) {
   return $sorted[[int][math]::Floor($sorted.Count / 2)]
 }
 
+function Get-Hour([double]$from) {
+  $hour = @(for ($at = 0; $at -lt $weights.Count; $at++) { if ($marks[$at] -ge $from -and $marks[$at] -lt $from + 60) { $weights[$at] } })
+  if ($hour.Count -lt 20) { throw "na hora que começa aos $from minutos só há $($hour.Count) pesos." }
+  return Get-Middle $hour
+}
+
 $mine = [System.Collections.Generic.List[object]]::new()
 $weights = [System.Collections.Generic.List[double]]::new()
+$marks = [System.Collections.Generic.List[double]]::new()
 $sent = 0
 $back = 0
 $changed = 0
@@ -151,10 +168,12 @@ try {
   $setup = Start-Process -FilePath $installers[0].FullName -ArgumentList "/S" -PassThru
   $null = $setup.Handle
   if (-not $setup.WaitForExit(120000) -or $setup.ExitCode -ne 0) { throw "o instalador não acabou bem." }
+  New-Item -Path $policy -Force | Out-Null
+  New-ItemProperty -Path $policy -Name "bridge.exe" -Value "--remote-debugging-port=$port" -Force | Out-Null
+  Clear-OtherWindows 0
   $app = Start-Process -FilePath (Join-Path $place "bridge.exe") -PassThru
   $null = $app.Handle
   while ($mine.Count -lt $Team) { Add-Agent }
-  Clear-OtherWindows $app.Id
   (Save-Window "day-start").Dispose()
   "volta`tminuto`tagentes`tMB`tlog" | Set-Content -LiteralPath $table -Encoding UTF8
 
@@ -169,6 +188,7 @@ try {
     Assert-Nobody-Lost
     $weight = Get-Weight
     $weights.Add($weight)
+    $marks.Add($day.Elapsed.TotalMinutes)
     "$turn`t$([math]::Round($day.Elapsed.TotalMinutes, 1))`t$($mine.Count)`t$weight`t$((Get-Item -LiteralPath $log).Length)" | Add-Content -LiteralPath $table -Encoding UTF8
     if ($weight -gt $MaxMB) { throw "a Bridge pesa $weight MB, e o teto é $MaxMB." }
     if ($turn % 30 -eq 0) { (Save-Window "day-$turn").Dispose() }
@@ -182,7 +202,14 @@ try {
   $morning = Get-Middle $weights.GetRange(0, $part).ToArray()
   $evening = Get-Middle $weights.GetRange($weights.Count - $part, $part).ToArray()
   if ($evening -gt $morning * $MaxGrowth) { throw "a memória cresceu de $morning para $evening MB." }
-  Write-Host "day-windows: em $([math]::Round($day.Elapsed.TotalMinutes)) minutos, com $Team agentes imitados e sem Rex nem WSL, a Bridge entregou $sent recados, retomou $back agentes e trocou $changed por novos. Nenhum se perdeu. Memória: $morning MB no primeiro quarto, $evening no último, pico de $(($weights | Measure-Object -Maximum).Maximum)."
+  $climb = "O dia foi curto para comparar horas."
+  if ($Minutes -ge 180) {
+    $second = Get-Hour 60
+    $last = Get-Hour ($Minutes - 60)
+    if ($last - $second -gt $MaxClimbMB) { throw "da segunda hora para a última a memória subiu de $second para $last MB, e o limite são $MaxClimbMB." }
+    $climb = "Na segunda hora $second MB, na última $last."
+  }
+  Write-Host "day-windows: em $([math]::Round($day.Elapsed.TotalMinutes)) minutos, com $Team agentes imitados e sem Rex nem WSL, a Bridge entregou $sent recados, retomou $back agentes e trocou $changed por novos. Nenhum se perdeu. Memória: $morning MB no primeiro quarto, $evening no último, pico de $(($weights | Measure-Object -Maximum).Maximum). $climb Os cliques foram por dentro da página: o peso de ler a janela por acessibilidade, como faz um leitor de tela, fica fora desta medida."
 }
 catch {
   $why = $_
@@ -192,4 +219,5 @@ catch {
 }
 finally {
   Get-Process -Name bridge, bridge-host, claude -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $policy -Recurse -Force -ErrorAction SilentlyContinue
 }

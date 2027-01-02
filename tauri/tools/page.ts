@@ -1,8 +1,8 @@
 import { argv, exit } from "node:process";
 
 const [port, verb, ...names] = argv.slice(2);
-if (!port || !verb || !["cut", "press", "spoil"].includes(verb)) {
-  console.error("uso: page.ts PORTA cut | press NOME… | spoil FRASE");
+if (!port || !verb || !["cut", "press", "spoil", "type", "words"].includes(verb)) {
+  console.error("uso: page.ts PORTA cut | press NOME… | spoil FRASE | type CAMPO TEXTO | words");
   exit(2);
 }
 
@@ -56,8 +56,10 @@ function cut(): string[] {
 function press(name: string): boolean {
   const named = [
     ...document.querySelectorAll<HTMLElement>("button, [role=tab], [role=button]"),
-  ].filter((one) =>
-    [one.getAttribute("aria-label"), one.textContent].some((said) => said?.trim() === name),
+  ].filter(
+    (one) =>
+      !one.matches(":disabled") &&
+      [one.getAttribute("aria-label"), one.textContent].some((said) => said?.trim() === name),
   );
   named.at(-1)?.click();
   return named.length > 0;
@@ -72,6 +74,35 @@ function spoil(said: string): boolean {
   button.textContent = said;
   Object.assign(button.style, { width: "60px", overflow: "hidden", whiteSpace: "nowrap" });
   return true;
+}
+
+function words(): string[] {
+  return [...document.querySelectorAll<HTMLElement>("body *")]
+    .filter((one) => one.checkVisibility({ visibilityProperty: true }))
+    .flatMap((one) => [
+      one.getAttribute("aria-label") ?? "",
+      [...one.childNodes]
+        .filter((node) => node.nodeType === Node.TEXT_NODE)
+        .map((node) => node.textContent ?? "")
+        .join(""),
+    ])
+    .map((said) => said.replace(/\s+/g, " ").trim())
+    .filter((said) => said !== "");
+}
+
+function type(name: string, text: string): boolean {
+  const field = [
+    ...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea"),
+  ].find(
+    (one) =>
+      one.getAttribute("aria-label") === name ||
+      [...(one.labels ?? [])].some((label) => label.textContent?.trim() === name),
+  );
+  if (!field) return false;
+  const kind = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
+  Object.getOwnPropertyDescriptor(kind.prototype, "value")?.set?.call(field, text);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  return field.value === text;
 }
 
 const { webSocketDebuggerUrl } = await find();
@@ -105,6 +136,9 @@ function run<Said>(what: (...given: string[]) => Said, ...given: string[]): Prom
 }
 
 if (verb === "cut") for (const one of await run(cut)) console.log(one);
+if (verb === "words") for (const one of await run(words)) console.log(one);
+if (verb === "type" && !(await run(type, names[0] ?? "", names[1] ?? "")))
+  throw new Error(`não há o campo '${names[0]}', ou não ficou escrito.`);
 if (verb === "spoil" && !(await run(spoil, names[0] ?? "")))
   throw new Error("não há botão onde pôr a frase.");
 if (verb === "press") {
