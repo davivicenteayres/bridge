@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "${1:-$(dirname "$0")/..}"
-invented="ana dev developer devtest kiwibuild list.txt model.rs nome o outra shared sharedstuff sharedx x"
+invented="ana dev developer devtest kb-person kiwibuild list.txt model.rs nome o outra shared sharedstuff sharedx x"
 files=$(git ls-files)
 [ -n "$files" ] || { echo "check-private-paths: o git não deu nenhum arquivo; nada foi conferido." >&2; exit 2; }
 bad=$(grep -E '(^|/)__pycache__/|\.py[co]$' <<<"$files" | sed 's/$/: é um arquivo compilado do Python/' || true)
