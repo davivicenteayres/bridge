@@ -19,7 +19,7 @@ work=$(mktemp -d)
 finish() {
   [ -z "$pid" ] || kill -9 "$pid" 2>/dev/null || true
   [ -z "$copied" ] || rm -rf "${installed:?}"
-  [ -z "$placed" ] || rm -rf "${claude:?}" "${data:?}"
+  [ -z "$placed" ] || rm -rf "${claude:?}" "${data:?}" "${HOME:?}/.claude"
   hdiutil detach -quiet -force "$disk" 2>/dev/null || true
   rm -rf "${work:?}"
   [ -n "$whole" ] || exit 1

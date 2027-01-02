@@ -229,6 +229,7 @@ in_job tauri-buttons 'run: ./scripts/awake-windows.ps1 -App tauri/target/release
 in_job mac 'run: scripts/check-owner-answer.sh'
 in_job mac-prints 'run: scripts/quiet-mac.sh build/to-print/fake-claude'
 in_job mac-prints 'run: scripts/downloaded-mac.sh build/to-print/Bridge_*.dmg'
+[[ "$(job mac-prints | grep -oE 'scripts/[a-z-]+-mac\.sh' | tail -1)" = scripts/downloaded-mac.sh ]] || broken "a downloaded-mac deixa o pedido de senha do macOS na tela: é a última prova do mac / prints (T20555)"
 in_job mac-prints 'run: scripts/presets-mac.sh build/to-print/fake-claude'
 in_job mac-prints 'run: scripts/home-buttons-mac.sh build/to-print/kb-prova build/to-print/fake-claude clicks'
 in_job mac-english 'run: scripts/home-buttons-mac.sh build/to-print/kb-prova build/to-print/fake-claude waits'

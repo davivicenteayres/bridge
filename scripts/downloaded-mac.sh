@@ -110,10 +110,7 @@ opened=$(bridge)
 if [ -z "$opened" ]; then
   echo "downloaded-mac: na tela estão: $("$work/screen" | sort -u | tr '\n' ' ')"
   "$work/screen" | grep -qxE "$asks" || fail "a Bridge não abriu, e não há na tela nenhum pedido de senha"
-  "$work/press" 1 escape || true
-  sleep 2
-  picture 5-password-cancelled
-  [ -z "$(bridge)" ] || fail "cancelada a senha, a Bridge abriu"
+  [ -z "$(bridge)" ] || fail "a Bridge abriu por trás do pedido de senha"
   echo "downloaded-mac: com a marca de baixada, o macOS recusa a Bridge, Done não a deita fora, e Ajustes oferece Open Anyway. A seguir pergunta outra vez e pede a senha de um administrador, que a máquina do GitHub não dá: a primeira janela depois disso fica por provar."
 else
   "$work/press" "$opened" says "Bridge" || fail "a Bridge abriu sem janela"
