@@ -1072,6 +1072,13 @@ mod tests {
     }
 
     #[test]
+    fn the_read_hook_is_the_one_proven_with_the_real_claude_code() {
+        let shared = include_str!("../../../Tests/shared/read-hook.json");
+        let shared: Value = serde_json::from_str(shared).unwrap();
+        assert_eq!(shared["windows"], READ_HOOK);
+    }
+
+    #[test]
     fn reading_outside_approves_only_the_read_tool_in_the_user_folder() {
         let mut preset = Preset::blank("docs", "Docs");
         preset.read_outside = true;

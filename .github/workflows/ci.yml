@@ -15,7 +15,7 @@ on:
         type: string
         default: ''
       before_run:
-        description: O número de uma corrida do ci com o instalador do Windows de antes, para provar que se atualiza e se volta atrás
+        description: O número de uma corrida do ci com o instalador do Windows e o app do Mac de antes, para provar que se atualiza e, no Windows, que se volta atrás
         type: string
         default: ''
 
@@ -177,7 +177,7 @@ jobs:
         run: scripts/pack-mac-app.sh build/to-print
       - name: app / the fake claude, for the first agent on a clean Mac
         if: ${{ !cancelled() && steps.app_packed.outcome == 'success' }}
-        run: cp tauri/target/debug/fake-claude build/to-print/
+        run: cp tauri/target/debug/fake-claude tauri/target/debug/kb-asks build/to-print/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: app_kept
         if: ${{ !cancelled() && steps.app_packed.outcome == 'success' }}
@@ -231,6 +231,9 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.mac == 'true' && needs.mac.outputs.app == 'success' }}
     runs-on: macos-26
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
     env:
       SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
@@ -256,6 +259,26 @@ jobs:
       - name: it opens no door, and holds the Mac awake only while it has an agent from elsewhere
         if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' }}
         run: scripts/quiet-mac.sh
+      - name: the app of before, when a run asks for it
+        if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' && inputs.before_run != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_RUN: ${{ inputs.before_run }}
+        run: |
+          gh run download "$BEFORE_RUN" -R "$GITHUB_REPOSITORY" -p 'mac-app-*' -D "$RUNNER_TEMP/before"
+          ditto -x -k "$RUNNER_TEMP"/before/*/*.zip build/before.noindex
+      - name: an update over an open Bridge stops no agent and changes nothing of the person
+        if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' }}
+        timeout-minutes: 5
+        env:
+          BEFORE: ${{ inputs.before_run != '' && 'build/before.noindex/Bridge.app' || 'build/app.noindex/Bridge.app' }}
+        run: scripts/update-alive-mac.sh "$BEFORE" build/app.noindex/Bridge.app build/to-print/fake-claude
+      - name: the real Claude Code asks for what the box says it asks
+        if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' }}
+        timeout-minutes: 8
+        run: |
+          chmod +x build/to-print/kb-asks
+          build/to-print/kb-asks --claude "$(scripts/get-claude.sh "$RUNNER_TEMP/claude")"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.prints_rest.outcome == 'success' || steps.prints_rest.outcome == 'failure')
         with:
@@ -599,7 +622,7 @@ jobs:
           mkdir -p target/debug
           ../scripts/get-caddy.sh target/debug
           cargo build --locked -p fake-accounts --bin fake-accounts
-          cargo build --locked -p bridge-prova --bin fake-claude
+          cargo build --locked -p bridge-prova --bin fake-claude --bin kb-asks
       - name: the app and the host, for a server of this machine
         run: |
           cargo build --locked -p bridge-host --bin bridge-host
@@ -619,7 +642,9 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: fake-claude-windows-${{ env.SMOKE_SHA }}
-          path: tauri/target/debug/fake-claude.exe
+          path: |
+            tauri/target/debug/fake-claude.exe
+            tauri/target/debug/kb-asks.exe
           if-no-files-found: error
           retention-days: 1
 
@@ -818,6 +843,25 @@ jobs:
           path: tauri/target/first-agent
           if-no-files-found: ignore
           retention-days: 7
+      - name: an update over an open Bridge stops no agent and changes nothing of the person
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        timeout-minutes: 8
+        env:
+          BEFORE: ${{ inputs.before_run != '' && 'tauri/target/before' || '' }}
+        run: ./scripts/update-alive-windows.ps1 -Claude tauri/target/fake/fake-claude.exe -Shots tauri/target/alive -Before $env:BEFORE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: update-alive-windows-${{ env.SMOKE_SHA }}
+          path: tauri/target/alive
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: the real Claude Code asks for what the box says it asks
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 8
+        run: tauri/target/fake/kb-asks.exe --claude "$(scripts/get-claude.sh "$RUNNER_TEMP/claude")"
 
   tauri-weigh:
     name: tauri / weigh ${{ matrix.name }}
