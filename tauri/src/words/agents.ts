@@ -68,6 +68,8 @@ export const agentStates = {
   working: (): string => (now() === "pt" ? "trabalhando" : "working"),
   waiting: (): string => (now() === "pt" ? "esperando" : "waiting"),
   needsYou: (): string => (now() === "pt" ? "precisa de você" : "needs you"),
+  leftWaiting: (): string =>
+    now() === "pt" ? "precisa de você · não está rodando" : "needs you · not running",
   asleep: (): string => (now() === "pt" ? "dormindo" : "asleep"),
   stopped: (): string => (now() === "pt" ? "parado" : "stopped"),
   failed: (): string => (now() === "pt" ? "falhou" : "failed"),
@@ -76,6 +78,10 @@ export const agentStates = {
     now() === "pt"
       ? "Aberto, esperando a primeira mensagem."
       : "Open, waiting for the first message.",
+  leftWaitingHint: (): string =>
+    now() === "pt"
+      ? "Esperava uma resposta sua, e o processo dele já não está rodando. Retome para continuar a mesma conversa."
+      : "It was waiting for your answer, and its process is no longer running. Resume it to continue the same conversation.",
 };
 
 export const macAgentStates = {

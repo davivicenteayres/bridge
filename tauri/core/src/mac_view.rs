@@ -334,6 +334,7 @@ fn shown(state: &str) -> Shown {
         "working" => Shown::Working,
         "waiting" => Shown::Waiting,
         "needsYou" => Shown::NeedsYou,
+        "leftWaiting" => Shown::LeftWaiting,
         "asleep" => Shown::Asleep,
         "stopped" => Shown::Stopped,
         "failed" => Shown::Failed,

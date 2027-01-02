@@ -19,7 +19,7 @@ import Testing
     }
 
     func shown(_ device: SessionDevice, _ session: String, jobs: URL, before: String = "") async -> BackgroundSession.Shown? {
-        var config = BackgroundSessionsConfig()
+        var config = BackgroundSessionsConfig.lookingOnce
         config.macJobs = jobs
         let runner = CallRunner { _ in CommandResult(exitCode: 0, stdout: before + "[\(session)]") }
         return await BackgroundSessions(device: device, config: config, runner: runner).list().sessions.first?.shown
@@ -30,6 +30,15 @@ import Testing
         #expect(await shown(.mac, Self.idle, jobs: try jobs(needs: "Qual pasta?")) == .needsYou)
         #expect(await shown(.mac, Self.idle, jobs: try jobs(needs: nil)) == .needsYou)
         #expect(await shown(.mac, Self.asking, jobs: try jobs(needs: "send a prompt to start")) == .needsYou)
+    }
+
+    static let gone = idle.replacing(#""pid":13196,"#, with: "").replacing(#""status":"idle","#, with: "")
+
+    @Test func withoutAProcessOnlyAQuestionWaitsForThePerson() async throws {
+        #expect(await shown(.mac, Self.gone, jobs: try jobs(needs: "Qual pasta?")) == .leftWaiting)
+        #expect(await shown(.mac, Self.gone, jobs: try jobs(needs: "send a prompt to start")) == .asleep)
+        #expect(await shown(.windows, Self.gone, jobs: try jobs(needs: nil), before: "kb-first:4c86d518\n") == .asleep)
+        #expect(await shown(.windows, Self.gone, jobs: try jobs(needs: nil), before: "kb-first:\n") == .leftWaiting)
     }
 
     @Test func theWindowsSaysWhichOnesAreReadyInTheSameAnswer() async throws {
@@ -93,14 +102,15 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let claude = folder.appending(path: "claude")
-        try Data("#!/bin/sh\nfor last; do :; done\nprintf %s \"$last\" > got\necho 'backgrounded · 0a1b2c3d · x'\n".utf8).write(to: claude)
+        try Data("#!/bin/sh\n[ \"$1\" = --bg ] || exit 1\nfor last; do :; done\nprintf %s \"$last\" > got\necho 'backgrounded · 0a1b2c3d · x'\n".utf8).write(
+            to: claude)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: claude.path)
-        var config = BackgroundSessionsConfig()
+        var config = BackgroundSessionsConfig.lookingOnce
         config.macClaudePath = claude.path
         config.accepts = []
         for message in ["é e\u{301} 👋\n$HOME `ls` \"x\"\n\n", "kb64:oi", "texto simples"] {
             let sent = SessionStart(name: "x", folder: folder.path, prompt: message)
-            #expect(await BackgroundSessions(device: .mac, config: config).start(sent) == .success(StartedSession(shortID: "0a1b2c3d", name: "x")))
+            #expect(await BackgroundSessions(device: .mac, config: config).start(sent) == .success(unseen("0a1b2c3d", "x")))
             #expect(try Data(contentsOf: folder.appending(path: "got")) == Data(message.utf8))
         }
     }

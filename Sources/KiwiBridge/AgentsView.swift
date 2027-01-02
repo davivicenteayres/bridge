@@ -362,10 +362,12 @@ struct AgentRow: View {
             if let shown = agent.shown {
                 SessionStateBadge(shown: shown)
             }
-            Label(Format.running(agent.runningSeconds), systemImage: "clock")
-                .scaledFont(.callout).monospacedDigit().foregroundStyle(.secondary)
-                .lineLimit(1).fixedSize()
-                .help(Words.AgentList.runningFor)
+            if agent.runningSeconds != nil {
+                Label(Format.running(agent.runningSeconds), systemImage: "clock")
+                    .scaledFont(.callout).monospacedDigit().foregroundStyle(.secondary)
+                    .lineLimit(1).fixedSize()
+                    .help(Words.AgentList.runningFor)
+            }
             if !agent.isInTerminal {
                 Button {
                     model.openAgent(agent, on: computer)
@@ -397,7 +399,9 @@ struct AgentRow: View {
                 .help(Words.MacAgentList.goesHelp)
             }
             if isProbe, let session = model.session(of: agent, on: computer) {
-                ForEach(SessionEnd.canEnd(session) ? ["paperplane", "stop.circle"] : ["paperplane"], id: \.self) { symbol in
+                let symbols =
+                    (model.canWake(session, on: computer) ? ["arrow.clockwise"] : []) + ["paperplane"] + (SessionEnd.canEnd(session) ? ["stop.circle"] : [])
+                ForEach(symbols, id: \.self) { symbol in
                     Button {
                     } label: {
                         Image(systemName: symbol)
@@ -406,6 +410,7 @@ struct AgentRow: View {
                     .controlSize(.small)
                 }
             } else if let session = model.session(of: agent, on: computer) {
+                if model.canWake(session, on: computer) { ResumeButton(session: session, computer: computer) }
                 MessageButton(session: session, computer: computer)
                 if SessionEnd.canEnd(session) {
                     EndSessionButton(session: session, computer: computer)
@@ -447,6 +452,7 @@ struct SessionRow: View {
             .disabled(session.attachID == nil)
             .accessibilityLabel(openLabel)
             .help(openHelp)
+            if model.canWake(session, on: computer) { ResumeButton(session: session, computer: computer) }
             MessageButton(session: session, computer: computer)
             if SessionEnd.canEnd(session) {
                 EndSessionButton(session: session, computer: computer)
@@ -471,6 +477,31 @@ struct SessionRow: View {
         case .windows:
             return Words.MacAgentList.copiesOneHelp(id: id)
         }
+    }
+}
+
+struct ResumeButton: View {
+    @Environment(AppModel.self) private var model
+    let session: BackgroundSession
+    let computer: Computer
+
+    private var isWaking: Bool { model.waking.contains(session.rowID) }
+
+    var body: some View {
+        Button {
+            Task { await model.wake(session, on: computer) }
+        } label: {
+            if isWaking {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: "arrow.clockwise")
+            }
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .disabled(isWaking)
+        .accessibilityLabel(Words.WindowsAgentList.resumeOne(name: session.label))
+        .help(Words.WindowsAgentList.resume)
     }
 }
 
@@ -526,7 +557,7 @@ struct SessionStateBadge: View {
             .scaledFont(.caption) { $0.bold() }
             .padding(.horizontal, 9)
             .padding(.vertical, 3)
-            .foregroundStyle(shown == .needsYou ? AnyShapeStyle(.decideText) : AnyShapeStyle(color))
+            .foregroundStyle(shown == .needsYou || shown == .leftWaiting ? AnyShapeStyle(.decideText) : AnyShapeStyle(color))
             .background(color.opacity(0.14), in: .capsule)
             .fixedSize()
             .help(stateHelp)
@@ -538,6 +569,7 @@ struct SessionStateBadge: View {
         case .working: "play.fill"
         case .waiting: "hourglass"
         case .needsYou: "exclamationmark"
+        case .leftWaiting: "exclamationmark"
         case .asleep: "moon.fill"
         case .stopped: "stop.fill"
         case .failed: "xmark"
@@ -548,7 +580,7 @@ struct SessionStateBadge: View {
     private var color: Color {
         switch shown {
         case .working: palette[.live]
-        case .needsYou: palette[.decide]
+        case .needsYou, .leftWaiting: palette[.decide]
         case .failed: palette[.alert]
         case .ready, .waiting, .asleep, .stopped, .unknown: .secondary
         }
@@ -560,6 +592,7 @@ struct SessionStateBadge: View {
         case .working: Words.MacAgentStates.working
         case .waiting: Words.MacAgentStates.waiting
         case .needsYou: Words.MacAgentStates.needsYou
+        case .leftWaiting: Words.AgentStates.leftWaitingHint
         case .asleep: Words.MacAgentStates.asleep
         case .stopped: Words.MacAgentStates.stopped
         case .failed: Words.MacAgentStates.failed

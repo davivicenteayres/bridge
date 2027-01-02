@@ -2,7 +2,7 @@ import Foundation
 
 extension BackgroundSession {
     public enum Shown: Sendable, Equatable {
-        case ready, working, waiting, needsYou, asleep, stopped, failed, unknown
+        case ready, working, waiting, needsYou, leftWaiting, asleep, stopped, failed, unknown
 
         public var title: String {
             switch self {
@@ -10,6 +10,7 @@ extension BackgroundSession {
             case .working: Words.AgentStates.working
             case .waiting: Words.AgentStates.waiting
             case .needsYou: Words.AgentStates.needsYou
+            case .leftWaiting: Words.AgentStates.leftWaiting
             case .asleep: Words.AgentStates.asleep
             case .stopped: Words.AgentStates.stopped
             case .failed: Words.AgentStates.failed
@@ -22,9 +23,9 @@ extension BackgroundSession {
         switch state {
         case .failed: .failed
         case .stopped: .stopped
-        case .fresh: .ready
+        case .fresh: isAlive ? .ready : .asleep
         case .working: isAlive ? .working : .asleep
-        case .blocked: isAlive ? .needsYou : .asleep
+        case .blocked: isAlive ? .needsYou : .leftWaiting
         case .done: isAlive ? .waiting : .asleep
         case .other, nil: .unknown
         }

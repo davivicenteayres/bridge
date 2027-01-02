@@ -4,7 +4,8 @@ use std::sync::{Mutex, PoisonError};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{Kind, Session, StartedSession, State, Status};
+use super::fresh;
+use super::{Kind, Session, StartedSession, State, Status, Up};
 use crate::computer::Computer;
 use crate::log::{self, Area, Level};
 use crate::words::opening::session_errors;
@@ -120,7 +121,10 @@ pub fn parse_started(output: &str) -> Option<StartedSession> {
             notes.push(text.get(5..).unwrap_or_default().trim().to_owned());
             continue;
         }
-        let parts: Vec<&str> = text.split('·').map(str::trim).collect();
+        let parts: Vec<&str> = text
+            .split('·')
+            .map(|part| fresh::without_the_need(part.trim()))
+            .collect();
         if started.is_some() {
             continue;
         }
@@ -136,6 +140,7 @@ pub fn parse_started(output: &str) -> Option<StartedSession> {
                 note: None,
                 copy: false,
                 without_reading: None,
+                seen: Up::Running,
             });
         }
     }

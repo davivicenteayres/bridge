@@ -241,6 +241,9 @@ done
 shoot profile light "bridge-mac-computer-profile-maximo-$sha.png" --demo-computer profile --demo-narrow --demo-text-size maximo
 shoot bridge light "bridge-mac-bridge-names-$sha.png" --demo-names
 shoot agents light "bridge-mac-agents-light-ready-$sha.png" --demo-ready
+for theme in light dark; do
+  shoot agents "$theme" "bridge-mac-agents-$theme-left-$sha.png" --demo-left
+done
 shoot agents light "bridge-mac-agents-message-$sha.png" --demo-message web-server-exp
 shoot agents light "bridge-mac-agents-narrow-$sha.png" --demo-narrow
 shoot settings light "bridge-mac-default-folder-$sha.png" --demo-scroll-to default-folder

@@ -6,8 +6,8 @@ use super::checks::{self, parse_list, parse_started};
 use super::{
     AcceptFuture, CopyStop, Kind, NewSession, OpenAsk, OpenOutcome, OpenRequest, PersonStep,
     Refusal, Session, SessionError, SessionList, SessionResume, SessionStart, Sessions,
-    SessionsConfig, State, Status, WarningAccepter, Woken, explain, live_names, open, options,
-    person_step, powershell_command, request, suggest_name, suggested_name,
+    SessionsConfig, State, Status, Up, WarningAccepter, Woken, WokenByHand, explain, live_names,
+    open, options, person_step, powershell_command, request, suggest_name, suggested_name,
 };
 use crate::claude::{CLAUDE_MISSING, ClaudeHost, FOLDER_MISSING};
 use crate::command::CommandResult;
@@ -61,12 +61,23 @@ fn strings(list: &[&str]) -> Vec<String> {
     list.iter().map(|text| (*text).to_owned()).collect()
 }
 
+fn looking_once() -> SessionsConfig {
+    SessionsConfig {
+        came_back_wait: std::time::Duration::from_millis(1),
+        seen_within: std::time::Duration::ZERO,
+        ..SessionsConfig::default()
+    }
+}
+
 fn mac(
     answer: impl Fn(&Call) -> CommandResult + Send + Sync + 'static,
 ) -> (Sessions, Arc<FakeRunner>) {
     let runner = Arc::new(FakeRunner::new(answer));
     let host = ClaudeHost::new(Computer::Mac, Some("/opt/claude".to_owned()));
-    (Sessions::new(host, runner.clone()), runner)
+    (
+        Sessions::new(host, runner.clone()).with_config(looking_once()),
+        runner,
+    )
 }
 
 fn windows(
@@ -75,7 +86,10 @@ fn windows(
     let runner = Arc::new(FakeRunner::new(answer));
     let host = ClaudeHost::new(Computer::Windows, Some("C:\\bin\\claude.exe".to_owned()))
         .with_folder_check(|_| true);
-    (Sessions::new(host, runner.clone()), runner)
+    (
+        Sessions::new(host, runner.clone()).with_config(looking_once()),
+        runner,
+    )
 }
 
 fn claude_arguments(call: &Call) -> Vec<String> {
@@ -267,6 +281,20 @@ async fn starting_on_windows_runs_claude_directly_and_arguments_arrive_untouched
 
 #[test]
 fn the_started_line_gives_the_id_and_a_note_alone_is_not_a_copy() {
+    let idle = parse_started("backgrounded · 2821b18a · espera (idle — send a prompt to start)\n")
+        .unwrap();
+    assert_eq!(
+        (idle.short_id.as_str(), idle.name.as_deref()),
+        ("2821b18a", Some("espera"))
+    );
+    let nameless =
+        parse_started("backgrounded · a216dfbd (idle — send a prompt to start)\n").unwrap();
+    assert_eq!(
+        (nameless.short_id.as_str(), nameless.name),
+        ("a216dfbd", None)
+    );
+    let named = parse_started("backgrounded · 2821b18a · b1 (rascunho)\n").unwrap();
+    assert_eq!(named.name.as_deref(), Some("b1 (rascunho)"));
     let plain = parse_started("backgrounded · abc123\n").unwrap();
     assert_eq!((plain.short_id.as_str(), plain.name), ("abc123", None));
     let copy = parse_started(
@@ -455,7 +483,8 @@ async fn a_timeout_is_a_success_only_if_the_session_shows_up_alive() {
         .await
         .unwrap();
     assert_eq!(started.short_id, "5af853de");
-    assert_eq!(runner.calls().len(), 2);
+    assert_eq!(started.seen, Up::Running);
+    assert_eq!(runner.calls().len(), 3);
     let (sessions, _) = mac(move |call| {
         if is_list(call) {
             list_of(&[MAC_STOPPED])
@@ -659,6 +688,56 @@ async fn waking_stops_a_copy_and_says_the_session_was_already_running() {
 }
 
 #[tokio::test]
+async fn waking_by_hand_decides_by_the_list_it_just_read() {
+    let blocked = WIN_ASLEEP.replace(r#""state":"done""#, r#""state":"blocked""#);
+    let blocked: &'static str = Box::leak(blocked.into_boxed_str());
+    for (before, says, asked) in [(blocked, 3, true), (WIN_ASLEEP, 4, false)] {
+        let list: &'static [&'static str] = Box::leak(Box::new([before]));
+        let (sessions, runner) = windows(resuming(list, &[WIN_IDLE], WOKE));
+        let woken = sessions.wake_by_hand(WIN_SESSION).await;
+        assert!(
+            matches!(&woken, Ok(WokenByHand { woken: Woken::Back(_), was_asking }) if *was_asking == asked),
+            "{woken:?}"
+        );
+        let calls = runner.calls();
+        let resume = calls.iter().find(|call| !is_list(call)).unwrap();
+        assert_eq!(claude_arguments(resume).len(), says, "{before}");
+    }
+
+    let (sessions, runner) = windows(|_| CommandResult::failure(1, "sem daemon"));
+    assert!(sessions.wake_by_hand(WIN_SESSION).await.is_err());
+    assert_eq!(runner.calls().len(), 1);
+
+    let (sessions, runner) = windows(resuming(&[], &[WIN_IDLE], WOKE));
+    assert_eq!(
+        sessions.wake_by_hand(WIN_SESSION).await,
+        Err(SessionError::NotFound(WIN_SESSION.to_owned()))
+    );
+    assert_eq!(runner.calls().len(), 1);
+}
+
+#[tokio::test]
+async fn a_copy_woken_by_hand_is_stopped_only_when_the_agent_is_running() {
+    let (sessions, _) = windows(resuming(&[WIN_ASLEEP], &[WIN_IDLE, WIN_COPY], COPIED));
+    assert!(matches!(
+        sessions.wake_by_hand(WIN_SESSION).await.unwrap().woken,
+        Woken::AlreadyRunning(Some(CopyStop { problem: None, .. }))
+    ));
+
+    let (sessions, runner) = windows(resuming(&[WIN_ASLEEP], &[WIN_ASLEEP, WIN_COPY], COPIED));
+    assert!(matches!(
+        sessions.wake_by_hand(WIN_SESSION).await.unwrap().woken,
+        Woken::Back(copy) if copy.is_copy() && copy.short_id == "c9f0f45b"
+    ));
+    assert!(
+        !runner
+            .calls()
+            .iter()
+            .any(|call| claude_arguments(call).first().map(String::as_str) == Some("stop"))
+    );
+}
+
+#[tokio::test]
 async fn a_copy_while_the_session_is_stopped_is_the_one_that_came_back() {
     let (sessions, runner) = windows(resuming(&[], &[WIN_STOPPED, WIN_COPY], COPIED));
     let mut request = resume_of(WIN_SESSION, Some("C:\\Users\\dev\\code\\side-project"));
@@ -703,6 +782,76 @@ async fn a_session_that_shows_up_a_moment_later_still_counts() {
         .await
         .unwrap();
     assert_eq!(started.session_id.as_deref(), Some(WIN_SESSION));
+}
+
+fn opened_as(state: &str) -> String {
+    format!(
+        r#"{{"id":"7c5dcf5d","cwd":"/private/tmp/work","kind":"background","startedAt":1797268338669,"sessionId":"7c5dcf5d-38d0-483b-94c0-0f58eb87dc79","name":"side-project-b1",{state}}}"#
+    )
+}
+
+async fn seen_after(looks_within: u64, lists: Vec<CommandResult>) -> (Up, usize) {
+    seen_with(
+        SessionsConfig {
+            seen_within: std::time::Duration::from_millis(looks_within),
+            ..SessionsConfig::default()
+        },
+        lists,
+    )
+    .await
+}
+
+async fn seen_with(config: SessionsConfig, lists: Vec<CommandResult>) -> (Up, usize) {
+    let looks = AtomicUsize::new(0);
+    let (sessions, runner) = mac(move |call| {
+        if is_list(call) {
+            let look = looks.fetch_add(1, Ordering::SeqCst);
+            lists[look.min(lists.len() - 1)].clone()
+        } else {
+            CommandResult::success(STARTED)
+        }
+    });
+    let sessions = sessions.with_config(SessionsConfig {
+        came_back_wait: std::time::Duration::from_millis(1),
+        ..config
+    });
+    let started = sessions
+        .start(&start_in("/private/tmp/work"))
+        .await
+        .unwrap();
+    (
+        started.seen,
+        runner.calls().iter().filter(|call| is_list(call)).count(),
+    )
+}
+
+#[tokio::test]
+async fn opening_says_what_the_list_shows_and_not_that_it_opened() {
+    let of = |state: &str| list_of(&[opened_as(state).as_str()]);
+    let running = of(r#""pid":7,"status":"busy","state":"working""#);
+    assert_eq!(seen_after(0, vec![running.clone()]).await, (Up::Running, 1));
+    for (state, seen) in [
+        (r#""state":"done""#, Up::Running),
+        (r#""state":"stopped""#, Up::Running),
+        (r#""state":"failed""#, Up::Failed),
+        (r#""state":"blocked""#, Up::NotYet),
+        (r#""state":"working""#, Up::NotYet),
+    ] {
+        assert_eq!(seen_after(0, vec![of(state)]).await, (seen, 1), "{state}");
+    }
+    assert_eq!(seen_after(0, vec![list_of(&[])]).await.0, Up::Unseen);
+    let unread = CommandResult::failure(1, "sem daemon");
+    assert_eq!(seen_after(0, vec![unread.clone()]).await.0, Up::Unseen);
+
+    let late = vec![unread, of(r#""state":"working""#), running];
+    assert_eq!(seen_after(60_000, late).await, (Up::Running, 3));
+
+    let no_time_left = SessionsConfig {
+        start_timeout: std::time::Duration::ZERO,
+        ..SessionsConfig::default()
+    };
+    let slow = vec![of(r#""state":"working""#)];
+    assert_eq!(seen_with(no_time_left, slow).await, (Up::NotYet, 1));
 }
 
 #[tokio::test]
@@ -963,7 +1112,7 @@ fn accepting(
     });
     let config = SessionsConfig {
         accepts: steps.iter().copied().collect::<HashSet<_>>(),
-        ..SessionsConfig::default()
+        ..looking_once()
     };
     (
         sessions.with_config(config).with_accepter(accepter.clone()),
@@ -978,7 +1127,7 @@ async fn with_the_accept_on_each_warning_is_accepted_once_and_the_start_tried_ag
     let (sessions, runner, accepter) = accepting(&both, true);
     let started = sessions.start(&start_in("/tmp/novo")).await.unwrap();
     assert_eq!(started.short_id, "7c5dcf5d");
-    assert_eq!(runner.calls().len(), 3);
+    assert_eq!(runner.calls().len(), 4);
     assert_eq!(
         *accepter.asked.lock().unwrap(),
         [
@@ -1044,6 +1193,7 @@ async fn a_session_is_never_tied_to_the_bridge_but_the_short_commands_around_it_
         tied,
         [
             ("--bg".to_owned(), false),
+            ("agents".to_owned(), true),
             ("agents".to_owned(), true),
             ("--bg".to_owned(), false),
             ("agents".to_owned(), true),
@@ -1204,6 +1354,35 @@ fn started_args(runner: &FakeRunner) -> Vec<Vec<String>> {
         .collect()
 }
 
+#[test]
+fn the_page_reads_every_outcome_exactly_as_it_is_told() {
+    let started = |seen, note: Option<&str>| OpenOutcome::Started {
+        name: "b1".to_owned(),
+        note: note.map(str::to_owned),
+        short_id: "7c5dcf5d".to_owned(),
+        seen,
+    };
+    let person = |step, tried, command: Option<&str>| OpenOutcome::NeedsPerson {
+        step,
+        tried,
+        command: command.map(str::to_owned),
+    };
+    let told = [
+        started(Up::Running, None),
+        started(Up::NotYet, Some("Ele abriu sem isso.")),
+        started(Up::Failed, None),
+        started(Up::Unseen, None),
+        person(PersonStep::TrustFolder, true, Some("claude")),
+        person(PersonStep::AcceptBypass, false, None),
+        OpenOutcome::refused("Escolha uma pasta.".to_owned()),
+    ];
+    let shared = include_str!("../../../../Tests/shared/open-outcomes.json");
+    assert_eq!(
+        serde_json::to_value(told).unwrap(),
+        serde_json::from_str::<serde_json::Value>(shared).unwrap()
+    );
+}
+
 #[tokio::test]
 async fn opening_goes_in_the_background_with_the_preset_the_name_and_the_invite_last() {
     let preset = builder();
@@ -1215,6 +1394,7 @@ async fn opening_goes_in_the_background_with_the_preset_the_name_and_the_invite_
             name: "side-project-b1".to_owned(),
             note: None,
             short_id: "7c5dcf5d".to_owned(),
+            seen: Up::Unseen,
         }
     );
     let calls = started_args(&runner);
