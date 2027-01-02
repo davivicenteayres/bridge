@@ -557,7 +557,7 @@ struct SessionStateBadge: View {
             .scaledFont(.caption) { $0.bold() }
             .padding(.horizontal, 9)
             .padding(.vertical, 3)
-            .foregroundStyle(shown == .needsYou || shown == .leftWaiting ? AnyShapeStyle(.decideText) : AnyShapeStyle(color))
+            .foregroundStyle(ink)
             .background(color.opacity(0.14), in: .capsule)
             .fixedSize()
             .help(stateHelp)
@@ -574,6 +574,15 @@ struct SessionStateBadge: View {
         case .stopped: "stop.fill"
         case .failed: "xmark"
         case .unknown: "questionmark"
+        }
+    }
+
+    private var ink: AnyShapeStyle {
+        switch shown {
+        case .working: AnyShapeStyle(.liveText)
+        case .needsYou, .leftWaiting: AnyShapeStyle(.decideText)
+        case .failed: AnyShapeStyle(.alertText)
+        case .ready, .waiting, .asleep, .stopped, .unknown: AnyShapeStyle(.quietText)
         }
     }
 
