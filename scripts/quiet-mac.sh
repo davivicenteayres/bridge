@@ -3,7 +3,10 @@ set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "quiet-mac: abre o app e põe um agente de fora na pasta dele, só corre no CI." >&2; exit 2; }
 cd "$(dirname "$0")/.."
 app="$PWD/build/app.noindex/Bridge.app"
-crossings="$HOME/Library/Application Support/KiwiBridge/crossings"
+data="$HOME/Library/Application Support/KiwiBridge"
+crossings="$data/crossings"
+ours=$crossings
+[ -e "$data" ] || ours=$data
 session=
 fake="${1:?quiet-mac.sh CLAUDE_IMITADO}"
 claude="$HOME/.local/bin/claude"
@@ -24,7 +27,7 @@ fail() {
 work=$(mktemp -d)
 finish() {
   [ -z "$pid" ] || kill -9 "$pid" 2>/dev/null || true
-  rm -rf "${work:?}" "${crossings:?}" "$claude"
+  rm -rf "${work:?}" "${ours:?}" "$claude"
 }
 trap finish EXIT
 start() {

@@ -130,6 +130,13 @@ pub mod times {
         }
     }
     #[must_use]
+    pub fn under_minute() -> &'static str {
+        match language::now() {
+            Language::Pt => "menos de 1 min",
+            Language::En => "less than 1 min",
+        }
+    }
+    #[must_use]
     pub fn today(time: &str) -> String {
         match language::now() {
             Language::Pt => format!("hoje {time}"),

@@ -54,6 +54,12 @@ import Testing
         #expect(output.hookEventName == "PreToolUse" && output.permissionDecision == "allow")
     }
 
+    @Test func theHookIsTheOneProvenWithTheRealClaudeCode() throws {
+        let file = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "shared/read-hook.json")
+        let shared = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: file))
+        #expect(shared == ["mac": Preset.readHook(on: .mac), "windows": Preset.readHook(on: .windows)])
+    }
+
     @Test func offOrWithTheBoltNothingIsAdded() throws {
         for preset in [Self.preset(reads: false), Self.preset(reads: true, skips: true), Self.preset(reads: false, skips: true)] {
             #expect(try Self.settings(preset.arguments(models: .inCode)).hooks == nil)

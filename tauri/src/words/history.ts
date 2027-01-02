@@ -45,6 +45,7 @@ export const pastPauses = {
 
 export const times = {
   justNow: (): string => (now() === "pt" ? "agora" : "now"),
+  underMinute: (): string => (now() === "pt" ? "menos de 1 min" : "less than 1 min"),
   today: ({ time }: { time: string }): string =>
     now() === "pt" ? `hoje ${time}` : `today ${time}`,
   ago: ({ time }: { time: string }): string => (now() === "pt" ? `há ${time}` : `${time} ago`),

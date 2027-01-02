@@ -91,7 +91,7 @@ changed false "pasta com nome parecido" $'docs/tauri/notas.md\nSources/tauri.swi
 changed true "um arquivo do tauri" $'README.md\ntauri/core/src/lib.rs\n'
 changed true "última linha sem fim de linha" 'tauri/package.json'
 for file in .github/workflows/ci.yml scripts/login-windows.ps1 scripts/window-hands.ps1 scripts/first-agent-windows.ps1 scripts/get-caddy.sh scripts/ci-accounts.sh scripts/smoke-tauri.ps1 scripts/test-console-of.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/warm-tauri.ps1 scripts/test-weigh.ps1 \
-  scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/erase-windows.ps1 scripts/english-windows.ps1 scripts/find-portuguese.py scripts/demo-in-portuguese.json scripts/update-windows.ps1 scripts/test-ruler.ps1 scripts/regua-windows.json \
+  scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/erase-windows.ps1 scripts/english-windows.ps1 scripts/find-portuguese.py scripts/demo-in-portuguese.json scripts/update-windows.ps1 scripts/update-alive-windows.ps1 scripts/get-claude.sh scripts/test-ruler.ps1 scripts/regua-windows.json \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
   scripts/check-test-login.sh scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/check-app-commands.sh scripts/side-by-side.py scripts/prints-app.sh scripts/ci-mac-prints.sh scripts/ci-mac-proof.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
   Tests/shared/log-scrub.tsv Resources/demo-story.json Resources/themes.json Resources/text-sizes.json Resources/first-open.json Resources/words/host.json Tests/shared/first-open.tsv; do
@@ -223,6 +223,10 @@ in_job tauri-english 'run: ./scripts/english-windows.ps1 -App tauri/target/relea
 in_job static 'run: scripts/test-find-portuguese.sh'
 in_job static 'run: scripts/test-check-private-paths.sh && scripts/check-private-paths.sh'
 in_job tauri-english 'size: [padrao, maximo]'
+in_job mac-prints 'run: scripts/update-alive-mac.sh "$BEFORE" build/app.noindex/Bridge.app build/to-print/fake-claude'
+in_job mac-prints 'build/to-print/kb-asks --claude "$(scripts/get-claude.sh "$RUNNER_TEMP/claude")"'
+in_job tauri-update 'run: ./scripts/update-alive-windows.ps1 -Claude tauri/target/fake/fake-claude.exe -Shots tauri/target/alive -Before $env:BEFORE'
+in_job tauri-update 'run: tauri/target/fake/kb-asks.exe --claude "$(scripts/get-claude.sh "$RUNNER_TEMP/claude")"'
 in_job tauri-update 'run: ./scripts/update-windows.ps1 -Before $env:BEFORE'
 in_job tauri-update "run: ./scripts/first-agent-windows.ps1 -Claude tauri/target/fake/fake-claude.exe -Shots tauri/target/first-agent"
 in_job tauri-update 'run: ./scripts/erase-windows.ps1'
