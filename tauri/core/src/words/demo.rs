@@ -136,6 +136,41 @@ pub mod demo_says {
             Language::En => "Everything on Windows is paused · 26.6 GB free of 31.8 GB",
         }
     }
+    #[must_use]
+    pub fn never_leaves() -> &'static str {
+        match language::now() {
+            Language::Pt => "nunca sai daqui",
+            Language::En => "it never leaves this computer",
+        }
+    }
+    #[must_use]
+    pub fn dirty_on_windows() -> &'static str {
+        match language::now() {
+            Language::Pt => "A pasta docs no Windows tem mudanças sem commit.",
+            Language::En => "The docs folder on Windows has uncommitted changes.",
+        }
+    }
+    #[must_use]
+    pub fn checking() -> &'static str {
+        match language::now() {
+            Language::Pt => "conferindo",
+            Language::En => "checking",
+        }
+    }
+    #[must_use]
+    pub fn moving() -> &'static str {
+        match language::now() {
+            Language::Pt => "mudando",
+            Language::En => "moving",
+        }
+    }
+    #[must_use]
+    pub fn ready() -> &'static str {
+        match language::now() {
+            Language::Pt => "pronto",
+            Language::En => "done",
+        }
+    }
 }
 
 pub mod demo_asks {

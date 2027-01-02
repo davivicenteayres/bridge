@@ -27,8 +27,8 @@ public struct WindowsCommands: Sendable {
             var argline: String
             var dir: String?
         }
-        if let folder, Self.folderProblem(folder) != nil { return CommandResult(exitCode: Self.folderMissing, stderr: "pasta inválida") }
-        guard !arguments.contains(where: Self.hasControl) else { return CommandResult(exitCode: 2, stderr: "argumento inválido") }
+        if let folder, Self.folderProblem(folder) != nil { return Self.notPrepared(Self.folderMissing, "pasta inválida") }
+        guard !arguments.contains(where: Self.hasControl) else { return Self.notPrepared(2, "argumento inválido") }
         let job = Job(exe: program.rawValue, argline: BackgroundSessions.windowsCommandLine(arguments), dir: folder)
         return await BridgeLog.doing(.ponte, LogText.command(program.rawValue, arguments, home: NSHomeDirectory()) + " no Windows") {
             await send(job, timeout: timeout ?? self.timeout)
@@ -44,7 +44,7 @@ public struct WindowsCommands: Sendable {
             var out: String
         }
         guard Self.folderProblem(folder) == nil, MacCrossingSide.isBranch(branch), haves.allSatisfy(MacCrossingSide.isSHA), WindowsFiles.isValid(path)
-        else { return CommandResult(exitCode: 2, stderr: "pedido de bundle inválido") }
+        else { return Self.notPrepared(2, "pedido de bundle inválido") }
         return await BridgeLog.doing(.ponte, "git bundle \(branch) no Windows") {
             await send(Job(dir: folder, branch: branch, haves: Array(haves.prefix(50)), out: path), timeout: bundleTimeout)
         }
@@ -60,7 +60,7 @@ public struct WindowsCommands: Sendable {
         }
         guard Self.folderProblem(folder) == nil, MacCrossingSide.isBranch(branch), MacCrossingSide.isBranch(ref), ref.hasPrefix("refs/kiwibridge/"),
             WindowsFiles.isValid(path)
-        else { return CommandResult(exitCode: 2, stderr: "pedido de fetch inválido") }
+        else { return Self.notPrepared(2, "pedido de fetch inválido") }
         return await BridgeLog.doing(.ponte, "git fetch do bundle \(branch) no Windows") {
             await send(Job(dir: folder, bundle: path, branch: branch, ref: ref), timeout: bundleTimeout)
         }
@@ -74,7 +74,7 @@ public struct WindowsCommands: Sendable {
             var out: String
         }
         guard WindowsFiles.isValid(source), haves.allSatisfy(MacCrossingSide.isSHA), WindowsFiles.isValid(path)
-        else { return CommandResult(exitCode: 2, stderr: "pedido de espelho inválido") }
+        else { return Self.notPrepared(2, "pedido de espelho inválido") }
         return await send(Job(src: source, haves: Array(haves.prefix(100)), out: path), timeout: bundleTimeout)
     }
 
@@ -106,10 +106,15 @@ public struct WindowsCommands: Sendable {
         }
     }
 
+    static func notPrepared(_ exitCode: Int32 = -1, _ why: String = "não consegui montar o pedido pro Windows") -> CommandResult {
+        BridgeLog.write(.error, .ponte, why)
+        return CommandResult(exitCode: exitCode, stderr: Words.OwnFailures.notPrepared)
+    }
+
     func send<J: Encodable>(_ job: J, timeout: Duration) async -> CommandResult {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        guard let json = try? encoder.encode(job) else { return CommandResult(exitCode: -1, stderr: "não consegui montar o pedido pro Windows") }
+        guard let json = try? encoder.encode(job) else { return Self.notPrepared() }
         return await bridge.ssh(bridge.config.windowsHost, Self.command, stdin: Data((json.base64EncodedString() + "\n").utf8), timeout: timeout)
     }
 
@@ -118,7 +123,7 @@ public struct WindowsCommands: Sendable {
         guard folder.count <= 1024, chars.count >= 3, chars[0].isASCII, chars[0].isLetter, chars[1] == ":", chars[2] == "\\",
             !folder.contains("\""), !hasControl(folder),
             !folder.split(whereSeparator: { $0 == "\\" || $0 == "/" }).contains("..")
-        else { return "Pasta inválida no Windows: \(folder)" }
+        else { return Words.SessionErrors.invalidFolder(folder: folder) }
         return nil
     }
 

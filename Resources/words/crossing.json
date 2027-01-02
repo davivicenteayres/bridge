@@ -726,10 +726,6 @@
       "pt": "caminho inválido pro Windows",
       "en": "invalid path for Windows"
     },
-    "notBuilt": {
-      "pt": "não consegui montar o pedido pro Windows",
-      "en": "Bridge couldn't build the request for Windows"
-    },
     "linkInTheWay": {
       "pt": "Há um atalho no lugar de uma pasta dos resultados no Windows.",
       "en": "There is a shortcut where a results folder should be on Windows."

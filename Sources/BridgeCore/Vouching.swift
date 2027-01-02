@@ -142,7 +142,7 @@ public enum DemoVouch: String, Sendable, CaseIterable {
         guard let server = Self.server else { return nil }
         let asked = Vouching.Asked(
             HostVouchAsked(request: 1, on: server, secondsLeft: 240, joins: nil, answered: false), before: [], now: now)
-        let said = self == .vouchWrong ? Vouching.said(.notDone(.wrongNumber), on: "“Servidor”") : nil
+        let said = self == .vouchWrong ? Vouching.said(.notDone(.wrongNumber), on: "“\(Words.DemoNames.server)”") : nil
         return Vouching(asked, said.map(Vouching.Step.over) ?? .asking)
     }
 }

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const root = new URL("../../", import.meta.url);
 const list = new URL("words-left.json", import.meta.url);
@@ -20,10 +20,33 @@ const same = new Set(
     (one) => one.toLowerCase(),
   ),
 );
+const wordsOf = (said: string) =>
+  said
+    .replace(/\{[^{}]*\}/g, " ")
+    .toLowerCase()
+    .match(/\p{L}{2,}/gu) ?? [];
+
+function onlyPortuguese(): Set<string> {
+  const folder = new URL("Resources/words/", root);
+  const [pt, en] = [new Set<string>(), new Set<string>()];
+  const learn = (one: unknown): void => {
+    if (typeof one !== "object" || one === null) return;
+    const pair = one as { pt?: unknown; en?: unknown };
+    if (typeof pair.pt === "string" && typeof pair.en === "string") {
+      for (const word of wordsOf(pair.pt)) pt.add(word);
+      for (const word of wordsOf(pair.en)) en.add(word);
+    } else Object.values(one).forEach(learn);
+  };
+  for (const file of readdirSync(folder))
+    if (file.endsWith(".json")) learn(JSON.parse(readFileSync(new URL(file, folder), "utf8")));
+  return new Set([...pt].filter((word) => !en.has(word)));
+}
+const learned = onlyPortuguese();
+
 const looksSaid = /^[^\p{L}]*\p{Lu}\p{Ll}*(?:[\s.,:;…!?{}()“”]|$)/u;
 
 const isCode = (said: string) =>
-  /^\p{L}?$|^"?[A-Z]:|^\.{0,2}\/|:\/\/|^-\w|^O:|^\d{4}-\d\d-|^[\w-]+(::|\.|,|\/)[\w.,:/-]*\w$/u.test(
+  /^\p{L}?$|^"?[A-Z]:|^\.{0,2}\/|:\/\/|^-\w|^O:|^\d{4}-\d\d-|^[a-z]+(_[a-z]+)+$|^[\w-]+(::|\.|,|\/)[\w.,:/-]*\w$/u.test(
     said.trim(),
   );
 
@@ -33,7 +56,8 @@ export function isPortuguese(said: string): boolean {
   if (same.has(said.trim().toLowerCase()) || spoken.every((word) => same.has(word))) return false;
   if (accented.test(said)) return true;
   const known = spoken.filter((word) => words.has(word) && !english.has(word));
-  return (known.length > 0 && spoken.length > 1) || looksSaid.test(said);
+  if ((known.length > 0 && spoken.length > 1) || looksSaid.test(said)) return true;
+  return wordsOf(said).some((word) => learned.has(word) && !same.has(word));
 }
 
 type Read = { said: string[]; end: number };
@@ -139,11 +163,13 @@ const beforeTests = (code: string) =>
     .replace(/#\[cfg\(test\)\]\s*(?:#\[path[^\]]*\]\s*)?mod \w+;/g, "")
     .split(/#\[cfg\(test\)\]\s*mod \w*tests/)[0] ?? "";
 
-export function leftIn(code: string, file: string): number {
+const short = (said: string) => said.trim().replace(/\s+/g, " ").slice(0, 100);
+
+export function leftIn(code: string, file: string): string[] {
   const own = file.endsWith(".rs") ? beforeTests(code) : code;
   const shown = /\.(tsx|html)$/.test(file) ? shownIn(own) : [];
   const typed = file.endsWith(".html") ? [] : phrasesIn(own, kindOf(file));
-  return [...typed, ...shown].filter(isPortuguese).length;
+  return [...typed, ...shown].filter(isPortuguese).map(short);
 }
 
 const isSource = (file: string) => /\.(swift|rs|tsx?|html)$/.test(file);
@@ -152,30 +178,55 @@ const isAside = (file: string) =>
     file,
   );
 
-export function left(): Record<string, number> {
+type Texts = Record<string, string[]>;
+export const reasons = ["log", "inside", "code", "terminal"] as const;
+type Allowed = Record<(typeof reasons)[number], Texts>;
+
+export function left(): Texts {
   const listed = spawnSync("git", ["ls-files", "Sources", "tauri"], { cwd: root });
   const files = listed.stdout.toString().split("\n");
   const own = files.filter((file) => isSource(file) && !isAside(file));
-  const counts = own.map(
-    (file) => [file, leftIn(readFileSync(new URL(file, root), "utf8"), file)] as const,
-  );
-  return Object.fromEntries(counts.filter(([, count]) => count > 0));
+  const found: Texts = {};
+  for (const file of own) {
+    const texts = [...new Set(leftIn(readFileSync(new URL(file, root), "utf8"), file))];
+    if (texts.length > 0) found[file] = texts;
+  }
+  return found;
 }
 
-export const allowed = (): Record<string, number> =>
-  JSON.parse(readFileSync(list, "utf8")) as Record<string, number>;
+export const allowed = (): Allowed => JSON.parse(readFileSync(list, "utf8")) as Allowed;
 
-export const grown = (now: Record<string, number>, before: Record<string, number>): string[] =>
-  Object.entries(now)
-    .filter(([file, count]) => count > (before[file] ?? 0))
-    .map(([file, count]) => `${file}: ${before[file] ?? 0} -> ${count}`);
+export function apartFrom(now: Texts, kept: Allowed): { added: string[]; gone: string[] } {
+  const lines = (texts: Texts) =>
+    Object.entries(texts).flatMap(([file, all]) => all.map((text) => `${file}: ${text}`));
+  const found = lines(now);
+  const known = reasons.flatMap((reason) => lines(kept[reason]));
+  return {
+    added: found.filter((line) => !known.includes(line)),
+    gone: known.filter((line) => !found.includes(line)),
+  };
+}
+
+function without(texts: Texts, gone: Set<string>): Texts {
+  const stays: Texts = {};
+  for (const [file, all] of Object.entries(texts)) {
+    const rest = all.filter((text) => !gone.has(`${file}: ${text}`));
+    if (rest.length > 0) stays[file] = rest;
+  }
+  return stays;
+}
 
 if (import.meta.main) {
-  const now = left();
-  const more = grown(now, allowed());
-  if (more.length > 0) {
-    console.error(`Put the new text in Resources/words, in both languages:\n${more.join("\n")}`);
+  const kept = allowed();
+  const { added, gone } = apartFrom(left(), kept);
+  if (added.length > 0) {
+    console.error(
+      `Put the text a person sees in Resources/words, in both languages. Only what nobody sees goes in words-left.json, under its reason:\n${added.join("\n")}`,
+    );
     process.exit(1);
   }
+  const now = Object.fromEntries(
+    reasons.map((reason) => [reason, without(kept[reason], new Set(gone))]),
+  );
   writeFileSync(list, `${JSON.stringify(now, null, 2)}\n`);
 }

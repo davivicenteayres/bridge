@@ -197,9 +197,6 @@ extension Words {
         public static var recordPlace: String {
             Language.now == .pt ? "o diário de quem está estacionado no Windows" : "the record of paused agents on Windows"
         }
-        public static var notBuilt: String {
-            Language.now == .pt ? "não consegui montar o pedido pro Windows" : "Bridge couldn't build the request for Windows"
-        }
         public static var noConnection: String { Language.now == .pt ? "sem conexão" : "no connection" }
         public static var tookLong: String { Language.now == .pt ? "passou do tempo" : "it took too long" }
         public static var agent: String { Language.now == .pt ? "agente" : "agent" }

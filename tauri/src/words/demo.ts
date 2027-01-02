@@ -40,6 +40,14 @@ export const demoSays = {
     now() === "pt"
       ? "O Windows está livre · 26,6 GB livres de 31,8 GB"
       : "Everything on Windows is paused · 26.6 GB free of 31.8 GB",
+  neverLeaves: (): string => (now() === "pt" ? "nunca sai daqui" : "it never leaves this computer"),
+  dirtyOnWindows: (): string =>
+    now() === "pt"
+      ? "A pasta docs no Windows tem mudanças sem commit."
+      : "The docs folder on Windows has uncommitted changes.",
+  checking: (): string => (now() === "pt" ? "conferindo" : "checking"),
+  moving: (): string => (now() === "pt" ? "mudando" : "moving"),
+  ready: (): string => (now() === "pt" ? "pronto" : "done"),
 };
 
 export const demoAsks = {

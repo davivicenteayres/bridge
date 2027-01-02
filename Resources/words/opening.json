@@ -380,10 +380,6 @@
       "pt": "o token do assento só vai pro kiwi",
       "en": "the token only goes to kiwi"
     },
-    "noWindowsJob": {
-      "pt": "não consegui montar o pedido pro Windows",
-      "en": "Bridge couldn't build the request for Windows"
-    },
     "inTime": {
       "pt": "sem resposta em tempo",
       "en": "no answer in time"
@@ -463,6 +459,46 @@
     "resumeMessage": {
       "pt": "A pessoa te religou pela Bridge. Continue de onde parou e confira se ficou algo pela metade.",
       "en": "The person resumed you from Bridge. Continue where you left off and check whether anything was left half done."
+    }
+  },
+  "ownFailures": {
+    "notOpened": {
+      "pt": "a Bridge não conseguiu abrir o {program}. Confira se ele está instalado neste computador",
+      "en": "Bridge couldn't open {program}. Check that it's installed on this computer"
+    },
+    "inputUnread": {
+      "pt": "a Bridge não conseguiu ler o que ia enviar. Tente de novo",
+      "en": "Bridge couldn't read what it was about to send. Try again"
+    },
+    "notPrepared": {
+      "pt": "a Bridge não conseguiu preparar o pedido. Atualize a Bridge nos dois computadores e tente de novo",
+      "en": "Bridge couldn't prepare the request. Update Bridge on both computers and try again"
+    },
+    "codeDamaged": {
+      "pt": "o código chegou incompleto ou estragado. Tente de novo",
+      "en": "the code arrived incomplete or damaged. Try again"
+    },
+    "codeUnchecked": {
+      "pt": "a Bridge não conseguiu conferir o código que chegou. Veja se há espaço no disco e tente de novo",
+      "en": "Bridge couldn't check the code that arrived. Make sure the disk has free space and try again"
+    },
+    "workNotKept": {
+      "pt": "não deu para guardar as mudanças sem commit: {why}",
+      "en": "the uncommitted changes couldn't be saved: {why}"
+    },
+    "macNotAnswering": {
+      "pt": "O Mac não conseguiu responder. Atualize a Bridge no Mac e tente de novo.",
+      "en": "Your Mac couldn't answer. Update Bridge on your Mac and try again."
+    },
+    "agentsCame": {
+      "one": {
+        "pt": "Bridge: {count} agente veio de outro computador",
+        "en": "Bridge: {count} agent came from another computer"
+      },
+      "other": {
+        "pt": "Bridge: {count} agentes vieram de outro computador",
+        "en": "Bridge: {count} agents came from another computer"
+      }
     }
   }
 }

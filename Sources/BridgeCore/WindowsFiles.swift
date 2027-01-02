@@ -132,7 +132,7 @@ public struct WindowsFiles: Sendable {
     func script(_ job: [String: String]) async -> CommandResult {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        guard let json = try? encoder.encode(job) else { return CommandResult(exitCode: -1, stderr: "não consegui montar o pedido pro Windows") }
+        guard let json = try? encoder.encode(job) else { return WindowsCommands.notPrepared() }
         let path = job["path"].map { LogText.homeRelative($0, home: NSHomeDirectory()) } ?? ""
         return await BridgeLog.doing(.ponte, "arquivo no Windows: \(job["op"] ?? "?") \(path)") {
             await bridge.ssh(
