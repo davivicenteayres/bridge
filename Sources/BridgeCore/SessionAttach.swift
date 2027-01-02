@@ -42,7 +42,7 @@ extension BackgroundSession {
     }
 
     public var rowID: String {
-        sessionID ?? shortID ?? "\(label)\n\(cwd)\n\(startedAt.timeIntervalSince1970)"
+        sessionID ?? shortID ?? "\(label)\n\(cwd)\n\(startedAt?.timeIntervalSince1970 ?? 0)"
     }
 
     public var attachID: String? {

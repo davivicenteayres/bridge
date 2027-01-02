@@ -1,10 +1,16 @@
+use std::collections::BTreeSet;
+use std::sync::{Mutex, PoisonError};
+
 use serde::Deserialize;
-use serde::de::IgnoredAny;
+use serde_json::Value;
 
 use super::fresh;
 use super::{Kind, Session, StartedSession, State, Status, Up};
 use crate::computer::Computer;
+use crate::log::{self, Area, Level};
 use crate::words::opening::session_errors;
+
+static TOLD: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
 pub const MAX_PROMPT: usize = 4000;
 pub const MAX_OPTION: usize = 4000;
@@ -34,14 +40,36 @@ struct RawSession {
     pid: Option<i64>,
     status: Option<String>,
     waiting_for: Option<String>,
-    started_at: f64,
+    started_at: Option<f64>,
 }
 
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Lenient {
     Good(Box<RawSession>),
-    Broken(IgnoredAny),
+    Broken(Value),
+}
+
+pub(super) fn left_out(entry: &Value) -> String {
+    let missing: Vec<&str> = ["cwd", "kind"]
+        .into_iter()
+        .filter(|field| !entry[*field].is_string())
+        .collect();
+    if missing.is_empty() {
+        "a lista do Claude Code traz um agente que não sei ler, e ele fica de fora".to_owned()
+    } else {
+        format!(
+            "a lista do Claude Code traz um agente sem {}, e ele fica de fora",
+            missing.join(" nem ")
+        )
+    }
+}
+
+fn tell_once(line: &str) {
+    let mut told = TOLD.lock().unwrap_or_else(PoisonError::into_inner);
+    if told.insert(line.to_owned()) {
+        log::write(Level::Error, Area::Sessoes, line);
+    }
 }
 
 pub fn parse_list(output: &str) -> Option<Vec<Session>> {
@@ -60,7 +88,10 @@ pub fn parse_list(output: &str) -> Option<Vec<Session>> {
             .into_iter()
             .filter_map(|entry| match entry {
                 Lenient::Good(raw) => Some(raw),
-                Lenient::Broken(_) => None,
+                Lenient::Broken(entry) => {
+                    tell_once(&left_out(&entry));
+                    None
+                }
             })
             .map(|raw| Session {
                 short_id: raw.id,

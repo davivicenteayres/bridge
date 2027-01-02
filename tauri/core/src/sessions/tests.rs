@@ -132,7 +132,11 @@ async fn the_mac_samples_decode() {
     assert_eq!(first.status, Some(Status::Busy));
     assert_eq!(first.pid, Some(60552));
     assert!(first.is_alive() && !first.is_asleep());
-    assert!((first.started_at_ms - 1_797_268_338_669.0).abs() < 0.5);
+    assert!(
+        first
+            .started_at_ms
+            .is_some_and(|at| (at - 1_797_268_338_669.0).abs() < 0.5)
+    );
     let second = &list.sessions[1];
     assert_eq!(second.kind, Kind::Interactive);
     assert_eq!(second.short_id, None);
@@ -168,6 +172,19 @@ fn unknown_values_and_broken_entries_do_not_break_the_list() {
         Some(Status::Other("napping".to_owned()))
     );
     assert_eq!(sessions[1].name.as_deref(), Some("side-project-b1"));
+}
+
+#[test]
+fn an_agent_without_its_start_stays_and_one_without_folder_is_told_by_its_fields_only() {
+    let no_start = r#"{"pid":7,"id":"aa11bb22","cwd":"/x","kind":"background","state":"done"}"#;
+    let sessions = parse_list(&list_of(&[no_start]).stdout).unwrap();
+    assert_eq!(sessions[0].started_at_ms, None);
+    assert!(sessions[0].is_alive());
+    let secret = serde_json::json!({"name": "segredo", "startedAt": 1});
+    let line = checks::left_out(&secret);
+    assert!(line.contains("cwd nem kind") && !line.contains("segredo"));
+    let typed = serde_json::json!({"cwd": "/x", "kind": "background", "pid": "sete"});
+    assert!(checks::left_out(&typed).contains("não sei ler"));
 }
 
 #[test]

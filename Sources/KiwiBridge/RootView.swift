@@ -182,7 +182,7 @@ struct RootView: View {
             ToolbarItem {
                 Button {
                     Task {
-                        await model.refresh()
+                        await model.refreshAfterMove()
                         await model.refreshPonte(force: true)
                     }
                 } label: {

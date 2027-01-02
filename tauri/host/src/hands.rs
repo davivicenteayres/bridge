@@ -634,13 +634,13 @@ impl Core {
         Some(Agent {
             kind: AgentKind::Claude,
             messages_waiting: held(&self.waiting).count(&id),
-            is_moving: holds.of(&id).keeps(line.running_since_ms.is_some()),
+            is_moving: holds.of(&id).keeps(line.is_alive),
             id,
             name: short(&line.label),
             project: short(&line.folder_name),
             shown: line.shown,
             in_terminal: line.in_terminal,
-            can_stop: line.end_action.is_some() && line.running_since_ms.is_some(),
+            can_stop: line.end_action.is_some() && line.is_alive,
             running_since_ms: line.running_since_ms,
         })
     }

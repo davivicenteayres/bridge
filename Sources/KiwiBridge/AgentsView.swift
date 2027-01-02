@@ -202,7 +202,7 @@ struct ComputerSection: View {
 
     private var background: [BackgroundSession] {
         groups.others
-            .sorted { ($0.label.localizedLowercase, $0.startedAt) < ($1.label.localizedLowercase, $1.startedAt) }
+            .sorted { ($0.label.localizedLowercase, $0.startedAt ?? .distantPast) < ($1.label.localizedLowercase, $1.startedAt ?? .distantPast) }
     }
 
     var body: some View {
@@ -299,7 +299,7 @@ extension EnvironmentValues {
     @Entry var saysButtons = true
 }
 
-private struct RowButtonWords: LabelStyle {
+struct RowButtonWords: LabelStyle {
     let saysIt: Bool
 
     func makeBody(configuration: Configuration) -> some View {

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 public enum SessionDevice: String, Sendable, Equatable, CaseIterable {
     case mac
@@ -62,12 +63,12 @@ public struct BackgroundSession: Sendable, Equatable {
     public var pid: Int?
     public var status: Status?
     public var waitingFor: String?
-    public var startedAt: Date
+    public var startedAt: Date?
     public internal(set) var listWasStuck = false
 
     public init(
         shortID: String? = nil, sessionID: String? = nil, name: String? = nil, cwd: String, kind: Kind, state: State? = nil,
-        pid: Int? = nil, status: Status? = nil, waitingFor: String? = nil, startedAt: Date
+        pid: Int? = nil, status: Status? = nil, waitingFor: String? = nil, startedAt: Date?
     ) {
         self.shortID = shortID
         self.sessionID = sessionID
@@ -82,6 +83,7 @@ public struct BackgroundSession: Sendable, Equatable {
     }
 
     public var isAlive: Bool { pid != nil }
+    var runningSeconds: Int? { startedAt.map { max(0, Int(Date().timeIntervalSince($0))) } }
 
     public var isAsleep: Bool {
         guard kind == .background, pid == nil, let state else { return false }
@@ -547,7 +549,7 @@ public struct BackgroundSessions: Sendable {
             try { $j = Get-Content -LiteralPath (Join-Path $d.FullName 'state.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { continue }
             if ($j.needs -ceq '\(firstNeed)') { $first += $d.Name }
             $f = $j.inFlight
-            if ($j.tempo -ceq 'idle' -and $f.tasks -eq 0 -and $f.queued -eq 0 -and -not $f.drainableMonitors -and -not $j.children) { $over += $d.Name }
+            if ($j.tempo -ceq 'idle' -and $f -and -not $f.tasks -and -not $f.queued -and -not $f.drainableMonitors -and -not $j.children) { $over += $d.Name }
           }
           [Console]::Out.Write('\(freshPrefix)' + ($first -join ',') + "`n\(overPrefix)" + ($over -join ',') + "`n")
         }
@@ -604,14 +606,32 @@ public struct BackgroundSessions: Sendable {
         var pid: Int?
         var status: String?
         var waitingFor: String?
-        var startedAt: Double
+        var startedAt: Double?
 
         var session: BackgroundSession {
             BackgroundSession(
                 shortID: id, sessionID: sessionId, name: name, cwd: cwd, kind: .init(kind), state: state.map(BackgroundSession.State.init),
                 pid: pid, status: status.map(BackgroundSession.Status.init), waitingFor: waitingFor,
-                startedAt: Date(timeIntervalSince1970: startedAt / 1000))
+                startedAt: startedAt.map { Date(timeIntervalSince1970: $0 / 1000) })
         }
+    }
+
+    struct Fields: Decodable {
+        var cwd, kind: Lenient<String>?
+    }
+
+    private static let told = Mutex(Set<String>())
+
+    static func leftOut(_ fields: Fields?) -> String {
+        let missing = [("cwd", fields?.cwd?.value), ("kind", fields?.kind?.value)].filter { $0.1 == nil }.map(\.0)
+        return missing.isEmpty
+            ? "a lista do Claude Code traz um agente que não sei ler, e ele fica de fora"
+            : "a lista do Claude Code traz um agente sem \(missing.joined(separator: " nem ")), e ele fica de fora"
+    }
+
+    private static func tellOnce(_ line: String) {
+        guard told.withLock({ $0.insert(line).inserted }) else { return }
+        BridgeLog.write(.error, .sessoes, line)
     }
 
     static func parseList(_ output: String) -> [BackgroundSession]? {
@@ -619,6 +639,9 @@ public struct BackgroundSessions: Sendable {
         guard let start = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("[") }) else { return nil }
         let json = lines[start...].joined(separator: "\n")
         guard let raw = JSONDecoder.lenient([Lenient<RawSession>].self, from: Data(json.utf8)) else { return nil }
+        if raw.contains(where: { $0.value == nil }), let entries = JSONDecoder.lenient([Lenient<Fields>].self, from: Data(json.utf8)) {
+            for (one, fields) in zip(raw, entries) where one.value == nil { tellOnce(leftOut(fields.value)) }
+        }
         return raw.values().map(\.session)
     }
 

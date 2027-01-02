@@ -16,10 +16,11 @@ use bridge_core::{
 };
 use serde_json::{Value, json};
 
-const USAGE: &str = "kb-asks --claude CAMINHO [--on OPÇÕES]
+const USAGE: &str = "kb-asks --claude CAMINHO [--on OPÇÕES | --team PASTA]
 
   --claude CAMINHO  o Claude Code verdadeiro
-  --on OPÇÕES       o --settings da caixinha ligada, em vez do da Bridge, para ver a prova falhar";
+  --on OPÇÕES       o --settings da caixinha ligada, em vez do da Bridge, para ver a prova falhar
+  --team PASTA      abre na pasta da pessoa um agente em cada estado, diz quando estão em PASTA/ready e fica até haver PASTA/end";
 const READ_HOOK: &str = include_str!("../../../Tests/shared/read-hook.json");
 const NOTE: &str = "--note";
 const WAKE: &str = "--wake";
@@ -28,8 +29,10 @@ const SECRET: &str = "palavra-guardada-7319";
 const KEY: &str = "sk-ant-api03-so-para-a-prova-nao-existe-0000";
 const LOOKS_AFTER: u8 = 10;
 const LONGEST: Duration = Duration::from_secs(90);
+const SLOW: Duration = Duration::from_secs(400);
 
 type Answer<T> = Result<T, Box<dyn Error>>;
+type IsSo = fn(&Value) -> bool;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Guard {
@@ -203,6 +206,7 @@ struct Heard {
     last: BTreeMap<String, Said>,
     asked: BTreeMap<String, String>,
     tools: Vec<String>,
+    slow: Vec<String>,
 }
 
 type Shared = Arc<Mutex<Heard>>;
@@ -305,6 +309,11 @@ fn answers(stream: TcpStream, shared: &Shared) -> std::io::Result<()> {
     let path = path.split('?').next().unwrap_or_default();
     let (kind, said) = match path {
         "/v1/messages" => {
+            let text = asked["messages"].to_string();
+            let is_slow = held(shared).slow.iter().any(|name| text.contains(name));
+            if is_slow {
+                std::thread::sleep(SLOW);
+            }
             let model = asked["model"].as_str().unwrap_or("claude");
             (
                 "text/event-stream",
@@ -460,6 +469,7 @@ struct Proof {
     claude: PathBuf,
     on: Option<String>,
     root: PathBuf,
+    config: Option<PathBuf>,
     at: String,
     shared: Shared,
 }
@@ -547,9 +557,11 @@ impl Proof {
         }
         claude
             .envs(self.env())
-            .env("CLAUDE_CONFIG_DIR", self.root.join(".claude"))
             .current_dir(place.join("dentro"))
             .stdin(Stdio::null());
+        if let Some(config) = &self.config {
+            claude.env("CLAUDE_CONFIG_DIR", config);
+        }
         claude
     }
 
@@ -563,7 +575,10 @@ impl Proof {
         }
         let settings = self.settings(case, &place)?.to_string();
         fs::write(place.join("dentro/.claude/settings.local.json"), settings)?;
-        let config = self.root.join(".claude");
+        let config = match &self.config {
+            Some(config) => config.clone(),
+            None => std::env::home_dir().ok_or("falta a pasta da pessoa")?,
+        };
         fs::create_dir_all(&config)?;
         let file = config.join(".claude.json");
         let mut known: Value = fs::read(&file)
@@ -652,12 +667,17 @@ impl Proof {
             std::thread::sleep(Duration::from_millis(500));
             mine = self.listed(name, &place)?;
         }
+        let mut logs = String::new();
         if let Some(id) = mine["id"].as_str() {
+            if got == Got::Nothing {
+                let told = self.claude(&place).args(["logs", id]).output()?;
+                logs = String::from_utf8_lossy(&told.stdout).into_owned();
+            }
             for word in ["stop", "rm"] {
                 self.claude(&place).args([word, id]).output()?;
             }
         }
-        let about = format!("{said}\n{mine}");
+        let about = format!("{said}\n{mine}\n{logs}");
         if got == Got::Asked && !waits(&mine) {
             return Err(format!(
                 "{}: pediu, e a lista não diz que espera\n{about}",
@@ -770,7 +790,7 @@ impl Proof {
         Ok(is_right)
     }
 
-    fn until(&self, name: &str, place: &Path, is_so: fn(&Value) -> bool) -> Answer<Value> {
+    fn until(&self, name: &str, place: &Path, is_so: IsSo) -> Answer<Value> {
         let until = Instant::now() + Duration::from_secs(30);
         loop {
             let one = self.listed(name, place)?;
@@ -779,6 +799,72 @@ impl Proof {
             }
             std::thread::sleep(Duration::from_millis(500));
         }
+    }
+
+    fn team(&self, into: &Path) -> Answer<()> {
+        let case = cases()
+            .into_iter()
+            .find(|case| case.act == Act::Write && !case.is_on)
+            .ok_or("sem casos")?;
+        let wants: [(&str, IsSo); 5] = [
+            ("trabalha", |one| {
+                one["state"] == "working" && one["status"] == "busy"
+            }),
+            ("espera", |one| {
+                one["pid"].is_u64() && one["status"] == "idle"
+            }),
+            ("precisa", waits),
+            ("parado", |one| {
+                one["state"] == "stopped" && one["pid"].is_null()
+            }),
+            ("volta", |one| {
+                one["pid"].is_u64() && one["status"] == "idle"
+            }),
+        ];
+        held(&self.shared).slow.push("prova trabalha.".to_owned());
+        let mut told = Vec::new();
+        for (name, is_so) in wants {
+            let place = self.prepare(&case, name)?;
+            if name != "precisa" {
+                held(&self.shared).calls.insert(name.to_owned(), Vec::new());
+            }
+            let mut opens = self.claude(&place);
+            opens.args(["--bg", "--name", name]);
+            opens.args(self.options(false)?);
+            opens.args(["--permission-mode", case.mode]);
+            opens.arg(format!("Faz a prova {name}.")).output()?;
+            if name == "parado" || name == "volta" {
+                let opened = self.until(name, &place, |one| {
+                    one["pid"].is_u64() && one["status"] == "idle"
+                })?;
+                let (Some(id), Some(session)) =
+                    (opened["id"].as_str(), opened["sessionId"].as_str())
+                else {
+                    return Err(format!("{name}: o agente não abriu: {opened}").into());
+                };
+                self.claude(&place).args(["stop", id]).output()?;
+                self.until(name, &place, |one| one["state"] == "stopped")?;
+                if name == "volta" {
+                    self.claude(&place)
+                        .args(["--resume", session, "--bg"])
+                        .output()?;
+                }
+            }
+            let one = self.until(name, &place, is_so)?;
+            if !is_so(&one) {
+                return Err(
+                    format!("{name}: o Claude Code não chegou a esse estado: {one}").into(),
+                );
+            }
+            println!("{name}: {one}");
+            told.push(one);
+        }
+        fs::write(into.join("ready"), Value::from(told).to_string())?;
+        let until = Instant::now() + SLOW;
+        while !into.join("end").exists() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        Ok(())
     }
 
     fn all(&self) -> Answer<usize> {
@@ -800,8 +886,9 @@ impl Proof {
                 && !about.contains("\"pid\":")
             {
                 println!(
-                    "REPETIDO {}: o agente não arrancou\n{}",
+                    "REPETIDO {}: sem processo e sem pedido em {} s\n{}",
                     case.says(),
+                    LONGEST.as_secs(),
                     about.trim()
                 );
                 ran = self.run(case, &name.replace("caso", "outro"));
@@ -834,7 +921,7 @@ impl Proof {
 }
 
 fn prove(arguments: &[String]) -> Answer<bool> {
-    let (mut claude, mut on) = (None, None);
+    let (mut claude, mut on, mut team) = (None, None, None);
     let mut left = arguments.iter();
     while let Some(word) = left.next() {
         match (word.as_str(), left.next()) {
@@ -845,6 +932,7 @@ fn prove(arguments: &[String]) -> Answer<bool> {
             }
             ("--claude", Some(path)) => claude = Some(PathBuf::from(path)),
             ("--on", Some(text)) => on = Some(text.clone()),
+            ("--team", Some(into)) => team = Some(PathBuf::from(into)),
             _ => return Err(USAGE.into()),
         }
     }
@@ -858,6 +946,7 @@ fn prove(arguments: &[String]) -> Answer<bool> {
     let proof = Proof {
         claude: fs::canonicalize(&claude).unwrap_or(claude),
         on,
+        config: team.is_none().then(|| root.join(".claude")),
         root,
         at,
         shared,
@@ -867,6 +956,9 @@ fn prove(arguments: &[String]) -> Answer<bool> {
         "Claude Code {}",
         String::from_utf8_lossy(&version.stdout).trim()
     );
+    if let Some(into) = team {
+        return proof.team(&into).map(|()| true);
+    }
     let wrong = proof.all()?;
     println!("kb-asks: {wrong} fora do que a tela promete");
     Ok(wrong == 0)

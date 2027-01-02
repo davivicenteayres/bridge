@@ -180,13 +180,16 @@ jobs:
       - name: app / the test login never ships
         if: ${{ !cancelled() && steps.app.outcome == 'success' && steps.build.outcome == 'success' }}
         run: scripts/check-test-login.sh mac
+      - name: app / only macOS answers for the person
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        run: scripts/check-owner-answer.sh
       - name: app / packed for the pictures of the other macOS
         id: app_packed
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: scripts/pack-mac-app.sh build/to-print
-      - name: app / the fake claude, for the first agent on a clean Mac
+      - name: app / the fake claude and the fake Windows, for a clean Mac
         if: ${{ !cancelled() && steps.app_packed.outcome == 'success' }}
-        run: cp tauri/target/debug/fake-claude tauri/target/debug/kb-asks build/to-print/
+        run: cp tauri/target/debug/fake-claude tauri/target/debug/kb-asks .build/debug/kb-prova build/to-print/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: app_kept
         if: ${{ !cancelled() && steps.app_packed.outcome == 'success' }}
@@ -265,6 +268,10 @@ jobs:
       - name: from the disk image a person downloads to the first agent, on a clean Mac
         timeout-minutes: 4
         run: scripts/disk-mac.sh build/to-print
+      - name: the app as it comes from the internet, blocked by macOS, up to the password it asks for
+        if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' }}
+        timeout-minutes: 4
+        run: scripts/downloaded-mac.sh build/to-print/Bridge_*.dmg
       - name: it opens no door, and holds the Mac awake only while it has an agent from elsewhere
         if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' }}
         run: scripts/quiet-mac.sh build/to-print/fake-claude
@@ -292,6 +299,10 @@ jobs:
         if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' }}
         timeout-minutes: 4
         run: scripts/presets-mac.sh build/to-print/fake-claude
+      - name: the buttons that reach the Windows at home, pressed with a fake one behind ssh
+        if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' }}
+        timeout-minutes: 6
+        run: scripts/home-buttons-mac.sh build/to-print/kb-prova build/to-print/fake-claude clicks
       - name: the click on an agent goes to its tab, in the Terminal, iTerm2 and Rex, and brings any other terminal
         if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' }}
         timeout-minutes: 8
@@ -330,7 +341,7 @@ jobs:
     needs: [changes, mac]
     if: ${{ !cancelled() && needs.changes.outputs.english == 'true' && needs.mac.outputs.app == 'success' }}
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 50
     env:
       SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
@@ -358,11 +369,17 @@ jobs:
           PRINTS_LANGUAGE: en
           PRINTS_TEXT_SIZE: maximo
         run: scripts/prints-app.sh all
+      - name: an agent still working after three minutes, kept and then stopped by the person
+        if: ${{ !cancelled() && steps.english.outcome != 'skipped' }}
+        timeout-minutes: 10
+        run: scripts/home-buttons-mac.sh build/to-print/kb-prova build/to-print/fake-claude waits
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: prints-mac-english-${{ env.SMOKE_SHA }}
-          path: build/prints-en*
+          path: |
+            build/prints-en*
+            build/prints
           if-no-files-found: ignore
           retention-days: 30
 
@@ -942,7 +959,7 @@ jobs:
     needs: [changes, tauri-smoke]
     if: needs.changes.outputs.tauri == 'true'
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 32
     permissions:
       contents: read
       actions: read
@@ -987,7 +1004,7 @@ jobs:
       - name: from the installer to the first agent, on a clean Windows
         if: ${{ !cancelled() }}
         shell: pwsh
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: ./scripts/first-agent-windows.ps1 -Claude tauri/target/fake/fake-claude.exe -Shots tauri/target/first-agent
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -1015,6 +1032,20 @@ jobs:
         shell: bash
         timeout-minutes: 8
         run: tauri/target/fake/kb-asks.exe --claude "$(scripts/get-claude.sh "$RUNNER_TEMP/claude")"
+      - name: the window lists what the real Claude Code lists, with an agent in each state
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 6
+        run: |
+          claude=$(scripts/get-claude.sh "$RUNNER_TEMP/claude")
+          pwsh -File scripts/real-list-windows.ps1 -Claude "$(cygpath -w "$claude")" -Asks tauri/target/fake/kb-asks.exe -Shots tauri/target/list
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: real-list-windows-${{ env.SMOKE_SHA }}
+          path: tauri/target/list
+          if-no-files-found: ignore
+          retention-days: 7
 
   tauri-weigh:
     name: tauri / weigh ${{ matrix.name }}

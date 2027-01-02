@@ -73,7 +73,12 @@ says_yes_slowly() {
   step="$name: a pergunta do macOS, com uma pessoa que demora"
   until_true in_front com.apple.UserNotificationCenter || fail "o macOS devia perguntar se a Bridge pode controlar o $name"
   sleep 8
-  "$work/press" "$(pgrep -n UserNotificationCenter)" click "Allow" || fail "não foi possível aceitar"
+  asks=$(pgrep -n UserNotificationCenter)
+  "$work/press" "$asks" click "Allow" "wants access to control" || fail "não foi possível aceitar"
+  if [ "$which" = iterm2 ] && "$work/press" "$asks" says "find devices on local networks" 2>/dev/null; then
+    step="$name: a pergunta dele sobre a rede"
+    "$work/press" "$asks" click "Don’t Allow" "find devices on local networks" || fail "não foi possível recusar"
+  fi
 }
 asks_first=no
 second_tab=yes
