@@ -46,6 +46,8 @@ struct HostWarning: Equatable, Identifiable {
     private(set) var withoutClaude: Set<HostMachine> = []
     private(set) var paths: [HostMachine: HostPath] = [:]
     private(set) var reach: HostReach?
+    private(set) var uses: [HostMachine: HostUsed] = [:]
+    private(set) var asksToShow: HostMachine?
     private(set) var codes: [HostCodeKey: HostCodeSeen] = [:]
     private var kept: [HostStuck] = []
     private var keptUnreadable = 0
@@ -64,6 +66,7 @@ struct HostWarning: Equatable, Identifiable {
     @ObservationIgnored var erases: (() async -> Erasing.Told)?
     @ObservationIgnored var endsTheRest: (() async -> Void)?
     @ObservationIgnored var staysAwake: SleepGuard?
+    @ObservationIgnored var tellsUse: ((HostUsed, String, @escaping () -> Void) -> Void)?
     private(set) var guests = 0
     @ObservationIgnored private(set) var account: AccountModel?
 
@@ -304,6 +307,27 @@ struct HostWarning: Equatable, Identifiable {
         staysAwake?.update(.others, guests: count)
     }
 
+    private func heard(_ used: HostUsed) {
+        uses[used.machine] = used.isEmpty ? nil : used
+        tellsUse?(used, name(of: used)) { [weak self] in self?.say { await $0.toldOfUse(used.machine) } }
+    }
+
+    func name(of used: HostUsed) -> String {
+        let listed = computers.first { $0.machine == used.machine }?.name ?? used.name
+        return listed.map(HostShown.clean) ?? HostComputer.another
+    }
+
+    var usedByGone: [HostUsed] {
+        let listed = Set(computers.map(\.machine))
+        return uses.values.filter { !listed.contains($0.machine) }.sorted { ($0.times.first?.last ?? 0, $0.id) > ($1.times.first?.last ?? 0, $1.id) }
+    }
+
+    func isGone(_ machine: HostMachine) -> Bool { !computers.isEmpty && !computers.contains { $0.machine == machine } }
+
+    func showsUse(of machine: HostMachine) { asksToShow = machine }
+
+    func showedUse() { asksToShow = nil }
+
     func hear(_ event: HostEvent) {
         account?.hear(event)
         errands.hear(event)
@@ -317,6 +341,7 @@ struct HostWarning: Equatable, Identifiable {
             (paths, reach) = ([:], nil)
         case .path(let path): paths[path.machine] = path
         case .reach(let reach): self.reach = reach
+        case .used(let used): heard(used)
         case .computers(let all): computers = all
         case .ready:
             isDown = false

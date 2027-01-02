@@ -9,6 +9,27 @@ pub mod use_lines {
         }
     }
     #[must_use]
+    pub fn tried_ago(when: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("Tentou usar este computador {when}"),
+            Language::En => format!("Tried to use this computer {when}"),
+        }
+    }
+    #[must_use]
+    pub fn see() -> &'static str {
+        match language::now() {
+            Language::Pt => "Ver o que fez",
+            Language::En => "See what it did",
+        }
+    }
+    #[must_use]
+    pub fn no_longer() -> &'static str {
+        match language::now() {
+            Language::Pt => "Não está mais na sua lista de computadores.",
+            Language::En => "It's no longer in your list of computers.",
+        }
+    }
+    #[must_use]
     pub fn did_here(name: &str) -> String {
         match language::now() {
             Language::Pt => format!("O que {name} fez neste computador"),
@@ -94,7 +115,7 @@ pub mod use_what {
     pub fn took() -> &'static str {
         match language::now() {
             Language::Pt => "Levou um agente daqui",
-            Language::En => "Moved an agent away from here",
+            Language::En => "Moved an agent from here",
         }
     }
     #[must_use]

@@ -174,11 +174,21 @@ extension HostTalk {
         #expect(HostAccounts(nil) == nil)
     }
 
+    @Test("o que a app responde depois de avisar é o que o motor lê")
+    func whatItAnswersIsWhatTheHostReads() async throws {
+        let bridge = await Bridge()
+        await bridge.talk.toldOfUse(there)
+        let shared = try #require(try JSONSerialization.jsonObject(with: Self.shared()) as? [String: Any])
+        let expected = try #require(shared["toldOfUse"] as? [[String: String]])
+        let said = try bridge.pipe.lines.map { try JSONDecoder().decode([String: String].self, from: Data($0.utf8)) }
+        #expect(said == expected)
+    }
+
     @Test func everyLineOfTheHostIsRead() throws {
         let shared = try JSONDecoder().decode(Shared.self, from: Self.shared())
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 82 && shared.others.count == 30)
+        #expect(news.count == 82 && shared.others.count == 32)
         #expect(
             Array(news[34..<37]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
@@ -234,6 +244,17 @@ extension HostTalk {
                     HostForgotYou(machine: there, controls: true),
                     HostForgotYou(machine: here, controls: false, by: HostMachine(String(repeating: "05", count: 32))),
                 ]
+            ])
+        let used = shared.others.compactMap { if case .used(let used) = $0 { used } else { nil } }
+        #expect(
+            used == [
+                HostUsed(
+                    machine: there, name: "Some Computer",
+                    times: [
+                        .init(.brought, .internet, .unknown, first: 1_798_000_060, last: 1_798_000_060),
+                        .init(.wrote, .direct, .done, first: 1_798_000_000, last: 1_798_000_030, count: 2),
+                    ], cut: 1_797_000_000, lost: 1_797_000_001, unread: 1_797_000_002, owesNotice: true),
+                HostUsed(machine: here, name: nil, times: []),
             ])
         let allGone = shared.others.compactMap { if case .gone(let all) = $0 { all } else { nil } }
         #expect(allGone == [[HostGone(machine: here, isFromHere: true), HostGone(machine: there, isFromHere: false)]])

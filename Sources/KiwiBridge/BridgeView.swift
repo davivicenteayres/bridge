@@ -77,7 +77,8 @@ struct BridgeView: View {
                     forget: hub.forget.map { forget in { forget(other.machine) } },
                     entered: ComputerHub.entered(ComputerHub.name(of: other), since: ComputerHub.since(hub.account)[other.machine]),
                     home: farewell(other),
-                    asksToForget: hub.asksToForget, cut: hub.cut, leaves: hub.leaves(other)
+                    asksToForget: hub.asksToForget, cut: hub.cut, leaves: hub.leaves(other),
+                    opensUse: hub.opensUse
                 )
                 .id(other.id)
                 if isAway || staysOpen {
@@ -93,10 +94,15 @@ struct BridgeView: View {
                     AlsoInTheAccount(
                         entered: ComputerHub.entered(ComputerHub.name(of: same), since: ComputerHub.since(hub.account)[same.machine]),
                         home: farewell(same), forget: { forget(same.machine) },
-                        doing: doing, asksToForget: hub.asksToForget, show: { isHeld = true }, isCut: hub.cut != nil, leaves: hub.leaves(same)
+                        doing: doing, asksToForget: hub.asksToForget, show: { isHeld = true }, isCut: hub.cut != nil, leaves: hub.leaves(same),
+                        used: hub.host.uses[same.machine]
                     )
                     .id("account")
                 }
+            }
+
+            if let host = hub?.host {
+                ForEach(host.usedByGone) { UsedByGone(used: $0, name: host.name(of: $0)) }
             }
 
             if let run = model.modeRun {

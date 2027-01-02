@@ -217,6 +217,11 @@ struct LivePonte: View {
                 }
             )
             .task { account.look() }
+            .onChange(of: host.asksToShow, initial: true) { _, machine in
+                guard let machine else { return }
+                chosen = host.isGone(machine) ? ComputerHub.home : machine.text
+                host.showedUse()
+            }
             .task {
                 for await _ in NotificationCenter.default.notifications(named: NSApplication.didChangeOcclusionStateNotification).map({ _ in }) {
                     host.watchAll(isInSight)

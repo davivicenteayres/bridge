@@ -3,6 +3,13 @@ import { now } from "./language.ts";
 export const useLines = {
   usedAgo: ({ when }: { when: string }): string =>
     now() === "pt" ? `Usou este computador ${when}` : `Used this computer ${when}`,
+  triedAgo: ({ when }: { when: string }): string =>
+    now() === "pt" ? `Tentou usar este computador ${when}` : `Tried to use this computer ${when}`,
+  see: (): string => (now() === "pt" ? "Ver o que fez" : "See what it did"),
+  noLonger: (): string =>
+    now() === "pt"
+      ? "Não está mais na sua lista de computadores."
+      : "It's no longer in your list of computers.",
   didHere: ({ name }: { name: string }): string =>
     now() === "pt" ? `O que ${name} fez neste computador` : `What ${name} did on this computer`,
   aComputer: (): string => (now() === "pt" ? "um computador" : "a computer"),
@@ -30,7 +37,7 @@ export const useWhat = {
   opened: (): string => (now() === "pt" ? "Abriu um agente" : "Started an agent"),
   stopped: (): string => (now() === "pt" ? "Parou um agente" : "Stopped an agent"),
   wrote: (): string => (now() === "pt" ? "Enviou uma mensagem" : "Sent a message"),
-  took: (): string => (now() === "pt" ? "Levou um agente daqui" : "Moved an agent away from here"),
+  took: (): string => (now() === "pt" ? "Levou um agente daqui" : "Moved an agent from here"),
   brought: (): string => (now() === "pt" ? "Trouxe um agente para cá" : "Moved an agent here"),
   sawCode: (): string =>
     now() === "pt" ? "Viu o código de uma pasta" : "Looked at the code in a folder",

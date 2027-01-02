@@ -1,6 +1,11 @@
 extension Words {
     public enum UseLines {
         public static func usedAgo(when: String) -> String { Language.now == .pt ? "Usou este computador \(when)" : "Used this computer \(when)" }
+        public static func triedAgo(when: String) -> String {
+            Language.now == .pt ? "Tentou usar este computador \(when)" : "Tried to use this computer \(when)"
+        }
+        public static var see: String { Language.now == .pt ? "Ver o que fez" : "See what it did" }
+        public static var noLonger: String { Language.now == .pt ? "Não está mais na sua lista de computadores." : "It's no longer in your list of computers." }
         public static func didHere(name: String) -> String { Language.now == .pt ? "O que \(name) fez neste computador" : "What \(name) did on this computer" }
         public static var aComputer: String { Language.now == .pt ? "um computador" : "a computer" }
         public static var nobody: String {
@@ -22,7 +27,7 @@ extension Words {
         public static var opened: String { Language.now == .pt ? "Abriu um agente" : "Started an agent" }
         public static var stopped: String { Language.now == .pt ? "Parou um agente" : "Stopped an agent" }
         public static var wrote: String { Language.now == .pt ? "Enviou uma mensagem" : "Sent a message" }
-        public static var took: String { Language.now == .pt ? "Levou um agente daqui" : "Moved an agent away from here" }
+        public static var took: String { Language.now == .pt ? "Levou um agente daqui" : "Moved an agent from here" }
         public static var brought: String { Language.now == .pt ? "Trouxe um agente para cá" : "Moved an agent here" }
         public static var sawCode: String { Language.now == .pt ? "Viu o código de uma pasta" : "Looked at the code in a folder" }
     }
