@@ -195,12 +195,12 @@ for _ in {1..50}; do
 done
 [ -n "$pid" ] || fail "o app não abriu"
 press click "Perfil"
-press says "Entrar com o GitHub"
-press says "Entrar com o Google"
+press says "Entrar com GitHub"
+press says "Entrar com Google"
 screencapture -x "$shots/join-mac-1-enter.png"
 
 step="entrar com o Google, pelo navegador"
-press click "Entrar com o Google"
+press click "Entrar com Google"
 for _ in {1..75}; do
   ! pgrep -x Safari >/dev/null || break
   sleep 0.2
