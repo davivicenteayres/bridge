@@ -1,8 +1,6 @@
 {
   "log": {
-    "Sources/BridgeCore/AgentMessage.swift": [
-      "claude --resume {} ‹mensagem› no {}"
-    ],
+    "Sources/BridgeCore/AgentMessage.swift": ["claude --resume {} ‹mensagem› no {}"],
     "Sources/BridgeCore/AppRunMarker.swift": [
       "A abertura anterior (pid {}, desde {}) foi fechada por {}.",
       "A abertura anterior (pid {}, desde {}) não fechou direito: nenhum fechamento registrado.",
@@ -24,18 +22,12 @@
       "pasta não confiada",
       "‹motivo fora do log›"
     ],
-    "Sources/BridgeCore/CodeBundle.swift": [
-      "não consegui conferir o pacote do código: {}"
-    ],
-    "Sources/BridgeCore/CommandRunner.swift": [
-      "não consegui rodar {}: {}"
-    ],
+    "Sources/BridgeCore/CodeBundle.swift": ["não consegui conferir o pacote do código: {}"],
+    "Sources/BridgeCore/CommandRunner.swift": ["não consegui rodar {}: {}"],
     "Sources/BridgeCore/CrossingEngine+Return.swift": [
       "{} · a volta ficou pela metade: terminando ou desfazendo"
     ],
-    "Sources/BridgeCore/CrossingEngine.swift": [
-      "{} · a travessia ficou pela metade: desfazendo"
-    ],
+    "Sources/BridgeCore/CrossingEngine.swift": ["{} · a travessia ficou pela metade: desfazendo"],
     "Sources/BridgeCore/CrossingLog.swift": [
       "começa {}: {}",
       "terminou {}",
@@ -79,15 +71,9 @@
       "{} apagado: a Bridge já não atende pedidos de build",
       "não apaguei o {}: {}"
     ],
-    "Sources/BridgeCore/OldSeats.swift": [
-      "{} · o lugar de um diário antigo não voltou: {}"
-    ],
-    "Sources/BridgeCore/SideFolder.swift": [
-      "resultados no Windows: {}"
-    ],
-    "Sources/BridgeCore/WindowsFiles.swift": [
-      "arquivo no Windows: {} {}"
-    ],
+    "Sources/BridgeCore/OldSeats.swift": ["{} · o lugar de um diário antigo não voltou: {}"],
+    "Sources/BridgeCore/SideFolder.swift": ["resultados no Windows: {}"],
+    "Sources/BridgeCore/WindowsFiles.swift": ["arquivo no Windows: {} {}"],
     "Sources/BridgeCore/WindowsParkedJournal.swift": [
       "O diário de quem está estacionado ficou no Mac: {}",
       "O diário de quem está estacionado ficou no Mac: a cópia no Windows não confere.",
@@ -104,9 +90,7 @@
       "processo sem nome",
       "um pedido de fechar (Apple Event) de {}, pid {}"
     ],
-    "Sources/KiwiBridge/OpensWithMac.swift": [
-      "abrir com o Mac: não deu para {}: {}"
-    ],
+    "Sources/KiwiBridge/OpensWithMac.swift": ["abrir com o Mac: não deu para {}: {}"],
     "Sources/KiwiBridge/WaitingNotice.swift": [
       "o macOS não deixou a Bridge avisar: {}",
       "não deu para avisar ({}): {}"
@@ -138,9 +122,7 @@
       "Um relé novo do Mac se apresentou: o de antes recebeu bye (replaced) e foi fechado.",
       "Um relé novo do Mac chegou no meio de um pedido, mas o de antes deu sinal de vida: o novo foi recusa"
     ],
-    "tauri/core/src/elo/message.rs": [
-      "‹{} caracteres›"
-    ],
+    "tauri/core/src/elo/message.rs": ["‹{} caracteres›"],
     "tauri/core/src/elo/moves.rs": [
       "Aprovação pelo elo: o prazo venceu antes de a assinatura sair.",
       "não deu pra ler quem veio",
@@ -226,10 +208,7 @@
       "A primeira folha com mola: {late} quadros tarde em {frames}.",
       "As folhas passam a abrir logo até a Bridge fechar: {first} e {second} quadros tarde em duas seguidas"
     ],
-    "tauri/core/src/tray_menu.rs": [
-      "Liberar o Windows",
-      "Religar o Windows"
-    ],
+    "tauri/core/src/tray_menu.rs": ["Liberar o Windows", "Religar o Windows"],
     "tauri/core/src/tunnel.rs": [
       "echo 'Ordens recusadas: 1 com assinatura errada'; echo 'não abriu' >&2; cat",
       "Ordens recusadas: 1 com assinatura errada",
@@ -247,12 +226,8 @@
       "A página do app não começou a carregar nem depois de {asks} pedidos do endereço; a janela diz que a ",
       "A página não começou a carregar em 10 s, e a janela não conseguiu pedir o endereço do app de novo: {"
     ],
-    "tauri/host/src/chip.rs": [
-      "bridge-host: o Windows Hello falhou: {why}"
-    ],
-    "tauri/host/src/code/accepted.rs": [
-      "bridge-host: não consegui guardar o que foi aceito."
-    ],
+    "tauri/host/src/chip.rs": ["bridge-host: o Windows Hello falhou: {why}"],
+    "tauri/host/src/code/accepted.rs": ["bridge-host: não consegui guardar o que foi aceito."],
     "tauri/host/src/hands/carrying.rs": [
       "bridge-host: a pasta nova de uma mudança foi mexida, e ficou lá.",
       "bridge-host: não consegui pôr o projeto novo na lista.",
@@ -304,9 +279,7 @@
       "a segunda instância do pipe do elo não abriu: {error:?}",
       "não existe neste computador"
     ],
-    "tauri/src-tauri/src/log_place.rs": [
-      "Não deu pra criar a pasta do log: {error}"
-    ],
+    "tauri/src-tauri/src/log_place.rs": ["Não deu pra criar a pasta do log: {error}"],
     "tauri/src-tauri/src/main.rs": [
       "(demonstração)",
       "Bridge {} no {place}{mode}",
@@ -328,9 +301,7 @@
       "A notificação não abriu a janela: {why}",
       "Uma notificação falhou: {why}"
     ],
-    "tauri/src-tauri/src/settings.rs": [
-      "Guardar o tema levou {} ms."
-    ],
+    "tauri/src-tauri/src/settings.rs": ["Guardar o tema levou {} ms."],
     "tauri/src-tauri/src/tray.rs": [
       "Não deu pra trocar o item do modo na bandeja: {error}",
       "Não deu pra atualizar a bandeja: {error}",
@@ -354,9 +325,7 @@
     ]
   },
   "inside": {
-    "Sources/BridgeCore/EloProtocol.swift": [
-      "campo que a ação não tem"
-    ],
+    "Sources/BridgeCore/EloProtocol.swift": ["campo que a ação não tem"],
     "Sources/BridgeCore/ParkedSessions.swift": [
       "Assento de @{} sem token.",
       "Agente inválido: {}",
@@ -397,13 +366,8 @@
       "pedido de espelho inválido",
       "não consegui montar o pedido pro Windows"
     ],
-    "tauri/core/src/claude.rs": [
-      "claude.exe não encontrado",
-      "pasta não existe"
-    ],
-    "tauri/core/src/fake.rs": [
-      "o teste não combinou resposta pra: {} {}"
-    ],
+    "tauri/core/src/claude.rs": ["claude.exe não encontrado", "pasta não existe"],
+    "tauri/core/src/fake.rs": ["o teste não combinou resposta pra: {} {}"],
     "tauri/core/src/game_mode/mod.rs": [
       "Assento inválido: {} @{}",
       "{what} saiu com erro {}",
@@ -411,9 +375,7 @@
       "Agente inválido: {session_id}",
       "Devolver o assento de @{}"
     ],
-    "tauri/core/src/stamp.rs": [
-      "data fora do ISO 8601: {text}"
-    ],
+    "tauri/core/src/stamp.rs": ["data fora do ISO 8601: {text}"],
     "tauri/core/src/themes.rs": [
       "um token se repete",
       "o token {token} sai da forma",
@@ -437,10 +399,7 @@
       "movimento completo",
       "um movimento que esta Bridge não conhece"
     ],
-    "tauri/host/src/link/shared.rs": [
-      "olá, \"mundo\" / fim",
-      "duas linhas e um é"
-    ],
+    "tauri/host/src/link/shared.rs": ["olá, \"mundo\" / fim", "duas linhas e um é"],
     "tauri/src-tauri/src/frame.rs": [
       "\"{word}\" não é um pedido da barra: só minimizar, maximizar, fechar, arrastar ou menu."
     ],
@@ -449,9 +408,7 @@
       "a tela não ouviu o bridge-host: {why}",
       "não conheço essa conta."
     ],
-    "tauri/src-tauri/src/mac_moves.rs": [
-      "o andamento da ação no Mac não chegou à tela: {error}"
-    ],
+    "tauri/src-tauri/src/mac_moves.rs": ["o andamento da ação no Mac não chegou à tela: {error}"],
     "tauri/src/design/themes.ts": [
       "{}: {}, abaixo de {}",
       "ink sobre bg",
@@ -467,12 +424,8 @@
       "texto de selo sobre o selo: {}, abaixo de 3,00:1",
       "texto sobre o destaque: {}, abaixo de 4,50:1"
     ],
-    "tauri/src/presets/fixtures.ts": [
-      "Escreve código e roda testes"
-    ],
-    "tauri/src/shell/windowFrame.ts": [
-      "o app não disse se a janela está maximizada"
-    ],
+    "tauri/src/presets/fixtures.ts": ["Escreve código e roda testes"],
+    "tauri/src/shell/windowFrame.ts": ["o app não disse se a janela está maximizada"],
     "tauri/win-sys/src/chip.rs": [
       "este Windows não tem um chip de segurança pronto (TPM)",
       "a chave de ordens da Bridge não existe no chip",
@@ -488,34 +441,20 @@
       "o Windows Hello falhou: {why}",
       "o texto não é uma confirmação"
     ],
-    "tauri/win-sys/src/pipe.rs": [
-      "SID fora do formato"
-    ],
-    "tauri/win-sys/src/snap.rs": [
-      "o Windows não registrou a classe do botão de maximizar"
-    ],
-    "tauri/win-sys/src/system_menu.rs": [
-      "a janela não tem o menu do sistema"
-    ]
+    "tauri/win-sys/src/pipe.rs": ["SID fora do formato"],
+    "tauri/win-sys/src/snap.rs": ["o Windows não registrou a classe do botão de maximizar"],
+    "tauri/win-sys/src/system_menu.rs": ["a janela não tem o menu do sistema"]
   },
   "code": {
-    "Sources/BridgeCore/AgentMessage.swift": [
-      "Sent your prompt to the background session ({})"
-    ],
-    "Sources/BridgeCore/AgentRole.swift": [
-      "nome",
-      "lançador",
-      "explorador"
-    ],
+    "Sources/BridgeCore/AgentMessage.swift": ["Sent your prompt to the background session ({})"],
+    "Sources/BridgeCore/AgentRole.swift": ["nome", "lançador", "explorador"],
     "Sources/BridgeCore/BackgroundSessions.swift": [
       "$ErrorActionPreference = 'Stop' [Console]::OutputEncoding = [Text.Encoding]::UTF8 $job = [Text.Encod"
     ],
     "Sources/BridgeCore/DefaultFolder.swift": [
       "$ErrorActionPreference = 'Stop' function Say($name, $text) { $name + '=' + [Convert]::ToBase64String"
     ],
-    "Sources/BridgeCore/EloApproval.swift": [
-      "kiwibridge-elo-action-v1"
-    ],
+    "Sources/BridgeCore/EloApproval.swift": ["kiwibridge-elo-action-v1"],
     "Sources/BridgeCore/EloHandler.swift": [
       "{\"elo\":1,\"type\":\"response\",\"ok\":false,\"error\":{\"code\":\"failed\",\"message\":\"\\#(Words.OwnFailures.macNo"
     ],
@@ -523,51 +462,28 @@
       "kiwibridge-elo",
       "$ErrorActionPreference = 'Stop' $me = [Security.Principal.WindowsIdentity]::GetCurrent().User $out ="
     ],
-    "Sources/BridgeCore/EloProtocol.swift": [
-      "elo"
-    ],
-    "Sources/BridgeCore/Erasing.swift": [
-      "KiwiBridge.apagando-"
-    ],
-    "Sources/BridgeCore/HostDesk.swift": [
-      "\"Bash(make test)\""
-    ],
-    "Sources/BridgeCore/Language.swift": [
-      "pt-BR",
-      "pt_BR"
-    ],
-    "Sources/BridgeCore/MacCrossingSide+Return.swift": [
-      "refs/kiwibridge/travessia/"
-    ],
-    "Sources/BridgeCore/NativeCrossingOps+Results.swift": [
-      "pro-mac",
-      "pro-windows"
-    ],
+    "Sources/BridgeCore/EloProtocol.swift": ["elo"],
+    "Sources/BridgeCore/Erasing.swift": ["KiwiBridge.apagando-"],
+    "Sources/BridgeCore/HostDesk.swift": ["\"Bash(make test)\""],
+    "Sources/BridgeCore/Language.swift": ["pt-BR", "pt_BR"],
+    "Sources/BridgeCore/MacCrossingSide+Return.swift": ["refs/kiwibridge/travessia/"],
+    "Sources/BridgeCore/NativeCrossingOps+Results.swift": ["pro-mac", "pro-windows"],
     "Sources/BridgeCore/NativeCrossingOps+Return.swift": [
       "{}/kb-{}-volta.bundle",
       ".kiwibridge/{}-volta.bundle"
     ],
-    "Sources/BridgeCore/NativeCrossingOps.swift": [
-      "kb-conversa-{}.jsonl"
-    ],
-    "Sources/BridgeCore/PowerShell.swift": [
-      "<Objs"
-    ],
+    "Sources/BridgeCore/NativeCrossingOps.swift": ["kb-conversa-{}.jsonl"],
+    "Sources/BridgeCore/PowerShell.swift": ["<Objs"],
     "Sources/BridgeCore/ProjectFolder.swift": [
       "kiwibridge: guardado antes de desfazer {}",
       "refs/kiwibridge/guardado/{}/{}"
     ],
-    "Sources/BridgeCore/SideFolder.swift": [
-      "COM"
-    ],
+    "Sources/BridgeCore/SideFolder.swift": ["COM"],
     "Sources/BridgeCore/TerminalFocus.swift": [
       "tell application id \"com.apple.Terminal\" repeat with w in windows repeat with t in tabs of w if tty ",
       "tell application id \"com.googlecode.iterm2\" repeat with w in windows repeat with t in tabs of w repe"
     ],
-    "Sources/BridgeCore/UnnotedCommit.swift": [
-      "kiwibridge: travessia {}",
-      "kiwibridge: volta {}"
-    ],
+    "Sources/BridgeCore/UnnotedCommit.swift": ["kiwibridge: travessia {}", "kiwibridge: volta {}"],
     "Sources/BridgeCore/WindowsBridge.swift": [
       "$os = Get-CimInstance Win32_OperatingSystem \"free_kb=\" + $os.FreePhysicalMemory \"total_kb=\" + $os.To"
     ],
@@ -577,27 +493,12 @@
     "Sources/BridgeCore/WindowsParkedJournal.swift": [
       "$ErrorActionPreference = 'Stop' $job = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(["
     ],
-    "Sources/KiwiBridge/AppModel+Pairing.swift": [
-      "kiwibridge-demo-{}/elo-keys.json"
-    ],
-    "Sources/KiwiBridge/AppearanceCard.swift": [
-      "pequeno",
-      "grande",
-      "maior"
-    ],
-    "Sources/KiwiBridge/OpensWithMac.swift": [
-      "ligar",
-      "desligar"
-    ],
-    "Sources/KiwiBridge/RootView.swift": [
-      "ponte"
-    ],
-    "tauri/core/src/autostart.rs": [
-      "--na-bandeja"
-    ],
-    "tauri/core/src/elo/approval.rs": [
-      "kiwibridge-elo-action-v1"
-    ],
+    "Sources/KiwiBridge/AppModel+Pairing.swift": ["kiwibridge-demo-{}/elo-keys.json"],
+    "Sources/KiwiBridge/AppearanceCard.swift": ["pequeno", "grande", "maior"],
+    "Sources/KiwiBridge/OpensWithMac.swift": ["ligar", "desligar"],
+    "Sources/KiwiBridge/RootView.swift": ["ponte"],
+    "tauri/core/src/autostart.rs": ["--na-bandeja"],
+    "tauri/core/src/elo/approval.rs": ["kiwibridge-elo-action-v1"],
     "tauri/core/src/elo/approvals.rs": [
       "agente",
       "agentes",
@@ -605,78 +506,24 @@
       "kiwibridge-elo-action-v1 action:session.message nonce:demonstracao",
       "kiwibridge-elo-action-v1 action:session.start nonce:demonstracao"
     ],
-    "tauri/core/src/elo/message.rs": [
-      "{:04X}"
-    ],
-    "tauri/core/src/elo/moves.rs": [
-      "Os dados do pedido não têm a forma dessa ação.",
-      "feito"
-    ],
-    "tauri/core/src/erasing.rs": [
-      "KiwiBridge.apagando-"
-    ],
-    "tauri/core/src/frame.rs": [
-      "minimizar",
-      "maximizar",
-      "fechar"
-    ],
-    "tauri/core/src/glass.rs": [
-      "nenhum"
-    ],
-    "tauri/core/src/language.rs": [
-      "pt"
-    ],
-    "tauri/core/src/log/mod.rs": [
-      "ponte",
-      "elo"
-    ],
-    "tauri/core/src/log/run.rs": [
-      "sair"
-    ],
-    "tauri/core/src/roles.rs": [
-      "nome",
-      "lançador",
-      "explorador"
-    ],
-    "tauri/core/src/sessions/message.rs": [
-      "Sent your prompt to the background session"
-    ],
-    "tauri/core/src/settings.rs": [
-      "movimento"
-    ],
-    "tauri/core/src/text_size.rs": [
-      "pequeno",
-      "grande",
-      "maior",
-      "completo",
-      "reduzido"
-    ],
-    "tauri/core/src/themes.rs": [
-      "sistema",
-      "escuro",
-      "claro"
-    ],
-    "tauri/core/src/tunnel.rs": [
-      "pt"
-    ],
-    "tauri/host/src/about_you.rs": [
-      "You",
-      "Agora",
-      "Depois",
-      "Antes",
-      "Outra",
-      "Pessoa"
-    ],
-    "tauri/host/src/code/snapshot.rs": [
-      "com",
-      "kiwibridge: trabalho por gravar"
-    ],
-    "tauri/host/src/crossing/arrival.rs": [
-      "conversas-guardadas"
-    ],
-    "tauri/host/src/crossing/bundle.rs": [
-      "COM"
-    ],
+    "tauri/core/src/elo/message.rs": ["{:04X}"],
+    "tauri/core/src/elo/moves.rs": ["Os dados do pedido não têm a forma dessa ação.", "feito"],
+    "tauri/core/src/erasing.rs": ["KiwiBridge.apagando-"],
+    "tauri/core/src/frame.rs": ["minimizar", "maximizar", "fechar"],
+    "tauri/core/src/glass.rs": ["nenhum"],
+    "tauri/core/src/language.rs": ["pt"],
+    "tauri/core/src/log/mod.rs": ["ponte", "elo"],
+    "tauri/core/src/log/run.rs": ["sair"],
+    "tauri/core/src/roles.rs": ["nome", "lançador", "explorador"],
+    "tauri/core/src/sessions/message.rs": ["Sent your prompt to the background session"],
+    "tauri/core/src/settings.rs": ["movimento"],
+    "tauri/core/src/text_size.rs": ["pequeno", "grande", "maior", "completo", "reduzido"],
+    "tauri/core/src/themes.rs": ["sistema", "escuro", "claro"],
+    "tauri/core/src/tunnel.rs": ["pt"],
+    "tauri/host/src/about_you.rs": ["You", "Agora", "Depois", "Antes", "Outra", "Pessoa"],
+    "tauri/host/src/code/snapshot.rs": ["com", "kiwibridge: trabalho por gravar"],
+    "tauri/host/src/crossing/arrival.rs": ["conversas-guardadas"],
+    "tauri/host/src/crossing/bundle.rs": ["COM"],
     "tauri/host/src/erasing.rs": [
       "KiwiBridge.apagando-",
       "KiwiBridge.de-lado-",
@@ -690,123 +537,48 @@
       "Meu",
       "Sala"
     ],
-    "tauri/host/src/login.rs": [
-      "404 Not Found"
-    ],
+    "tauri/host/src/login.rs": ["404 Not Found"],
     "tauri/host/src/service.rs": [
       "# Escrito pelo bridge-host. Para o tirar: bridge-host uninstall"
     ],
-    "tauri/host/src/terminal.rs": [
-      "sim",
-      "não"
-    ],
-    "tauri/host/src/updating.rs": [
-      ".bridge-host.novo"
-    ],
-    "tauri/src-tauri/src/snap.rs": [
-      "entrar",
-      "sair"
-    ],
-    "tauri/src-tauri/src/tray.rs": [
-      "abrir",
-      "modo",
-      "sair"
-    ],
-    "tauri/src/App.tsx": [
-      "ligado"
-    ],
-    "tauri/src/demo.ts": [
-      "torre"
-    ],
-    "tauri/src/design/font.ts": [
-      "Bridge agentes 0123456789 aãgjqy",
-      "Segoe UI Variable Text"
-    ],
-    "tauri/src/design/motion.ts": [
-      "reduzido"
-    ],
-    "tauri/src/elo/link.ts": [
-      "ligado",
-      "nao-ligado",
-      "procurando"
-    ],
-    "tauri/src/elo/pairing.ts": [
-      "ligado"
-    ],
-    "tauri/src/host/desk.ts": [
-      "\"Bash(make test)\""
-    ],
-    "tauri/src/main.tsx": [
-      "nenhum"
-    ],
-    "tauri/src/ponte/Forget.tsx": [
-      "Promise"
-    ],
-    "tauri/src/presets/fixtures.ts": [
-      "médio"
-    ],
-    "tauri/src/presets/warmScreen.tsx": [
-      "Promise.resolve(null); const refused = (): Promise"
-    ],
-    "tauri/src/settings/AppearanceCard.tsx": [
-      "Promise"
-    ],
-    "tauri/src/settings/NoticesRow.tsx": [
-      "Promise"
-    ],
-    "tauri/src/settings/ProjectFolderRows.tsx": [
-      ", ): Promise",
-      "Promise"
-    ],
-    "tauri/src/settings/appearance.ts": [
-      "sistema",
-      "escuro",
-      "claro",
-      "completo",
-      "reduzido"
-    ],
-    "tauri/src/settings/language.ts": [
-      "pt"
-    ],
-    "tauri/src/settings/settings.ts": [
-      "ponte"
-    ],
-    "tauri/src/settings/windowGlass.ts": [
-      "nenhum"
-    ],
+    "tauri/host/src/terminal.rs": ["sim", "não"],
+    "tauri/host/src/updating.rs": [".bridge-host.novo"],
+    "tauri/src-tauri/src/snap.rs": ["entrar", "sair"],
+    "tauri/src-tauri/src/tray.rs": ["abrir", "modo", "sair"],
+    "tauri/src/App.tsx": ["ligado"],
+    "tauri/src/demo.ts": ["torre"],
+    "tauri/src/design/font.ts": ["Bridge agentes 0123456789 aãgjqy", "Segoe UI Variable Text"],
+    "tauri/src/design/motion.ts": ["reduzido"],
+    "tauri/src/elo/link.ts": ["ligado", "nao-ligado", "procurando"],
+    "tauri/src/elo/pairing.ts": ["ligado"],
+    "tauri/src/host/desk.ts": ["\"Bash(make test)\""],
+    "tauri/src/main.tsx": ["nenhum"],
+    "tauri/src/ponte/Forget.tsx": ["Promise"],
+    "tauri/src/presets/fixtures.ts": ["médio"],
+    "tauri/src/presets/warmScreen.tsx": ["Promise.resolve(null); const refused = (): Promise"],
+    "tauri/src/settings/AppearanceCard.tsx": ["Promise"],
+    "tauri/src/settings/NoticesRow.tsx": ["Promise"],
+    "tauri/src/settings/ProjectFolderRows.tsx": [", ): Promise", "Promise"],
+    "tauri/src/settings/appearance.ts": ["sistema", "escuro", "claro", "completo", "reduzido"],
+    "tauri/src/settings/language.ts": ["pt"],
+    "tauri/src/settings/settings.ts": ["ponte"],
+    "tauri/src/settings/windowGlass.ts": ["nenhum"],
     "tauri/src/shell/WindowButtons.tsx": [
       "minimizar",
       "maximizar",
       "fechar",
       "); /** The one place that puts the window buttons on the page: in the tabs row, or in the newest * l"
     ],
-    "tauri/src/shell/places.ts": [
-      "aqui"
-    ],
-    "tauri/src/shell/windowFrame.ts": [
-      "minimizar",
-      "maximizar",
-      "fechar",
-      "entrar",
-      "sair"
-    ],
-    "tauri/src/tabs/AgentsTab.tsx": [
-      "torre"
-    ],
+    "tauri/src/shell/places.ts": ["aqui"],
+    "tauri/src/shell/windowFrame.ts": ["minimizar", "maximizar", "fechar", "entrar", "sair"],
+    "tauri/src/tabs/AgentsTab.tsx": ["torre"],
     "tauri/src/tabs/BridgeTab.tsx": [
       "torre",
       "; ; const heading = computer === \"\" ? ponteHeading( mac: fromMac === null ? null : mac, isAway, isHo"
     ],
-    "tauri/src/tabs/DayEndCard.tsx": [
-      "Mac: dayEnd.progress.mac"
-    ],
-    "tauri/win-sys/src/hello.rs": [
-      "kiwibridge-elo"
-    ],
-    "tauri/win-sys/src/instance.rs": [
-      "Local\\kiwibridge-uma-so",
-      "bridge-uma-so"
-    ],
+    "tauri/src/tabs/DayEndCard.tsx": ["Mac: dayEnd.progress.mac"],
+    "tauri/win-sys/src/hello.rs": ["kiwibridge-elo"],
+    "tauri/win-sys/src/instance.rs": ["Local\\kiwibridge-uma-so", "bridge-uma-so"],
     "tauri/win-sys/src/notice.rs": [
       "<toast duration=\"long\"><visual><binding template=\"ToastGeneric\"><text/><text/></binding></visual></t"
     ],
@@ -822,9 +594,7 @@
       "rodando",
       "dormindo"
     ],
-    "Sources/kb-mode/main.swift": [
-      "uso: kb-mode code | kb-mode game [--now]"
-    ],
+    "Sources/kb-mode/main.swift": ["uso: kb-mode code | kb-mode game [--now]"],
     "Sources/kb-status/main.swift": [
       "Windows: fora do ar",
       "Windows: trabalhando",
@@ -848,8 +618,6 @@
       "bridge-host: versão de testes: só abro numa pasta feita para a prova.",
       "versão de testes: as chaves vêm da Bridge, e não do chip nem do Windows Hello."
     ],
-    "tauri/src-tauri/src/main.rs": [
-      "a medida só roda com --demo-first-open-measure."
-    ]
+    "tauri/src-tauri/src/main.rs": ["a medida só roda com --demo-first-open-measure."]
   }
 }
