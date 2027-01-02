@@ -10,6 +10,7 @@ struct CrossingProof {
     let macFolder: String
     let windowsFolder: String
     let windowsRelative: String
+    let github: String
 
     static let branch = "prova"
 
@@ -19,6 +20,7 @@ struct CrossingProof {
         macFolder = world.data.appending(path: name).path
         windowsFolder = "\(world.windowsFolder)\\\(name)"
         windowsRelative = "\(world.windowsRelative)/\(name)"
+        github = "\(macFolder)-github.git"
     }
 
     static func bigFile(_ round: Int, _ side: Side) -> String { "grande-\(round)-\(side.rawValue.lowercased()).txt" }
@@ -56,6 +58,7 @@ struct CrossingProof {
         if let problem = await world.windows.upload(bundle, to: "\(windowsRelative).bundle", replace: true) { throw problem }
         _ = try await windowsGit("clone", "-q", "\(name).bundle", name, in: world.windowsFolder)
         try await identify { try await windowsGit("config", $0, $1) }
+        try await makesGitHub()
     }
 
     private func identify(_ set: (String, String) async throws -> String) async throws {
@@ -249,10 +252,13 @@ struct CrossingProof {
 
     func toTheMac(_ sessionID: String, round: Int) async throws {
         let before = try await leavesWork(sessionID, round: round)
+        let known = try await onGitHub()
         let record = try await world.engine.cross(try await agent(sessionID)).get()
+        try check(try await onGitHub() == known, "a travessia mandou alguma coisa para o GitHub")
         try check(record.warnings.isEmpty, "atravessou com avisos: \(record.warnings.joined(separator: "; "))")
         try await rests(sessionID, on: .mac)
         try await same(before, sessionID, on: .mac)
+        try await sendsOnlyTheirs(from: .mac)
     }
 
     static func bringsAll(_ travellers: [(proof: CrossingProof, id: String)]) async throws {
@@ -275,9 +281,12 @@ struct CrossingProof {
         try Data("mexido no Mac, volta \(round)\n".utf8).write(to: URL(filePath: "\(macFolder)/a.txt"))
         try Data("do Mac \(round)\n".utf8).write(to: URL(filePath: "\(macFolder)/do-mac-\(round).txt"))
         let before = try await photo(sessionID, on: .mac)
+        let known = try await onGitHub()
         let record = try await world.engine.sendBack(sessionID).get()
+        try check(try await onGitHub() == known, "a volta mandou alguma coisa para o GitHub")
         try check(record.warnings.isEmpty, "voltou com avisos: \(record.warnings.joined(separator: "; "))")
         try await rests(sessionID, on: .windows)
         try await same(before, sessionID, on: .windows)
+        try await sendsOnlyTheirs(from: .windows)
     }
 }
