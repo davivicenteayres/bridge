@@ -59,6 +59,7 @@ enters() {
   mapfile -d '' -t session < <(sudo cat "/proc/$(pgrep -u "$who" -n -x gnome-shell)/environ")
   as gsettings set org.gnome.desktop.interface toolkit-accessibility true
   as gsettings set org.gnome.desktop.session idle-delay 0
+  as gsettings set org.gnome.desktop.input-sources sources "[('xkb', 'us')]"
   as xdotool key Escape
   sleep 2
 }
