@@ -367,6 +367,38 @@
     "notNow": {
       "pt": "Agora não",
       "en": "Not now"
+    },
+    "confirmsMac": {
+      "pt": "Antes, este Mac confirma que é você, com o Touch ID ou a senha dele.",
+      "en": "First, this Mac confirms it's you, with Touch ID or its password."
+    },
+    "confirmsWindows": {
+      "pt": "Antes, o Windows Hello confirma que é você.",
+      "en": "First, Windows Hello confirms it's you."
+    },
+    "noLockMac": {
+      "pt": "Este Mac não tem senha nem Touch ID. Só entrar de novo na conta confirma que é você.",
+      "en": "This Mac has no password and no Touch ID. Only signing in again confirms it's you."
+    },
+    "noLockWindows": {
+      "pt": "Este Windows não tem o Windows Hello. Só entrar de novo na conta confirma que é você.",
+      "en": "Windows Hello isn't set up here. Only signing in again confirms it's you."
+    },
+    "reasonMac": {
+      "pt": "apagar a sua conta da Bridge",
+      "en": "delete your Bridge account"
+    },
+    "reasonWindows": {
+      "pt": "Apagar a sua conta da Bridge",
+      "en": "Delete your Bridge account"
+    },
+    "waits": {
+      "pt": "À espera de você confirmar.",
+      "en": "Waiting for you to confirm."
+    },
+    "notPresent": {
+      "pt": "Não deu para confirmar que é você. Nada foi apagado.",
+      "en": "Couldn't confirm it's you. Nothing was deleted."
     }
   },
   "profileRefusals": {

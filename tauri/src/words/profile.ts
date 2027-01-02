@@ -215,6 +215,32 @@ export const profileAsks = {
       ? "Lá, desconecte os aparelhos que não conhece."
       : "There, sign out everything you don't recognize.",
   notNow: (): string => (now() === "pt" ? "Agora não" : "Not now"),
+  confirmsMac: (): string =>
+    now() === "pt"
+      ? "Antes, este Mac confirma que é você, com o Touch ID ou a senha dele."
+      : "First, this Mac confirms it's you, with Touch ID or its password.",
+  confirmsWindows: (): string =>
+    now() === "pt"
+      ? "Antes, o Windows Hello confirma que é você."
+      : "First, Windows Hello confirms it's you.",
+  noLockMac: (): string =>
+    now() === "pt"
+      ? "Este Mac não tem senha nem Touch ID. Só entrar de novo na conta confirma que é você."
+      : "This Mac has no password and no Touch ID. Only signing in again confirms it's you.",
+  noLockWindows: (): string =>
+    now() === "pt"
+      ? "Este Windows não tem o Windows Hello. Só entrar de novo na conta confirma que é você."
+      : "Windows Hello isn't set up here. Only signing in again confirms it's you.",
+  reasonMac: (): string =>
+    now() === "pt" ? "apagar a sua conta da Bridge" : "delete your Bridge account",
+  reasonWindows: (): string =>
+    now() === "pt" ? "Apagar a sua conta da Bridge" : "Delete your Bridge account",
+  waits: (): string =>
+    now() === "pt" ? "À espera de você confirmar." : "Waiting for you to confirm.",
+  notPresent: (): string =>
+    now() === "pt"
+      ? "Não deu para confirmar que é você. Nada foi apagado."
+      : "Couldn't confirm it's you. Nothing was deleted.",
 };
 
 export const profileRefusals = {

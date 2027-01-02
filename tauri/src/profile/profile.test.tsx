@@ -4,6 +4,7 @@ import type { Account, AccountMachine, You } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
 import { Profile, type ProfileAsk } from "./Profile.tsx";
 import {
+  deleteProof,
   deletingWords,
   loginLines,
   markedOf,
@@ -197,4 +198,11 @@ test("when the site of the account is not known, both are offered and none is gu
   expect(page).toContain("Entrar com GitHub e apagar");
   expect(page).toContain("Entrar com Google e apagar");
   expect(shown({ deletesNow: true }, { at: "delete" })).toContain("Entrar de novo e apagar");
+});
+
+test("deleting says first who confirms it, and when nothing here can", () => {
+  expect(shown({}, { at: "delete" })).toContain("Antes, o Windows Hello confirma que é você.");
+  expect(deleteProof(true)).toBe(
+    "Este Windows não tem o Windows Hello. Só entrar de novo na conta confirma que é você.",
+  );
 });

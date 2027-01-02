@@ -19,6 +19,7 @@ import {
   sitesOf,
   type ProfileRow,
 } from "./profile.ts";
+import { DeleteProof, type AsksPresence } from "./DeleteProof.tsx";
 import { profileAsks, profileMarked, profilePage } from "../words/profile.ts";
 import { buttons, tabs } from "../words/shared.ts";
 
@@ -28,6 +29,7 @@ export type ProfileActs = {
   onSwitch: () => void;
   onRemove: (number: number) => void;
   onDelete: (provider: Provider) => void;
+  asksPresence?: AsksPresence;
   onKeep: () => void;
   onOpenProvider: (provider: Provider) => void;
   photo: PhotoActs;
@@ -308,6 +310,7 @@ function Ask({
         <p className="ask-message">
           <b>{words.first}</b> {words.rest}
         </p>
+        <DeleteProof asks={acts.asksPresence} />
         <div className="ask-buttons">
           <button type="button" className="capsule" autoFocus onClick={onDone}>
             {buttons.cancel()}
