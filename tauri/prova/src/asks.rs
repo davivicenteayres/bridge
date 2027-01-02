@@ -539,12 +539,17 @@ impl Proof {
             std::thread::sleep(Duration::from_millis(500));
             mine = self.listed(name, &place)?;
         }
+        let mut logs = String::new();
         if let Some(id) = mine["id"].as_str() {
+            if got == Got::Nothing {
+                let told = self.claude(&place).args(["logs", id]).output()?;
+                logs = String::from_utf8_lossy(&told.stdout).into_owned();
+            }
             for word in ["stop", "rm"] {
                 self.claude(&place).args([word, id]).output()?;
             }
         }
-        let about = format!("{said}\n{mine}");
+        let about = format!("{said}\n{mine}\n{logs}");
         if got == Got::Asked && !waits(&mine) {
             return Err(format!(
                 "{}: pediu, e a lista não diz que espera\n{about}",
@@ -626,8 +631,9 @@ impl Proof {
                 && !about.contains("\"pid\":")
             {
                 println!(
-                    "REPETIDO {}: o agente não arrancou\n{}",
+                    "REPETIDO {}: sem processo e sem pedido em {} s\n{}",
                     case.says(),
+                    LONGEST.as_secs(),
                     about.trim()
                 );
                 ran = self.run(case, &name.replace("caso", "outro"));
