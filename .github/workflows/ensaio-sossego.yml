@@ -1,0 +1,45 @@
+name: ensaio-sossego
+on:
+  push:
+    branches: [ensaio-sossego-3]
+permissions:
+  contents: read
+  actions: read
+env:
+  CARGO_INCREMENTAL: 0
+  BRIDGE_LANGUAGE: pt
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [prova, botoes]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          gh run download 53230585851 -R "$GITHUB_REPOSITORY" -p 'mac-to-print-*' -D "$RUNNER_TEMP/got"
+          mkdir -p build/app.noindex build/prints
+          ditto -x -k "$RUNNER_TEMP"/got/*/*.zip build/app.noindex
+          cd tauri && rustup toolchain install && cargo build --locked -p bridge-prova
+      - if: matrix.what == 'prova'
+        run: cd tauri && cargo test --locked -p bridge-prova
+      - if: matrix.what == 'prova'
+        run: |
+          sed -i '' 's/since.map { entered(\$0, now: now, calendar: calendar) }/since.map { Self.entered($0, now: now, calendar: calendar) }/' Sources/BridgeCore/ComputerHub.swift
+          scripts/prova-mac.sh
+      - if: matrix.what == 'botoes'
+        run: scripts/buttons-mac.sh
+      - if: matrix.what == 'botoes' && !cancelled()
+        run: scripts/offline-mac.sh buttons
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: sossego-${{ matrix.what }}
+          path: build/prints
+          if-no-files-found: ignore
+          retention-days: 2
