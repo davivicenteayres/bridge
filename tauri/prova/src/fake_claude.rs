@@ -11,6 +11,7 @@ const HOME: &str = "KB_FAKE_CLAUDE_HOME";
 const VERSION: &str = "KB_FAKE_CLAUDE_VERSION";
 const ONLY_MODE: &str = "KB_FAKE_CLAUDE_ONLY_MODE";
 const LIVES: &str = "KB_FAKE_CLAUDE_LIVES";
+const SHOWN_HOME: &str = "KB_FAKE_CLAUDE_SHOWN_HOME";
 const FIRST_NEED: &str = "send a prompt to start";
 const TAKES_A_VALUE: [&str; 11] = [
     "--name",
@@ -162,6 +163,29 @@ impl Fake {
         }
     }
 
+    fn shown(&self, folder: &str) -> String {
+        let home = self.home.to_string_lossy();
+        match (std::env::var(SHOWN_HOME), folder.strip_prefix(&*home)) {
+            (Ok(shown), Some(rest)) => format!("{shown}{}", rest.replace('/', "\\")),
+            _ => folder.to_owned(),
+        }
+    }
+
+    fn line(&self, file: &Path, agent: &Agent, who: &str, text: &str) -> Result<(), Refusal> {
+        if let Some(folder) = file.parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        let mut open = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(file)?;
+        let entry = json!({
+            "type": who, "sessionId": agent.session, "cwd": self.shown(&agent.cwd),
+            "message": { "role": who, "content": text },
+        });
+        Ok(writeln!(open, "{entry}")?)
+    }
+
     fn jobs(&self) -> PathBuf {
         self.home.join(".claude").join("jobs")
     }
@@ -205,7 +229,7 @@ impl Fake {
             .into_iter()
             .map(|agent| {
                 let mut entry = json!({
-                    "id": agent.id, "sessionId": agent.session, "name": agent.name, "cwd": agent.cwd,
+                    "id": agent.id, "sessionId": agent.session, "name": agent.name, "cwd": self.shown(&agent.cwd),
                     "kind": "background", "state": agent.state, "startedAt": agent.started_at,
                 });
                 if let Some(pid) = agent.pid {
@@ -328,7 +352,7 @@ impl Fake {
         self.home
             .join(".claude")
             .join("projects")
-            .join(conversation_folder(&agent.cwd))
+            .join(conversation_folder(&self.shown(&agent.cwd)))
             .join(format!("{}.jsonl", agent.session))
     }
 
@@ -380,7 +404,7 @@ impl Fake {
             );
         }
         if agent.waiting_for.is_some() {
-            line(&self.conversation(&agent), &agent, "queue-operation", text)?;
+            self.line(&self.conversation(&agent), &agent, "queue-operation", text)?;
         } else if marks(text).iter().any(|(mark, _)| *mark == "subagente") {
             "busy".clone_into(&mut agent.status);
             "working".clone_into(&mut agent.state);
@@ -418,7 +442,7 @@ impl Fake {
         let agent = self.by_id(id)?;
         for _ in 0..100 {
             std::thread::sleep(std::time::Duration::from_millis(20));
-            line(
+            self.line(
                 &self.conversation(&agent),
                 &agent,
                 "assistant",
@@ -435,7 +459,7 @@ impl Fake {
     fn work(&self, agent: &mut Agent, text: &str) -> Result<(), Refusal> {
         let file = self.conversation(agent);
         let side = file.with_extension("");
-        line(&file, agent, "user", text)?;
+        self.line(&file, agent, "user", text)?;
         agent.waiting_for = None;
         let mut said = String::from("feito");
         for (mark, value) in marks(text) {
@@ -443,7 +467,7 @@ impl Fake {
                 "diz" => value.clone_into(&mut said),
                 "lembra" => said = remembers(&file)?,
                 "subagente" => {
-                    line(
+                    self.line(
                         &side.join("subagents").join(format!("agent-{value}.jsonl")),
                         agent,
                         "assistant",
@@ -461,7 +485,7 @@ impl Fake {
                     std::fs::write(Path::new(&agent.cwd).join(name), format!("{content}\n"))?;
                 }
                 "ocupado" => {
-                    line(&file, agent, "assistant", "a trabalhar")?;
+                    self.line(&file, agent, "assistant", "a trabalhar")?;
                     "busy".clone_into(&mut agent.status);
                     "working".clone_into(&mut agent.state);
                     return self.keep(agent);
@@ -478,7 +502,7 @@ impl Fake {
                 _ => return refuse(format!("fake-claude: não conheço a marca {mark}.")),
             }
         }
-        line(&file, agent, "assistant", &said)?;
+        self.line(&file, agent, "assistant", &said)?;
         "idle".clone_into(&mut agent.status);
         "done".clone_into(&mut agent.state);
         self.keep(agent)
@@ -638,19 +662,4 @@ fn big(name: &str, size: usize) -> Vec<u8> {
             seed.to_le_bytes()[0]
         })
         .collect()
-}
-
-fn line(file: &Path, agent: &Agent, who: &str, text: &str) -> Result<(), Refusal> {
-    if let Some(folder) = file.parent() {
-        std::fs::create_dir_all(folder)?;
-    }
-    let mut open = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(file)?;
-    let entry = json!({
-        "type": who, "sessionId": agent.session, "cwd": agent.cwd,
-        "message": { "role": who, "content": text },
-    });
-    Ok(writeln!(open, "{entry}")?)
 }
