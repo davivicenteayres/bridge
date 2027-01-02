@@ -1,0 +1,19 @@
+name: ensaio-T22543
+on:
+  push:
+    branches: [ensaio-T22543-junta]
+permissions:
+  contents: read
+jobs:
+  rapido:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - working-directory: tauri
+        run: |
+          cargo fmt --all --check
+          cargo clippy --locked -p bridge-host --all-targets -- -D warnings
+          cargo test --locked -p bridge-host --lib terminal
