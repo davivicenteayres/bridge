@@ -52,7 +52,7 @@ func key(_ code: CGKeyCode, typing text: String) {
 }
 
 let arguments = CommandLine.arguments
-let usage = "uso: press PID click NOME | chosen NOME | says TEXTO | gone TEXTO | type CAMPO TEXTO | keeps CAMPO TEXTO | write TEXTO"
+let usage = "uso: press PID click NOME | chosen NOME | says TEXTO | gone TEXTO | type CAMPO TEXTO | keeps CAMPO TEXTO | write TEXTO | turn NOME on|off | slide TEXTO | pick CAMPO OPCAO"
 guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" else {
     stop("carrega em botões e escreve no teclado de quem estiver aqui: só corre no CI.")
 }
@@ -134,6 +134,38 @@ case "keeps":
 case "chosen":
     let isChosen = { shown().contains { role($0) == kAXRadioButtonRole && words($0).contains(name) && read($0, kAXValueAttribute) as? Int == 1 } }
     guard wait(patience, { isChosen() ? true : nil }) != nil else { stop("'\(name)' devia estar escolhido. O que se vê:\n\(seen())") }
+case "turn":
+    guard arguments.count == 5, ["on", "off"].contains(arguments[4]) else { stop(usage) }
+    let wanted = arguments[4] == "on" ? 1 : 0
+    let find = { shown().filter { role($0) == kAXCheckBoxRole && words($0).contains(name) } }
+    guard let one = wait(patience, { find().count == 1 ? find()[0] : nil }) else { stop("devia haver um interruptor '\(name)'. O que se vê:\n\(seen())") }
+    if read(one, kAXValueAttribute) as? Int != wanted { AXUIElementPerformAction(one, kAXPressAction as CFString) }
+    guard wait(5, { find().first.flatMap { read($0, kAXValueAttribute) as? Int } == wanted ? true : nil }) != nil else {
+        stop("'\(name)' não ficou \(arguments[4]). O que se vê:\n\(seen())")
+    }
+case "slide":
+    guard let bar = wait(patience, { shown().first { role($0) == kAXSliderRole } }) else { stop("não há barra. O que se vê:\n\(seen())") }
+    let now = { [kAXValueDescriptionAttribute, kAXValueAttribute].compactMap { read(bar, $0) }.map { "\($0)" } }
+    for action in [kAXDecrementAction, kAXIncrementAction] {
+        for _ in 0..<20 where !now().contains(name) {
+            AXUIElementPerformAction(bar, action as CFString)
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+    }
+    guard now().contains(name) else { stop("a barra não chegou a '\(name)': \(now())") }
+case "pick":
+    guard arguments.count == 5 else { stop(usage) }
+    guard let list = wait(patience, { shown().first { role($0) == kAXPopUpButtonRole && words($0).contains(name) } }) else {
+        stop("não há lista '\(name)'. O que se vê:\n\(seen())")
+    }
+    AXUIElementPerformAction(list, kAXPressAction as CFString)
+    guard let option = wait(5, { all(list).first { role($0) == kAXMenuItemRole && words($0).contains(arguments[4]) } }) else {
+        stop("a lista '\(name)' não tem '\(arguments[4])': \(all(list).map(words))")
+    }
+    AXUIElementPerformAction(option, kAXPressAction as CFString)
+    guard wait(5, { read(list, kAXValueAttribute) as? String == arguments[4] ? true : nil }) != nil else {
+        stop("a lista '\(name)' ficou em '\(read(list, kAXValueAttribute) as? String ?? "")'.")
+    }
 case "write":
     for letter in name { key(0, typing: String(letter)) }
     key(36, typing: "\r")
