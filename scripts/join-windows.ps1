@@ -140,11 +140,7 @@ try {
     [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
     Wait-Until "o apelido chegar ao outro computador" { (Invoke-Terminal "knows").Contains($nickname) }
     (Save-Window "join-7-nickname-there").Dispose()
-    Wait-Until "o Perfil dizer que o outro tem ponte" {
-      $null = Push-Seen "Ponte"
-      Start-Sleep -Seconds 1
-      $null = Push-Seen "Perfil"
-      Start-Sleep -Seconds 3
+    Wait-Until "o Perfil, sem sair dele, dizer que o outro tem ponte" {
       Test-Words { "$_" -cmatch "^linux-so-terminalEntrou hoje.*com ponte$" }
     }
     (Save-Window "join-8-profile").Dispose()
