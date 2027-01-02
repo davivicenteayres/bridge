@@ -32,6 +32,21 @@ check "'Pause all' está cortado" "um botão cortado ao lado de um nome encurtad
 check nada "o ponto final ao lado de um ponto do desenho" "Agents" 'No agents running..\n'
 check nada "uma letra só, à beira de uma folha que tapa o resto" "Left" 'L...\n'
 check nada "uma letra que a leitura da imagem confunde" "Pause all" 'Add fo1der…\n'
+eval "$(sed -n '/^says() {/,/^}/p' scripts/prints-app.sh)"
+tools="$work/tools" pid=1 name=tela
+mkdir "$tools"
+reader() { printf '#!/usr/bin/env bash\n%s\n' "$2" >"$tools/$1" && chmod +x "$tools/$1"; }
+reads() {
+  local wants=$1 what=$2 said
+  reader read-window "$3"
+  reader read-picture "$4"
+  if said=$(says "$work/picture"); then said="passou: $said"; fi
+  [[ $said == "$wants"* ]] || { echo "  - $what: devia começar por '$wants' e disse '$said'" >&2; broken=$((broken + 1)); }
+}
+window="printf 'Agents\nLink\nPresets\nHistory\nSettings\n'"
+reads "passou" "uma tela lida, sem nada cortado" "$window" "true"
+reads "não li a imagem" "uma imagem que não se consegue ler" "$window" "echo 'não li a imagem' >&2; exit 1"
+reads "não li a janela" "uma janela que não se consegue ler" "$window; echo 'não li a janela' >&2; exit 1" "true"
 python3 scripts/find-portuguese.py --phrases
 cp -R Resources/words "$work/words"
 python3 - "$work/words/demo.json" <<'PY'
@@ -43,4 +58,4 @@ PY
 said=$(python3 scripts/find-portuguese.py --phrases "$work/words" 2>&1) && said="nada"
 [[ $said == *"o inglês 'Pasta: {folder}' tem palavras em português: pasta"* ]] || { echo "  - uma frase por traduzir nos JSON: disse '$said'" >&2; broken=$((broken + 1)); }
 [ "$broken" = 0 ] || { echo "test-find-portuguese: $broken caso(s) errado(s)." >&2; exit 1; }
-echo "test-find-portuguese: acusa português e texto cortado, e deixa passar o que é mesmo inglês."
+echo "test-find-portuguese: acusa português, texto cortado e o que não se consegue ler, e deixa passar o que é mesmo inglês."

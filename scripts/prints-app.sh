@@ -57,8 +57,8 @@ fi
 list=
 photo=
 says() {
-  "$tools/read-window" "$pid" >"$1.txt"
-  "$tools/read-picture" "$1" ${2:+"$2"} >"$1.cut.txt"
+  "$tools/read-window" "$pid" 2>&1 >"$1.txt" || return 1
+  "$tools/read-picture" "$1" ${2:+"$2"} 2>&1 >"$1.cut.txt" || return 1
   python3 scripts/find-portuguese.py "$name" "$1.txt" "$1.cut.txt" 2>&1
 }
 counterproof() {
@@ -71,7 +71,12 @@ counterproof() {
     wrong+="contraprova "
     return 0
   fi
-  echo "prints-app: a frase em português posta de propósito foi apanhada, e cortada também."
+  if caught=$(says "$tools/photo.png") || [[ $caught != *"assim não provo nada"* ]]; then
+    echo "prints-app: dei à prova uma imagem sem texto, e ela não disse que não a conseguiu ler. Disse: $caught" >&2
+    wrong+="contraprova-da-imagem "
+    return 0
+  fi
+  echo "prints-app: a frase em português posta de propósito foi apanhada, e cortada também; e uma imagem sem texto não passa."
 }
 system_speaks() {
   open -n "$app" --args --demo --section agents --demo-light --demo-language pt
