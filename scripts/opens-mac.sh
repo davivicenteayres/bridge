@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "opens-mac: abre o app e põe um claude imitado na pasta da pessoa, só corre no CI." >&2; exit 2; }
 cd "$(dirname "$0")/.."
 app="$PWD/build/app.noindex/Bridge.app"
@@ -25,6 +26,7 @@ finish() {
   [ -z "$pid" ] || kill -9 "$pid" 2>/dev/null || true
   defaults delete "$bundle" >/dev/null 2>&1 || true
   rm -rf "${work:?}" "$claude"
+  [ -n "$whole" ] || exit 1
 }
 trap finish EXIT
 mkdir -p "$(dirname "$claude")"
@@ -83,3 +85,4 @@ open "$app"
 has_window || fail "fechada a janela, abrir a Bridge outra vez não a trouxe de volta"
 quit
 echo "opens-mac: pelo arranque do Mac a Bridge fica só na barra e já trabalha; pela pessoa, mostra a janela, também com ela já aberta na barra ou depois de fechada. Nova, fala a língua do Mac; com dados de antes, português."
+whole=yes

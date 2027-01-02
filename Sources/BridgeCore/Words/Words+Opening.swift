@@ -382,12 +382,5 @@ extension Words {
                 ? "O Mac não conseguiu responder. Atualize a Bridge no Mac e tente de novo."
                 : "Your Mac couldn't answer. Update Bridge on your Mac and try again."
         }
-        public static func agentsCame(count: Int) -> String {
-            if count == 1 {
-                Language.now == .pt ? "Bridge: \(count) agente veio de outro computador" : "Bridge: \(count) agent came from another computer"
-            } else {
-                Language.now == .pt ? "Bridge: \(count) agentes vieram de outro computador" : "Bridge: \(count) agents came from another computer"
-            }
-        }
     }
 }

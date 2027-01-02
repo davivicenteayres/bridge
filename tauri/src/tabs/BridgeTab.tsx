@@ -29,8 +29,10 @@ import {
 } from "../mac/macView.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
+import type { AwakeNote } from "../host/awake.ts";
 import { HereBadge } from "../shell/HereBadge.tsx";
 import { MiddleName } from "../shell/MiddleName.tsx";
+import { MenuArrow } from "../shell/Icons.tsx";
 import { Modal } from "../shell/Modal.tsx";
 import { noTrayAsks, type TrayAsks } from "../shell/trayAsk.ts";
 import { macState, type Home } from "../ponte/hub.ts";
@@ -62,10 +64,12 @@ function PlaceCard({
   place,
   here,
   note = null,
+  awake = null,
 }: {
   place: Place;
   here: boolean;
   note?: PlaceNote | null;
+  awake?: AwakeNote | null;
 }) {
   return (
     <Glass className={here ? "place here" : "place"} label={computerName(place.computer)}>
@@ -95,6 +99,14 @@ function PlaceCard({
           </li>
         ))}
       </ul>
+      {awake ? (
+        <details className="stays-awake secondary">
+          <summary title={awake.details}>
+            {awake.line} <MenuArrow />
+          </summary>
+          <p>{awake.details}</p>
+        </details>
+      ) : null}
     </Glass>
   );
 }
@@ -220,6 +232,7 @@ export function dayEndFacts(
   mode: WindowsModeControl | null,
   macParks: boolean,
   isMacAway = false,
+  alone: DayEndFacts["alone"] = null,
 ): DayEndFacts {
   const macAgents = mac?.agents ?? [];
   return {
@@ -230,6 +243,7 @@ export function dayEndFacts(
     windowsParked: mode?.view.state === "known" ? mode.view.mode.parked : 0,
     withMac: mac !== undefined && macParks && !isMacAway,
     isMacAway,
+    alone,
   };
 }
 
@@ -246,7 +260,9 @@ export function BridgeTab({
   renderHub = null,
   isAway = false,
   isHomeClosed = false,
+  isAlone = false,
   keepsMine = false,
+  awake = null,
   other: another = null,
   others = [],
 }: {
@@ -262,7 +278,9 @@ export function BridgeTab({
   renderHub?: ((home: Home) => ReactNode) | null;
   isAway?: boolean;
   isHomeClosed?: boolean;
+  isAlone?: boolean;
   keepsMine?: boolean;
+  awake?: AwakeNote | null;
   other?: ReactNode;
   others?: readonly OtherPlace[];
 }) {
@@ -305,6 +323,7 @@ export function BridgeTab({
           mac: fromMac === null ? null : mac,
           isAway,
           isHomeClosed,
+          isAlone,
           free: mode !== null && isFree(mode.view),
           bringing: moves.running && button ? (moves.step?.agents ?? coming.length) : null,
           coming: coming.length,
@@ -330,7 +349,7 @@ export function BridgeTab({
       })}
       {another === null ? (
         <div className="stage">
-          <PlaceCard place={mine.place} here note={mine.note} />
+          <PlaceCard place={mine.place} here note={mine.note} awake={awake} />
           <div className="crossing">
             {button ? (
               <button
@@ -390,6 +409,7 @@ export function BridgeTab({
             mode,
             moves.can("park"),
             isAway,
+            isAlone ? { hasOthers: others.length > 0 } : null,
           )}
           dayEnd={dayEnd}
           busy={moves.running || (mode?.running ?? false)}
@@ -406,7 +426,9 @@ export function LiveBridgeTab({
   renderHub = null,
   isAway = false,
   isHomeClosed = false,
+  isAlone = false,
   keepsMine = false,
+  awake = null,
   other: another = null,
   others = [],
 }: {
@@ -416,7 +438,9 @@ export function LiveBridgeTab({
   renderHub?: ((home: Home) => ReactNode) | null;
   isAway?: boolean;
   isHomeClosed?: boolean;
+  isAlone?: boolean;
   keepsMine?: boolean;
+  awake?: AwakeNote | null;
   other?: ReactNode;
   others?: readonly OtherPlace[];
 }) {
@@ -437,7 +461,9 @@ export function LiveBridgeTab({
       renderHub={renderHub}
       isAway={isAway}
       isHomeClosed={isHomeClosed}
+      isAlone={isAlone}
       keepsMine={keepsMine}
+      awake={awake}
       other={another}
       others={others}
     />

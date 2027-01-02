@@ -187,9 +187,11 @@ public enum TerminalFocus {
         struct Block: Decodable {
             var id: String
             var flavor: String?
+            var window: String?
             enum CodingKeys: String, CodingKey {
                 case id = "block_id"
                 case flavor
+                case window = "window_id"
             }
         }
         var blocks: [Block]
@@ -209,6 +211,8 @@ public enum TerminalFocus {
 }
 
 public struct TerminalFocuser: Sendable {
+    static let personAnswers: Duration = .seconds(120)
+
     let runner: any CommandRunner
     let timeout: Duration
     let executablePath: @Sendable (Int) -> String?
@@ -260,12 +264,12 @@ public struct TerminalFocuser: Sendable {
 
     func script(_ source: String?, for app: TerminalFocus.App) async -> TerminalFocus.Outcome {
         guard let source else { return .invalid }
-        let result = await runner.run("/usr/bin/osascript", ["-e", source], timeout: timeout)
+        let result = await runner.run("/usr/bin/osascript", ["-e", source], timeout: Self.personAnswers)
         if result.succeeded {
             return result.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "ok" ? .focused(app) : .appOnly(app, .tabNotFound)
         }
         await bringForward(app)
-        return .appOnly(app, result.stderr.contains("-1743") ? .noPermission : .tabNotFound)
+        return .appOnly(app, result.timedOut || result.stderr.contains("-1743") ? .noPermission : .tabNotFound)
     }
 
     func bringForward(_ app: TerminalFocus.App) async {
@@ -292,7 +296,8 @@ public struct TerminalFocuser: Sendable {
                 guard let process, process.holds(chain) else { continue }
                 let focused = await runner.run(cli, ["focus", "-s", session.id, block.id], timeout: timeout)
                 guard focused.succeeded else { return .notFound }
-                let selected = await runner.run(cli, ["do", "session.select", "session_id=\(session.id)"], timeout: timeout)
+                let window = block.window.flatMap { TerminalFocus.isRexID($0, kind: "window") ? ["window_id=\($0)"] : nil } ?? []
+                let selected = await runner.run(cli, ["do", "session.select", "session_id=\(session.id)"] + window, timeout: timeout)
                 return selected.succeeded ? .shown : .notShown
             }
         }

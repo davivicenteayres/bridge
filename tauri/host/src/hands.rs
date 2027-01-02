@@ -24,6 +24,7 @@ use crate::peers::MachineId;
 mod carrying;
 mod choosing;
 mod conducting;
+mod guests;
 pub(crate) mod moving;
 mod receiving;
 mod shelf;
@@ -471,7 +472,7 @@ impl Core {
         Ok(Outcome::Stopped(Stopped { still_listed }))
     }
 
-    async fn open(&self, data: &str, still: Still<'_>) -> Result<Outcome, Why> {
+    async fn open(&self, from: MachineId, data: &str, still: Still<'_>) -> Result<Outcome, Why> {
         AgentKind::known_in(data)?;
         let ask: Opening = serde_json::from_str(data).map_err(|_| Why::NotUnderstood)?;
         if !ask.message.trim().is_empty() && message_problem(&ask.message).is_some() {
@@ -499,6 +500,7 @@ impl Core {
                 note,
             } => {
                 self.shelf.remember(&short_id, &preset.id);
+                guests::remember(self.shelf.folder(), &short_id, from);
                 Ok(Outcome::Opened(Opened {
                     name: short(&name),
                     without_reading: note.is_some(),
@@ -744,7 +746,7 @@ impl CoreHands {
         match action {
             Action::Agents => core.agents(still).await,
             Action::Stop => core.stop(data, still).await,
-            Action::Open => core.open(data, still).await,
+            Action::Open => core.open(from, data, still).await,
             Action::Message => core.message(from, data, still).await,
             Action::Move => core.move_agent(from, data, still).await,
             Action::Follow => core.follow(from, data, still).await,

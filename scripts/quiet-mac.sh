@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "quiet-mac: abre o app e põe um agente de fora na pasta dele, só corre no CI." >&2; exit 2; }
 cd "$(dirname "$0")/.."
 app="$PWD/build/app.noindex/Bridge.app"
-crossings="$HOME/Library/Application Support/KiwiBridge/crossings"
-session=4c86d518-b982-4015-a022-6f47f914e501
+data="$HOME/Library/Application Support/KiwiBridge"
+crossings="$data/crossings"
+ours=$crossings
+[ -e "$data" ] || ours=$data
+session=
+fake="${1:?quiet-mac.sh CLAUDE_IMITADO}"
+claude="$HOME/.local/bin/claude"
 pid=
 step="preparar"
 fail() {
@@ -16,11 +22,14 @@ fail() {
   exit 1
 }
 [ -x "$app/Contents/MacOS/KiwiBridge" ] || fail "falta o app. Monte antes: scripts/build-app.sh release"
+[ -s "$fake" ] || fail "falta o claude imitado em $fake"
+[ ! -e "$claude" ] || fail "já há um claude em $claude"
 [ ! -e "$crossings" ] || fail "a Bridge já tem agentes de fora aqui"
 work=$(mktemp -d)
 finish() {
   [ -z "$pid" ] || kill -9 "$pid" 2>/dev/null || true
-  rm -rf "${work:?}" "${crossings:?}"
+  rm -rf "${work:?}" "${ours:?}" "$claude"
+  [ -n "$whole" ] || exit 1
 }
 trap finish EXIT
 start() {
@@ -62,6 +71,16 @@ P
   mv "$work/one.json" "$crossings/$session.json"
 }
 
+mkdir -p "$(dirname "$claude")" "$work/project"
+cp "$fake" "$work/fake-claude"
+chmod +x "$work/fake-claude"
+printf '#!/bin/sh\nKB_FAKE_CLAUDE_HOME="%s" exec "%s" "$@"\n' "$work" "$work/fake-claude" >"$claude"
+chmod +x "$claude"
+(cd "$work/project" && echo | "$claude" --settings "{}" >/dev/null) || fail "o claude imitado não confiou na pasta"
+(cd "$work/project" && "$claude" --bg --name b1 "olá" >/dev/null) || fail "o claude imitado não abriu o agente"
+field() { "$claude" agents --json --all | python3 -c 'import json, sys; print(json.load(sys.stdin)[0][sys.argv[1]])' "$1"; }
+session=$(field sessionId)
+
 step="nenhuma porta nova"
 python3 -c 'import socket, time; s = socket.create_server(("127.0.0.1", 0)); print(s.getsockname()[1], flush=True); time.sleep(600)' >"$work/port" &
 control=$!
@@ -89,6 +108,13 @@ step="com um agente de fora, o Mac não dorme"
 arrives
 within 60 holds || fail "com um agente de fora, o pmset não mostra a Bridge a segurar o Mac"
 
+step="o agente parou, e o Mac pode dormir"
+"$claude" stop "$(field id)" >/dev/null
+[ -e "$crossings/$session.json" ] || fail "parar o agente apagou o registo dele"
+within 90 free || fail "o agente parou e a Bridge continua a segurar o Mac"
+"$claude" --resume "$session" --bg >/dev/null || fail "o agente não voltou a abrir"
+within 60 holds || fail "o agente voltou a trabalhar e a Bridge não segura o Mac"
+
 step="o agente voltou, e o Mac pode dormir"
 rm "$crossings/$session.json"
 within 60 free || fail "o agente voltou e a Bridge continua a segurar o Mac"
@@ -99,3 +125,4 @@ within 60 holds || fail "com o agente outra vez de fora, o pmset não mostra a B
 quit
 ! any_hold || fail "a Bridge fechou e o Mac continua sem poder dormir"
 echo "quiet-mac: a Bridge não abre porta nenhuma, só segura o Mac enquanto há um agente de fora, e larga-o quando ele volta ou quando ela fecha."
+whole=yes

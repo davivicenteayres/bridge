@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "offline-mac: põe um claude imitado na pasta da pessoa e carrega em botões, só corre no CI." >&2; exit 2; }
 cd "$(dirname "$0")/.."
 half=${1:-}
@@ -40,6 +41,7 @@ finish() {
   [ -z "$pid" ] || kill -9 "$pid" 2>/dev/null || true
   [ -z "$silent" ] || kill "$silent" 2>/dev/null || true
   rm -rf "${work:?}" "$claude" "$HOME/.ssh/config"
+  [ -n "$whole" ] || exit 1
 }
 trap finish EXIT
 
@@ -92,6 +94,7 @@ if [ "$half" = home ]; then
   cut_off "$prova" --data "$data" --fake "$fake" --prova "$windows" || fail "a prova de casa falhou sem internet"
   echo "offline-mac: aceitar uma pasta nova correu fora do corte, pelo screen."
   echo "offline-mac: sem internet, a prova de trazer e levar pelo caminho de casa passa inteira."
+  whole=yes
   exit 0
 fi
 
@@ -165,8 +168,9 @@ press click "Sim, pode aceitar sozinha"
 press gone "pode aceitar sozinha"
 took
 
-step="o Windows de casa não responde"
-press says "O Windows não responde."
+step="o convite para juntar outro computador"
+press says "Junte outro computador para abrir agentes nele e mudá-los de um para o outro."
+press gone "O Windows não responde."
 [ "$(knocks ssh)" != 0 ] || fail "a Bridge não procurou o Windows: não prova nada"
 
 step="abrir um agente"
@@ -230,3 +234,4 @@ else
   echo "offline-mac: a pasta padrão já existia, e aceitar uma nova não se provou aqui."
 fi
 echo "offline-mac: NÃO PROVADO aqui: quem já entrou na conta, que no Mac pede o chip. Para esse caso, two-houses, no Windows e no Linux."
+whole=yes

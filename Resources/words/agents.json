@@ -652,5 +652,49 @@
       "pt": "A mensagem não pode começar com -, / nem !: o Claude Code pode ler como comando.",
       "en": "The message can't start with -, / or !, because Claude Code may read it as a command."
     }
+  },
+  "staysAwake": {
+    "reason": {
+      "one": {
+        "pt": "Bridge: 1 agente veio de outro computador",
+        "en": "Bridge: 1 agent came from another computer"
+      },
+      "other": {
+        "pt": "Bridge: {count} agentes vieram de outro computador",
+        "en": "Bridge: {count} agents came from another computer"
+      }
+    },
+    "line": {
+      "one": {
+        "pt": "Não dorme enquanto 1 agente de fora está aqui.",
+        "en": "Won't sleep by itself while 1 agent from another computer is here."
+      },
+      "other": {
+        "pt": "Não dorme enquanto {count} agentes de fora estão aqui.",
+        "en": "Won't sleep by itself while {count} agents from another computer are here."
+      }
+    },
+    "onBattery": {
+      "one": {
+        "pt": "Na bateria, pode dormir mesmo com 1 agente de fora aqui.",
+        "en": "On battery, it can still go to sleep with 1 agent from another computer here."
+      },
+      "other": {
+        "pt": "Na bateria, pode dormir mesmo com {count} agentes de fora aqui.",
+        "en": "On battery, it can still go to sleep with {count} agents from another computer here."
+      }
+    },
+    "mac": {
+      "pt": "Com a Bridge aberta, o Mac não dorme sozinho.",
+      "en": "While Bridge is open, your Mac won't sleep by itself."
+    },
+    "windows": {
+      "pt": "Na tomada e com a Bridge aberta, o Windows não dorme sozinho.",
+      "en": "While it's plugged in and Bridge is open, Windows won't sleep by itself."
+    },
+    "lid": {
+      "pt": "Se você fechar a tampa, ele dorme.",
+      "en": "Closing the lid still puts it to sleep."
+    }
   }
 }

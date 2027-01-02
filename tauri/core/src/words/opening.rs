@@ -1033,18 +1033,4 @@ pub mod own_failures {
             Language::En => "Your Mac couldn't answer. Update Bridge on your Mac and try again.",
         }
     }
-    #[must_use]
-    pub fn agents_came(count: usize) -> String {
-        if count == 1 {
-            match language::now() {
-                Language::Pt => format!("Bridge: {count} agente veio de outro computador"),
-                Language::En => format!("Bridge: {count} agent came from another computer"),
-            }
-        } else {
-            match language::now() {
-                Language::Pt => format!("Bridge: {count} agentes vieram de outro computador"),
-                Language::En => format!("Bridge: {count} agents came from another computer"),
-            }
-        }
-    }
 }

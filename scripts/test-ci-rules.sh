@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
+whole=
 cd "$(dirname "$0")/.."
 failed=0
 parts="tauri-build tauri-buttons tauri-checks tauri-english tauri-login tauri-smoke tauri-update tauri-weigh"
@@ -91,7 +92,7 @@ changed false "pasta com nome parecido" $'docs/tauri/notas.md\nSources/tauri.swi
 changed true "um arquivo do tauri" $'README.md\ntauri/core/src/lib.rs\n'
 changed true "última linha sem fim de linha" 'tauri/package.json'
 for file in .github/workflows/ci.yml scripts/login-windows.ps1 scripts/window-hands.ps1 scripts/first-agent-windows.ps1 scripts/get-caddy.sh scripts/ci-accounts.sh scripts/smoke-tauri.ps1 scripts/test-console-of.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/warm-tauri.ps1 scripts/test-weigh.ps1 \
-  scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/erase-windows.ps1 scripts/english-windows.ps1 scripts/find-portuguese.py scripts/demo-in-portuguese.json scripts/update-windows.ps1 scripts/test-ruler.ps1 scripts/regua-windows.json \
+  scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/erase-windows.ps1 scripts/english-windows.ps1 scripts/find-portuguese.py scripts/demo-in-portuguese.json scripts/update-windows.ps1 scripts/update-alive-windows.ps1 scripts/get-claude.sh scripts/test-ruler.ps1 scripts/regua-windows.json \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
   scripts/check-test-login.sh scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/check-app-commands.sh scripts/side-by-side.py scripts/prints-app.sh scripts/ci-mac-prints.sh scripts/ci-mac-proof.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
   Tests/shared/log-scrub.tsv Resources/demo-story.json Resources/themes.json Resources/text-sizes.json Resources/first-open.json Resources/words/host.json Tests/shared/first-open.tsv; do
@@ -211,7 +212,9 @@ for run in ./scripts/test-console-of.ps1 "./scripts/smoke-tauri.ps1 10 -Demo -Tr
   in_job tauri-smoke "run: $run"
 done
 in_job tauri-buttons 'run: ./scripts/buttons-windows.ps1 -App tauri/target/release/bridge.exe -Fake tauri/target/fake/fake-claude.exe -Shots tauri/target/buttons'
-in_job mac-prints 'run: scripts/quiet-mac.sh'
+in_job tauri-buttons 'run: ./scripts/awake-windows.ps1 -App tauri/target/release/bridge.exe -FakeHost tauri/target/fake/fake-host.exe -Shots tauri/target/buttons'
+in_job mac-prints 'run: scripts/quiet-mac.sh build/to-print/fake-claude'
+in_job mac-prints 'scripts/terminals-mac.sh "$terminal" build/to-print/fake-claude || failed=1'
 in_job mac-english 'PRINTS_LANGUAGE: en'
 in_job mac-english 'PRINTS_TEXT_SIZE: maximo'
 english_on_mac=$(job mac-english)
@@ -222,6 +225,10 @@ in_job tauri-english 'run: ./scripts/english-windows.ps1 -App tauri/target/relea
 in_job static 'run: scripts/test-find-portuguese.sh'
 in_job static 'run: scripts/test-check-private-paths.sh && scripts/check-private-paths.sh'
 in_job tauri-english 'size: [padrao, maximo]'
+in_job mac-prints 'run: scripts/update-alive-mac.sh "$BEFORE" build/app.noindex/Bridge.app build/to-print/fake-claude'
+in_job mac-prints 'build/to-print/kb-asks --claude "$(scripts/get-claude.sh "$RUNNER_TEMP/claude")"'
+in_job tauri-update 'run: ./scripts/update-alive-windows.ps1 -Claude tauri/target/fake/fake-claude.exe -Shots tauri/target/alive -Before $env:BEFORE'
+in_job tauri-update 'run: tauri/target/fake/kb-asks.exe --claude "$(scripts/get-claude.sh "$RUNNER_TEMP/claude")"'
 in_job tauri-update 'run: ./scripts/update-windows.ps1 -Before $env:BEFORE'
 in_job tauri-update "run: ./scripts/first-agent-windows.ps1 -Claude tauri/target/fake/fake-claude.exe -Shots tauri/target/first-agent"
 in_job tauri-update 'run: ./scripts/erase-windows.ps1'
@@ -287,6 +294,7 @@ done
 for it in Cargo.lock Cargo.toml rust-toolchain.toml; do
   grep -qxF "      - tauri/$it" .github/workflows/two-houses.yml || broken "a prova das duas casas corre quando muda o tauri/$it (T17135)"
 done
+grep -lE 'keys-from-afar|keys_from_afar' "$yml" scripts/stage-host.sh scripts/build-app.sh scripts/pack-installer.sh scripts/pack-mac-app.sh scripts/pack-host.sh tauri/src-tauri/*.json tauri/src-tauri/*.nsh tauri/src-tauri/Cargo.toml && broken "o programa que responde a pedidos de chave só existe na prova das duas casas (T19214)"
 grep -lE 'open_relay|two-houses' "$yml" scripts/stage-host.sh scripts/build-app.sh scripts/pack-installer.sh tauri/src-tauri/*.json && broken "o relé aberto só existe na prova das duas casas (T17135)"
 grep -q '^compile_error!' tauri/host/examples/open_relay.rs && grep -B1 '^compile_error!' tauri/host/examples/open_relay.rs | grep -qxF '#[cfg(not(debug_assertions))]' || broken "o relé aberto não compila numa versão que se entrega (T17135)"
 awk '/^\[/ { on = ($0 !~ /dev-dependencies/) } on && /^iroh-relay/ { found = 1 } END { exit !found }' tauri/host/Cargo.toml && broken "o servidor do relé só entra nos testes do bridge-host (T17135)"
@@ -350,7 +358,7 @@ pack() {
   fi
 }
 box=$(mktemp -d)
-trap 'rm -rf "$box"' EXIT
+trap 'rm -rf "$box"; [ -n "$whole" ] || exit 1' EXIT
 mkdir -p "$box/none" "$box/one" "$box/two"
 printf 'instalador de mentira\n' >"$box/one/Bridge_0.1.0_x64-setup.exe"
 printf 'outro arquivo\n' >"$box/one/Bridge_0.1.0_x64-setup.nsis.zip"
@@ -517,8 +525,40 @@ waits falha "o Wait-Page para em 30 s, e não no \$LoadSeconds" "$box/waits/good
 waits falha "o Wait-Page conta voltas com número solto" "$box/waits/good.ps1" "$box/waits/counted-wait.ps1"
 waits falha "não há Wait-Page" "$box/waits/good.ps1" "$box/waits/no-wait.ps1"
 
+ends() {
+  local want=$1 what=$2 file=$3 line got=passa
+  grep -qx 'whole=' "$file" && [ "$(tail -n 1 "$file")" = "whole=yes" ] || got=falha
+  while IFS= read -r line; do
+    case $line in
+      *"; [ -n \"\$whole\" ] || exit 1' EXIT") ;;
+      "trap finish EXIT") [ "$(sed -n '/^finish() {$/,/^}$/p' "$file" | tail -n 2 | head -n 1)" = '  [ -n "$whole" ] || exit 1' ] || got=falha ;;
+      *) got=falha ;;
+    esac
+  done < <(grep -E '^ *trap .*EXIT$' "$file")
+  if [ "$got" != "$want" ]; then
+    echo "  - o fim de um script devia dar $want e deu $got: $what"
+    failed=$((failed + 1))
+  fi
+}
+for file in $(grep -lE '^ *trap .*EXIT$' scripts/*.sh); do ends passa "$file só passa se chegar à última linha" "$file"; done
+mkdir "$box/ends"
+guard='[ -n "$whole" ] || exit 1'
+printf '%s\n' 'whole=' "trap 'rm -rf x; $guard' EXIT" 'echo feito' 'whole=yes' >"$box/ends/good.sh"
+printf '%s\n' 'whole=' 'finish() {' '  rm -rf x' "  $guard" '}' 'trap finish EXIT' 'whole=yes' >"$box/ends/good-finish.sh"
+printf '%s\n' "trap 'rm -rf x' EXIT" 'echo feito' >"$box/ends/bare.sh"
+printf '%s\n' 'whole=' "trap 'rm -rf x; $guard' EXIT" 'whole=yes' 'echo feito' >"$box/ends/early.sh"
+printf '%s\n' 'whole=' 'finish() {' '  rm -rf x' '}' 'trap finish EXIT' 'whole=yes' >"$box/ends/bare-finish.sh"
+printf '%s\n' 'whole=' "trap 'rm -rf x; $guard' EXIT" "  trap 'rm -rf y' EXIT" 'whole=yes' >"$box/ends/second.sh"
+ends passa "um trap que olha o fim" "$box/ends/good.sh"
+ends passa "uma função que olha o fim" "$box/ends/good-finish.sh"
+ends falha "um trap que só arruma" "$box/ends/bare.sh"
+ends falha "diz que acabou antes da última linha" "$box/ends/early.sh"
+ends falha "uma função que só arruma" "$box/ends/bare-finish.sh"
+ends falha "o segundo trap só arruma" "$box/ends/second.sh"
+
 if [ "$failed" -gt 0 ]; then
   echo "test-ci-rules: $failed regra(s) do CI não se comportam como o AGENTS.md diz." >&2
   exit 1
 fi
-echo "test-ci-rules: o ci-ok, a escolha dos jobs do tauri e do Mac, a Tauri só no Windows, o pacote do instalador e a espera da página do smoke seguem a regra."
+echo "test-ci-rules: o ci-ok, a escolha dos jobs do tauri e do Mac, a Tauri só no Windows, o pacote do instalador, a espera da página do smoke e o fim dos scripts seguem a regra."
+whole=yes

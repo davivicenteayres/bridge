@@ -9,7 +9,8 @@ import {
   type ReactNode,
   useSyncExternalStore,
 } from "react";
-import { MacViewProvider } from "./mac/MacViewProvider.tsx";
+import { MacViewProvider, useSharedMacView } from "./mac/MacViewProvider.tsx";
+import { useNeverHadMac } from "./mac/newMac.ts";
 import { thisComputer } from "./computer.ts";
 import { demo } from "./demo.ts";
 import { tellFont } from "./design/font.ts";
@@ -69,6 +70,7 @@ function Content({
   demoComputer,
   hasAccounts,
   onProfile,
+  onJoin,
   onAway,
 }: {
   tab: TabId;
@@ -78,6 +80,7 @@ function Content({
   demoComputer: DemoComputer | null;
   hasAccounts: boolean;
   onProfile: () => void;
+  onJoin: () => void;
   onAway: (isAway: boolean) => void;
 }) {
   const { computers } = useHost(hostStore);
@@ -85,7 +88,14 @@ function Content({
   const answers = cutWord(standing) === null && computers.some(({ waiting }) => !waiting);
   switch (tab) {
     case "agents":
-      return <LiveAgentsTab here={here} />;
+      return (
+        <LiveAgentsTab
+          here={here}
+          isNew={demoComputer === "hubNew"}
+          hasOthers={computers.some(({ waiting }) => !waiting)}
+          onJoin={hasAccounts || demoComputer === "hubNew" ? onJoin : null}
+        />
+      );
     case "bridge":
       if (isHubWord(demoComputer) || isJoinWord(demoComputer) || isVouchWord(demoComputer))
         return <DemoHub here={here} asks={asks} word={demoComputer} onAway={onAway} />;
@@ -167,6 +177,8 @@ export function Shell({
 
   useEffect(() => asks.subscribe(() => setTab("bridge")), [asks, setTab]);
   const mac = hereComputer(here) === "mac";
+  const isNew = useNeverHadMac(useSharedMacView());
+  const isAlone = (isNew || demoComputer === "hubNew") && !mac;
   const { you, isIn } = useAccount(accountStore);
   const isDemoProfile = isProfileWord(demoComputer);
   const hasProfile = isDemoProfile || hasAccounts;
@@ -224,11 +236,16 @@ export function Shell({
             demoComputer={demoComputer}
             hasAccounts={hasAccounts}
             onProfile={() => choose("profile")}
+            onJoin={() => {
+              const now = accountStore.read();
+              choose(now.isIn || now.forgotYou.length > 0 ? "bridge" : "profile");
+              if (now.isIn && now.forgotYou.length === 0) accountStore.join();
+            }}
             onAway={setAway}
           />
         </main>
         <Footer
-          isAboutHome={tab !== "profile" && !isAway}
+          isAboutHome={tab !== "profile" && !isAway && !isAlone}
           here={here}
           link={link}
           demo={status.demo}

@@ -40,6 +40,7 @@ struct World {
     static let mark = "kb-prova.txt"
     static let presetID = "kb-prova"
 
+    let asked: Asked
     let data: URL
     let isReal: Bool
     let macHome: String
@@ -48,6 +49,7 @@ struct World {
     let ours: Ours
     let ops: NativeCrossingOps
     let engine: CrossingEngine
+    let crossings: CrossingStore
     let transport: ProcessEloTransport
     let publicKey: @Sendable () async -> CommandResult
     let linkResult: @Sendable () async throws -> String
@@ -107,6 +109,7 @@ struct World {
     init(_ asked: Asked) throws {
         let data = try Self.ownFolder(asked.data)
         BridgeLog.start(BridgeLog(file: LogFile(folder: data.appending(path: "log")), toSystem: false))
+        self.asked = asked
         self.data = data
         isReal = asked.real
         let bridge = BridgeConfig()
@@ -161,14 +164,25 @@ struct World {
         }
         windowsRelative = windowsFolder.split(separator: "\\").dropFirst(3).joined(separator: "/")
         ours = try Ours(mac: RealComputer(sessions: mac), windows: windowsComputer, file: data.appending(path: "agentes.json"))
-        var ops = NativeCrossingOps(windows: windows, bridge: bridge, mac: MacPaths(home: macHome), sessions: mac.config, scratch: data.path)
+        ops = Self.ops(windows, macHome: macHome, sessions: mac.config, data: data)
+        crossings = CrossingStore(folder: data.appending(path: "crossings"))
+        engine = CrossingEngine(
+            ops: ops, store: crossings, stayHere: { StayHereList() }, leftovers: data.appending(path: "sobras"))
+    }
+
+    static func ops(_ windows: any NativeWindows, macHome: String, sessions: BackgroundSessionsConfig, data: URL) -> NativeCrossingOps {
+        var ops = NativeCrossingOps(windows: windows, mac: MacPaths(home: macHome), sessions: sessions, scratch: data.path)
         ops.standard = DefaultFolderStore(url: data.appending(path: "pasta-padrao.json"), home: data)
         ops.trust = ClaudeTrust(url: data.appending(path: "confianca.json"))
         ops.opened = OpenedPresets(url: data.appending(path: "presets-abertos.json"))
         ops.carried = data.appending(path: "resultados")
-        self.ops = ops
-        engine = CrossingEngine(
-            ops: ops, store: CrossingStore(folder: data.appending(path: "crossings")), stayHere: { StayHereList() }, leftovers: data.appending(path: "sobras"))
+        return ops
+    }
+
+    func another(_ name: String) throws -> World {
+        var asked = asked
+        asked.data = data.appending(path: name).path
+        return try World(asked)
     }
 
     var testFolder: String { data.path.hasSuffix("/") ? String(data.path.dropLast()) : data.path }
@@ -179,7 +193,7 @@ struct World {
         for path in [crossing.windowsRelative, "\(crossing.windowsRelative).bundle", conversations(crossing.windowsFolder)] {
             if let problem = await removeOnWindows(path) { throw problem }
         }
-        let own = [crossing.macFolder, "\(crossing.macFolder).bundle", data.appending(path: "Bridge").path]
+        let own = [crossing.macFolder, "\(crossing.macFolder).bundle", crossing.github, data.appending(path: "Bridge").path]
         let talks = [crossing.macFolder, data.appending(path: "Bridge").path].map { "\(macHome)/\(conversations($0))" }
         for path in own + talks where FileManager.default.fileExists(atPath: path) { try FileManager.default.removeItem(atPath: path) }
     }

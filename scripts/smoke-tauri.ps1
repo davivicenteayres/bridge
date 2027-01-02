@@ -1110,6 +1110,13 @@ if ($Demo) {
       @{ Word = "hubHomeForget"; Says = "Mais detalhes" },
       @{ Word = "hubHomeOff"; Says = "Voltar a usar" },
       @{ Word = "hubStopped"; Says = "bridge-host start-over" },
+      @{ Word = "hubNew"; Says = "Nenhum outro computador ainda"; Never = "Mac"; Side = "-dark" },
+      @{ Word = "hubNew"; Says = "Nenhum outro computador ainda"; Never = "Mac"; Side = "-light" },
+      @{ Word = "hubNew"; Says = "No other computers yet"; Never = "Mac"; Side = "-dark"; Tongue = "en" },
+      @{ Word = "hubNew"; Says = "Junte outro computador para abrir agentes nele"; Never = "Mac"; Side = "-dark"; Section = "agents"; As = "-agents" },
+      @{ Word = "hubNew"; Says = "Junte outro computador para abrir agentes nele"; Never = "Mac"; Side = "-light"; Section = "agents"; As = "-agents" },
+      @{ Word = "hubNew"; Says = "Add another computer to start agents on it"; Never = "Mac"; Side = "-dark"; Section = "agents"; As = "-agents"; Tongue = "en" },
+      @{ Word = "hubAwake"; Says = "enquanto 2 agentes de fora" },
       @{ Word = "startAgain"; Says = "do zero" },
       @{ Word = "startAgainServer"; Says = "recebe agentes" },
       @{ Word = "joinNumbers"; Says = "no outro" },
@@ -1141,11 +1148,13 @@ if ($Demo) {
     if ($still) { $options += @("--demo-motion", "reduzido") }
     $side = "$($shot.Side)"
     if ($side) { $options += "--demo$side" }
+    $tongue = "$($shot.Tongue)"
+    if ($tongue) { $options += @("--demo-language", $tongue); $tongue = "-$tongue" }
     $ponte = Open-Bridge $options
     try {
       $page = Wait-Page $ponte { param($seen) @($seen | Where-Object { $_.Contains($shot.Says) }).Count -gt 0 } "com --demo-computer $($shot.Word)"
       Start-Sleep -Milliseconds 800
-      Save-Screen (Join-Path $shots "bridge-windows-computer-$($shot.Word)$side$still-$sha.png")
+      Save-Screen (Join-Path $shots "bridge-windows-computer-$($shot.Word)$($shot.As)$side$still$tongue-$sha.png")
       if ($shot.Never -and @($page.Texts | Where-Object { $_.Contains($shot.Never) }).Count -gt 0) { Fail-Page $page "com --demo-computer $($shot.Word), a tela n$([char]0xE3)o devia dizer '$($shot.Never)'. O que ela diz: $($page.Texts -join ' | ')" }
       if (-not $page.Ready) { Fail-Page $page "com --demo-computer $($shot.Word), a tela devia dizer '$($shot.Says)'. O que ela diz: $($page.Texts -join ' | ')" }
     }
@@ -1289,7 +1298,7 @@ if ($Demo) {
     }
   }
   Test-MinimizeAndBack
-  foreach ($sample in @(@("login", "login", 7, "light"), @("login", "login", 7, "dark"), @("waiting", "waiting", 6, "light"), @("waiting", "waiting", 6, "dark"), @("pairing", "film", 5.5, "dark"), @("agent", "film", 17, "light"), @("welcome", "film", 24, "dark"), @("welcome", "film", 24, "dark", "-maximo"), @("login", "login", 7, "dark", "", "-reduzido"), @("pairing", "film", 5.5, "dark", "", "-reduzido"), @("agent", "film", 17, "dark", "", "-reduzido"), @("welcome", "film", 24, "dark", "", "-reduzido"))) {
+  foreach ($sample in @(@("login", "login", 7, "light"), @("login", "login", 7, "dark"), @("waiting", "waiting", 7, "light"), @("waiting", "waiting", 7, "dark"), @("pairing", "film", 5.5, "dark"), @("agent", "film", 17, "light"), @("welcome", "film", 24, "dark"), @("welcome", "film", 24, "dark", "-maximo"), @("login", "login", 7, "dark", "", "-reduzido"), @("pairing", "film", 5.5, "dark", "", "-reduzido"), @("agent", "film", 17, "dark", "", "-reduzido"), @("welcome", "film", 24, "dark", "", "-reduzido"))) {
     $scene = $sample[0]
     $side = $sample[3]
     $want = @{ login = "Entrar com GitHub"; waiting = "Ainda tentando"; pairing = "Pular"; agent = "Pular"; welcome = "Pode começar" }[$scene]
@@ -1555,8 +1564,9 @@ if ($Demo) {
     Save-Screen (Join-Path $shots "bridge-windows-refresh-$sha.png")
     if (-not $back) { throw "depois do clique, o 'Atualizar' devia voltar a ficar ligado em 5 s." }
     $macSession = "web-server-exp"
+    $invited = "Junte outro computador para abrir agentes nele e mud$([char]0xE1)-los de um para o outro."
     $unlinked = "Os agentes do Mac aparecem aqui quando as duas Bridges estiverem ligadas."
-    if ($said -notcontains $session -or $said -notcontains $macSession -or $said -contains $unlinked) {
+    if ($said -notcontains $session -or $said -notcontains $macSession -or $said -contains $unlinked -or $said -contains $invited) {
       throw "depois do Atualizar, a aba Agentes devia seguir com '$session' no Windows e '$macSession' no Mac. O que ela diz: $($said -join ' | ')"
     }
   }

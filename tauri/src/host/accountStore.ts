@@ -62,6 +62,7 @@ export type AccountView = {
   toldNames: ToldNames;
   forgotYou: readonly ForgotYou[];
   standing: Standing;
+  guests: number;
   vouching: Vouching | null;
   names: Readonly<Record<string, string>>;
   since: Readonly<Record<string, number>>;
@@ -94,6 +95,7 @@ const nothing: AccountView = {
   toldNames: {},
   forgotYou: [],
   standing: "fine",
+  guests: 0,
   vouching: null,
   names: {},
   since: {},
@@ -261,6 +263,8 @@ export class AccountStore {
         return this.put({ forgotYou: event.by });
       case "standing":
         return this.put({ standing: event.standing });
+      case "guests":
+        return this.put({ guests: event.count });
       case "vouchAsked":
         this.asked = timed(event.all, this.asked, this.now());
         for (const request of this.replied)
@@ -303,7 +307,7 @@ export class AccountStore {
           const request = this.going.get(errand);
           if (request) this.lost(errand, request, "lost");
         }
-        return;
+        return this.put({ guests: 0 });
       default:
         return;
     }

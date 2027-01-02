@@ -43,6 +43,7 @@ struct HostWarning: Equatable, Identifiable {
     private(set) var lists: [HostMachine: HostAgentList] = [:]
     private(set) var listedAt: [HostMachine: Date] = [:]
     private(set) var lookProblems: [HostMachine: String] = [:]
+    private(set) var silent: Set<HostMachine> = []
     private(set) var withoutClaude: Set<HostMachine> = []
     private(set) var paths: [HostMachine: HostPath] = [:]
     private(set) var reach: HostReach?
@@ -63,6 +64,8 @@ struct HostWarning: Equatable, Identifiable {
     private var askingAgain: Task<Void, Never>?
     @ObservationIgnored var erases: (() async -> Erasing.Told)?
     @ObservationIgnored var endsTheRest: (() async -> Void)?
+    @ObservationIgnored var staysAwake: SleepGuard?
+    private(set) var guests = 0
     @ObservationIgnored private(set) var account: AccountModel?
 
     init(desk: any HostDesk, phrases: HostPhrases) {
@@ -90,6 +93,7 @@ struct HostWarning: Equatable, Identifiable {
         asker.model = model
         model.erases = { await Erasing.run(program) }
         let data = folder.deletingLastPathComponent().deletingLastPathComponent()
+        model.staysAwake = ponteSleepGuard
         model.endsTheRest = { if Erasing.hasRest(in: data) { await Erasing.endTheRest(program) } }
         if accounts != nil {
             model.hasAccounts()
@@ -296,13 +300,20 @@ struct HostWarning: Equatable, Identifiable {
         return phrases.end(errand) ?? ""
     }
 
+    private func received(_ count: Int) {
+        guests = count
+        staysAwake?.update(.others, guests: count)
+    }
+
     func hear(_ event: HostEvent) {
         account?.hear(event)
         errands.hear(event)
         if case .news(let number, .ended) = event { giveBack(number) }
         closeLooks()
         switch event {
-        case .closed:
+        case .guests(let count): received(count)
+        case .closed(let how, _):
+            if how != .hostGone { received(0) }
             isDown = true
             (paths, reach) = ([:], nil)
         case .path(let path): paths[path.machine] = path
@@ -356,6 +367,7 @@ struct HostWarning: Equatable, Identifiable {
             }
             if let machine = errand.request.machine {
                 withoutClaude.remove(machine)
+                silent.remove(machine)
                 if case .done(.notDone(let why)) = errand.ended, why.isNoClaude { withoutClaude.insert(machine) }
                 if case .done(.agents(let list)) = errand.ended {
                     lists[machine] = list
@@ -363,6 +375,7 @@ struct HostWarning: Equatable, Identifiable {
                     lookProblems[machine] = nil
                 } else {
                     lookProblems[machine] = line(errand)
+                    if errand.ended?.isSilence == true { silent.insert(machine) }
                 }
             }
             if case .crossings(let known) = errand.ended {

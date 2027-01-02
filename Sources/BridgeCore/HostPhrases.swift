@@ -178,7 +178,7 @@ public struct HostPhrases: Sendable, Decodable {
         case .here(let here): self.here(here, shown)
         case .crossings, .done(.agents), .code: nil
         case .setAside: say(.setAside, shown)
-        case .unsure where request.isLook: say(.notAnswered, shown)
+        case _ where request.isLook && ended.isSilence: say(.notAnswered, shown)
         case .unsure, .refused(.unsure), .done(.notDone(.unsure)): say(.unsure, shown)
         case .refused(let why), .done(.notDone(let why)):
             why.isNoClaude ? Self.sentence(word(why, shown)) : say(.refused, shown, ["why": word(why, shown)])

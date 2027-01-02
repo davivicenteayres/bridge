@@ -1967,6 +1967,12 @@
    "vouchAsked": []
   },
   {
+   "guests": 2
+  },
+  {
+   "guests": 0
+  },
+  {
    "asks": {
     "number": 2,
     "what": {

@@ -312,6 +312,11 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
         assert!(server.place.talk(&first).contains(&format!("olá de {to}")));
     }
 
+    step("a janela verdadeira do Windows mostra o Linux e o agente dele, e deixa de o contar");
+    let name = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap();
+    let [mut home, server] = home.shows_in_the_window(server, name.trim(), "docs-1");
+    assert!(is_listed(&home.reaches(&on), &first));
+
     step("fechar e reabrir os dois, e parar");
     let (mut home, server) = (home.reopens(), server.reopens());
     assert!(is_listed(&home.reaches(&on), &first));

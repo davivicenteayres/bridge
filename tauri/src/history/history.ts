@@ -125,7 +125,8 @@ export function titleOf(card: HistoryCard, now: Date): string {
     return pastPauses.neverResumed({ since: day(card.startedAt, now) });
   }
   const seconds = Math.floor((card.endedAt.getTime() - card.startedAt.getTime()) / 1000);
-  return `${day(card.startedAt, now)} → ${day(card.endedAt, now)} · ${running(seconds)}`;
+  const lasted = seconds < 60 ? times.underMinute() : running(seconds);
+  return `${day(card.startedAt, now)} → ${day(card.endedAt, now)} · ${lasted}`;
 }
 
 export function returnedCount(card: HistoryCard): number {

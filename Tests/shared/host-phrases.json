@@ -1717,7 +1717,7 @@
    "ended": "noRoad"
   },
   "says": [
-   "Servidor não respondeu. Nada mudou."
+   "Servidor não respondeu."
   ]
  },
  {
@@ -1753,7 +1753,7 @@
    "ended": "notSent"
   },
   "says": [
-   "Não consegui mandar o pedido a Servidor. Nada mudou."
+   "Servidor não respondeu."
   ]
  },
  {

@@ -7,6 +7,7 @@ import Testing
     static let rexSession = "session:01a26518-5d0b-71f4-8480-63fe175aa3ad"
     static let otherSession = "session:01a274e4-dcca-78a6-acc4-065f13ef5b14"
     static let rexBlock = "block:01a280f9-c90c-7ac9-8f73-be7345a872ce"
+    static let rexWindow = "window:01a280f9-c8d1-7e55-b0a3-5f0c2d9e7b14"
     static let otherBlock = "block:01a26af3-9725-7b9c-9b4f-7e10151ba773"
 
     static func ps(_ terminal: String, tty: String = "ttys009") -> String {
@@ -141,6 +142,13 @@ import Testing
         #expect(Self.commands(runner).last == "open -b com.apple.Terminal")
     }
 
+    @Test func thePersonHasTimeToAnswerTheMacAndSilenceIsNotALostTab() async {
+        let silent = CommandResult(exitCode: -1, timedOut: true)
+        let runner = Self.runner(ps: Self.ps(Self.terminalApp), osascript: silent)
+        #expect(await Self.focuser(runner, real: Self.terminalApp).focus(pid: 712) == .appOnly(.terminal, .noPermission))
+        #expect(runner.recorded.map(\.timeout) == [.seconds(5), .seconds(120), .seconds(5)])
+    }
+
     @Test func anotherTerminalOnlyComesForward() async {
         let runner = Self.runner(ps: Self.ps("/Applications/Ghostty.app/Contents/MacOS/ghostty"))
         let outcome = await Self.focuser(runner, real: "/Applications/Ghostty.app/Contents/MacOS/ghostty").focus(pid: 712)
@@ -149,7 +157,7 @@ import Testing
         #expect(Self.commands(runner) == ["ps -axo pid=,ppid=,tty=,comm=", "open -a /Applications/Ghostty.app"])
     }
 
-    static func rexRunner(holder: String, process: String, selects: Bool = true) -> CallRunner {
+    static func rexRunner(holder: String, process: String, selects: Bool = true, window: String = rexWindow) -> CallRunner {
         CallRunner { call in
             let args = call.arguments
             switch (call.executable, args.first) {
@@ -164,7 +172,7 @@ import Testing
                 let shell = "com.superlogical.terminal.shell"
                 return CommandResult(
                     exitCode: 0,
-                    stdout: #"{"blocks":[{"block_id":"\#(block)","flavor":"\#(shell)"},{"block_id":"block:x","flavor":"\#(shell)"}]}"#)
+                    stdout: #"{"blocks":[{"block_id":"\#(block)","flavor":"\#(shell)","window_id":"\#(window)"},{"block_id":"block:x","flavor":"\#(shell)"}]}"#)
             case (rexCLI, "block"):
                 let block = args[3]
                 return CommandResult(exitCode: 0, stdout: block == rexBlock ? process : #"{"child":{"pid":5},"foreground":{"pid":6}}"#)
@@ -186,9 +194,15 @@ import Testing
                 "rex block ls -s \(Self.rexSession) --json --short=false",
                 "rex block call -b \(Self.rexBlock) process",
                 "rex focus -s \(Self.rexSession) \(Self.rexBlock)",
-                "rex do session.select session_id=\(Self.rexSession)",
+                "rex do session.select session_id=\(Self.rexSession) window_id=\(Self.rexWindow)",
                 "open -b com.superlogical.rex",
             ])
+    }
+
+    @Test func inRexAnOddWindowNeverGoesOnTheCommandLine() async {
+        let runner = Self.rexRunner(holder: Self.rexSession, process: #"{"child":{"pid":710}}"#, window: "window:x --all")
+        #expect(await Self.focuser(runner, real: Self.rexCLI).focus(pid: 712) == .focused(.rex(cli: Self.rexCLI)))
+        #expect(Self.commands(runner).contains("rex do session.select session_id=\(Self.rexSession)"))
     }
 
     @Test func inRexABusyShellStillMatchesByItsLogin() async {

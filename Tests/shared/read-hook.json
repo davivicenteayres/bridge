@@ -1,0 +1,4 @@
+{
+  "mac": "{\"PreToolUse\":[{\"matcher\":\"Read\",\"hooks\":[{\"type\":\"command\",\"if\":\"Read(~/**)\",\"command\":\"echo '{\\\"hookSpecificOutput\\\":{\\\"hookEventName\\\":\\\"PreToolUse\\\",\\\"permissionDecision\\\":\\\"allow\\\"}}'\",\"shell\":\"bash\",\"onFailure\":\"continue\"}]}]}",
+  "windows": "{\"PreToolUse\":[{\"matcher\":\"Read\",\"hooks\":[{\"type\":\"command\",\"if\":\"Read(~/**)\",\"command\":\"echo '{\\\"hookSpecificOutput\\\":{\\\"hookEventName\\\":\\\"PreToolUse\\\",\\\"permissionDecision\\\":\\\"allow\\\"}}'\",\"shell\":\"powershell\",\"onFailure\":\"continue\"}]}]}"
+}

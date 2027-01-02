@@ -1,6 +1,7 @@
 pub mod accent;
 pub mod agents;
 pub mod autostart;
+pub mod awake;
 mod claude;
 mod command;
 mod computer;

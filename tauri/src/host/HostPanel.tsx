@@ -708,6 +708,8 @@ function OnePanel({
   const problem = cut ?? stop?.line ?? view.problems[machine];
   const isLooking = view.looking.includes(machine);
   const isOld = list !== undefined && (!!problem || view.paths[machine]?.how === "none");
+  const isQuiet = isOld && cut === null && stop === null && view.silent.includes(machine);
+  const warning = isQuiet ? null : problem;
   const now = useClock(isOld);
   const presets = list ? openPresets(list) : [];
   const noPresets =
@@ -773,12 +775,12 @@ function OnePanel({
             </button>
           ) : null}
         </div>
-        {problem ? (
+        {warning ? (
           <div className="host-problem">
             <span className="host-warning" role="status">
-              ⚠ {stop === null ? <WithCommand line={problem} /> : problem}
+              ⚠ {stop === null ? <WithCommand line={warning} /> : warning}
             </span>
-            {stop === null ? <CopyCommand line={problem} /> : null}
+            {stop === null ? <CopyCommand line={warning} /> : null}
             {cut === null && stop?.tries !== false && !isOld ? (
               <button
                 type="button"

@@ -1,5 +1,6 @@
 import Foundation
 import Synchronization
+import TestSupport
 import Testing
 @testable import BridgeCore
 
@@ -8,6 +9,7 @@ final class CallRunner: CommandRunner {
         var executable: String
         var arguments: [String]
         var stdin: Data?
+        var timeout: Duration = .zero
     }
 
     private let answer: @Sendable (Call) -> CommandResult
@@ -21,7 +23,7 @@ final class CallRunner: CommandRunner {
         _ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
         onLine: (@Sendable (String) -> Void)?
     ) async -> CommandResult {
-        let call = Call(executable: executable, arguments: arguments, stdin: stdin)
+        let call = Call(executable: executable, arguments: arguments, stdin: stdin, timeout: timeout)
         calls.withLock { $0.append(call) }
         return answer(call)
     }
@@ -67,48 +69,6 @@ func windowsJob(_ call: CallRunner.Call) throws -> WindowsJob {
     let line = try #require(call.stdin.map { String(decoding: $0, as: UTF8.self) })
     let json = try #require(Data(base64Encoded: line.trimmingCharacters(in: .whitespacesAndNewlines)))
     return try JSONDecoder().decode(WindowsJob.self, from: json)
-}
-
-func windowsArgv(_ commandLine: String) -> [String] {
-    var args: [String] = []
-    var current = ""
-    var inQuotes = false
-    var hasArg = false
-    var chars = Array(commandLine)[...]
-    while let c = chars.first {
-        if c == "\\" {
-            var n = 0
-            while chars.first == "\\" {
-                n += 1
-                chars = chars.dropFirst()
-            }
-            if chars.first == "\"" {
-                current += String(repeating: "\\", count: n / 2)
-                if n % 2 == 1 {
-                    current += "\""
-                    chars = chars.dropFirst()
-                }
-            } else {
-                current += String(repeating: "\\", count: n)
-            }
-            hasArg = true
-            continue
-        }
-        chars = chars.dropFirst()
-        if c == "\"" {
-            inQuotes.toggle()
-            hasArg = true
-        } else if (c == " " || c == "\t") && !inQuotes {
-            if hasArg { args.append(current) }
-            current = ""
-            hasArg = false
-        } else {
-            current.append(c)
-            hasArg = true
-        }
-    }
-    if hasArg { args.append(current) }
-    return args
 }
 
 func sessions(_ device: SessionDevice, claude: String = "/opt/claude", _ answer: @escaping @Sendable (CallRunner.Call) -> CommandResult) -> (

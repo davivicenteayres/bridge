@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 const HOME: &str = "KB_FAKE_CLAUDE_HOME";
 const VERSION: &str = "KB_FAKE_CLAUDE_VERSION";
 const ONLY_MODE: &str = "KB_FAKE_CLAUDE_ONLY_MODE";
+const LIVES: &str = "KB_FAKE_CLAUDE_LIVES";
 const FIRST_NEED: &str = "send a prompt to start";
 const TAKES_A_VALUE: [&str; 11] = [
     "--name",
@@ -42,6 +43,8 @@ struct Agent {
     flags: Vec<String>,
     #[serde(default)]
     worktree: Option<String>,
+    #[serde(default)]
+    in_terminal: bool,
 }
 
 struct Refusal(String);
@@ -142,6 +145,7 @@ impl Fake {
     fn answer(&self, arguments: &[String]) -> Answer {
         let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
         match words.as_slice() {
+            [] => self.sit(),
             ["--version"] => {
                 let version = std::env::var(VERSION).unwrap_or_else(|_| "2.1.358".to_owned());
                 Ok(format!("{version} (Claude Code)\n"))
@@ -154,6 +158,7 @@ impl Fake {
             ["--resume", session, "--bg", ..] => self.wake(session, &arguments[3..]),
             ["--resume", session, "--", text] => self.say(session, text),
             ["--works", id, text] => self.work_slowly(id, text),
+            ["--lives", id] => self.live(id),
             ["--bg", ..] => self.open(&arguments[1..]),
             ["--settings", _] => self.ask_for_trust(),
             _ => refuse("fake-claude: não conheço esse comando."),
@@ -204,7 +209,7 @@ impl Fake {
             .map(|agent| {
                 let mut entry = json!({
                     "id": agent.id, "sessionId": agent.session, "name": agent.name, "cwd": agent.cwd,
-                    "kind": "background", "state": agent.state, "startedAt": agent.started_at,
+                    "kind": if agent.in_terminal { "interactive" } else { "background" }, "state": agent.state, "startedAt": agent.started_at,
                 });
                 if let Some(pid) = agent.pid {
                     entry["pid"] = json!(pid);
@@ -287,9 +292,10 @@ impl Fake {
             name: asked.values.get("--name").cloned().unwrap_or_default(),
             cwd: worktree.clone().map_or_else(here, Ok)?,
             worktree,
+            in_terminal: false,
             settings: asked.values.get("--settings").cloned(),
             mode: self.mode(&asked),
-            pid: Some(std::process::id()),
+            pid: Some(process_of(&id)?),
             state: "blocked".to_owned(),
             status: "idle".to_owned(),
             waiting_for: None,
@@ -298,6 +304,33 @@ impl Fake {
             id,
         };
         self.first(agent, asked.text)
+    }
+
+    fn sit(&self) -> Answer {
+        let started = SystemTime::now().duration_since(UNIX_EPOCH)?;
+        let id = format!("{:08x}", started.as_nanos() as u64 & 0xffff_ffff);
+        let agent = Agent {
+            session: format!("{id}-0000-4000-8000-{:012x}", started.as_millis()),
+            name: format!("terminal-{id}"),
+            cwd: here()?,
+            worktree: None,
+            in_terminal: true,
+            settings: None,
+            mode: "manual".to_owned(),
+            pid: Some(std::process::id()),
+            state: "done".to_owned(),
+            status: "idle".to_owned(),
+            waiting_for: None,
+            started_at: started.as_millis() as u64,
+            flags: Vec::new(),
+            id,
+        };
+        self.keep(&agent)?;
+        let talk = self.conversation(&agent);
+        for said in std::io::stdin().lines() {
+            line(&talk, &agent, "user", &said?)?;
+        }
+        self.remove(&agent.id)
     }
 
     fn mode(&self, asked: &Asked) -> String {
@@ -343,6 +376,7 @@ impl Fake {
             Some(agent) => agent,
             None => Agent {
                 worktree: None,
+                in_terminal: false,
                 id: session.chars().take(8).collect(),
                 session: session.to_owned(),
                 name: asked.values.get("--name").cloned().unwrap_or_default(),
@@ -360,7 +394,7 @@ impl Fake {
         if !self.conversation(&agent).is_file() {
             return refuse(format!("No conversation found with session ID: {session}"));
         }
-        agent.pid = Some(std::process::id());
+        agent.pid = Some(process_of(&agent.id)?);
         self.first(agent, asked.text)
     }
 
@@ -383,15 +417,7 @@ impl Fake {
             "busy".clone_into(&mut agent.status);
             "working".clone_into(&mut agent.state);
             self.keep(&agent)?;
-            let mut worker = Command::new(std::env::current_exe()?);
-            worker
-                .args(["--works", &agent.id, text])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null());
-            #[cfg(unix)]
-            std::os::unix::process::CommandExt::process_group(&mut worker, 0);
-            worker.spawn()?;
+            spawn_apart(&["--works", &agent.id, text])?;
         } else {
             let read_in_the_same_turn = agent.status == "busy";
             self.work(&mut agent, text)?;
@@ -404,6 +430,20 @@ impl Fake {
             "Sent your prompt to the background session ({})\r\n",
             agent.id
         ))
+    }
+
+    fn live(&self, id: &str) -> Answer {
+        let us = Some(std::process::id());
+        let mut is_known = false;
+        for turn in 0_u32.. {
+            let is_ours = self.by_id(id).is_ok_and(|agent| agent.pid == us);
+            if !is_ours && (is_known || turn > 100) {
+                break;
+            }
+            is_known |= is_ours;
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        Ok(String::new())
     }
 
     fn work_slowly(&self, id: &str, text: &str) -> Answer {
@@ -534,6 +574,44 @@ impl Fake {
             .filter(|ran| ran.status.success())
             .and_then(|ran| serde_json::from_slice::<Value>(&ran.stdout).ok())
             .is_some_and(|said| said["hookSpecificOutput"]["permissionDecision"] == "allow")
+    }
+}
+
+fn spawn_apart(arguments: &[&str]) -> Result<u32, Refusal> {
+    let mut apart = Command::new(std::env::current_exe()?);
+    apart
+        .args(arguments)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut apart, 0);
+    Ok(apart.spawn()?.id())
+}
+
+#[cfg(unix)]
+fn spawn_to_last(id: &str) -> Result<u32, Refusal> {
+    spawn_apart(&["--lives", id])
+}
+
+#[cfg(windows)]
+fn spawn_to_last(id: &str) -> Result<u32, Refusal> {
+    let us = std::env::current_exe()?;
+    let line = format!(
+        "(Start-Process -FilePath '{}' -ArgumentList '--lives','{id}' -WindowStyle Hidden -PassThru).Id",
+        us.display()
+    );
+    let ran = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &line])
+        .stdin(Stdio::null())
+        .output()?;
+    Ok(String::from_utf8_lossy(&ran.stdout).trim().parse()?)
+}
+
+fn process_of(id: &str) -> Result<u32, Refusal> {
+    match std::env::var_os(LIVES) {
+        Some(_) => spawn_to_last(id),
+        None => Ok(std::process::id()),
     }
 }
 

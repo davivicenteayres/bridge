@@ -332,17 +332,18 @@ test("buttons stay off while a move runs, and none show when the Mac does not of
   expect(none).not.toContain("Desligar tudo");
 });
 
+const agents: AgentsState = {
+  state: "seen",
+  view: {
+    computer: "windows",
+    background: [line({ label: "side-project-b1" })],
+    inTerminal: [],
+    problem: null,
+  },
+  now: 0,
+};
+
 test("a Windows background session can be sent to the Mac; the Mac's own Agentes never do it", () => {
-  const agents: AgentsState = {
-    state: "seen",
-    view: {
-      computer: "windows",
-      background: [line({ label: "side-project-b1" })],
-      inTerminal: [],
-      problem: null,
-    },
-    now: 0,
-  };
   const html = renderToStaticMarkup(
     <AgentsTab here={windows} actions={nothing} agents={agents} mac={view()} moves={moves()} />,
   );
@@ -356,6 +357,21 @@ test("a Windows background session can be sent to the Mac; the Mac's own Agentes
     />,
   );
   expect(onTheMac).not.toContain("pro Mac");
+});
+
+test("a Windows that never had a Mac offers nothing about it, even with the moves at hand", () => {
+  const html = renderToStaticMarkup(
+    <AgentsTab
+      here={windows}
+      actions={nothing}
+      agents={agents}
+      mac={view()}
+      moves={moves()}
+      isAlone
+    />,
+  );
+  expect(html).toContain("side-project-b1");
+  expect(html).not.toContain("Mac");
 });
 
 test("the Mac header's button sits on the right, like + Agente on the Windows", () => {

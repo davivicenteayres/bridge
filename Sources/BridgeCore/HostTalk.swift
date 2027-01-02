@@ -34,6 +34,7 @@ public enum HostEvent: Sendable, Equatable {
     case reach(HostReach)
     case standing(HostStanding)
     case vouchAsked([HostVouchAsked])
+    case guests(Int)
     case you(HostYou)
     case accountPhoto(HostUnopenedPhoto)
     case closed(HostClosing, left: Set<UInt64> = [])
@@ -172,6 +173,7 @@ enum HostLine: Decodable {
     case reach(HostReach)
     case standing(HostStanding)
     case vouchAsked([HostVouchAsked])
+    case guests(Int)
     case you(HostYou)
     case accountPhoto(HostUnopenedPhoto)
 
@@ -193,6 +195,7 @@ enum HostLine: Decodable {
             case "reach": .reach(try one.read())
             case "standing": .standing(try one.read())
             case "vouchAsked": .vouchAsked(try one.read())
+            case "guests": .guests(try one.read())
             case "you": .you(try one.read())
             case "accountPhoto": .accountPhoto(try one.read())
             default: throw one.unknown
@@ -381,6 +384,7 @@ public actor HostTalk {
         case .reach(let reach): told.yield(.reach(reach))
         case .standing(let standing): told.yield(.standing(standing))
         case .vouchAsked(let asked): told.yield(.vouchAsked(asked))
+        case .guests(let count): told.yield(.guests(count))
         case .you(let you): told.yield(.you(you))
         case .accountPhoto(let photo): told.yield(.accountPhoto(photo))
         }
@@ -406,9 +410,9 @@ public actor HostTalk {
                 if let errand = ask.errand, let crossing = order.crossing { told.yield(.crosses(errand: errand, crossing: crossing)) }
                 answer = try keys.signOrder(text, by: order.from).map(HostAnswer.bytes) ?? .nothing
             case .confirm(let bridge, let what):
-                guard case .ask(let box) = kept.judge(confirming: what, with: bridge, for: ask.errand) else {
-                    return reply(.failed, to: ask.number)
-                }
+                guard try keys.orderPoint(of: what.asker) != nil,
+                    case .ask(let box) = kept.judge(confirming: what, with: bridge, for: ask.errand)
+                else { return reply(.failed, to: ask.number) }
                 return open(box, as: ask.number)
             case .signList(let text, let machine):
                 guard OrderChipKey.isList(text) else { return reply(.failed, to: ask.number) }

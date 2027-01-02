@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "disk-mac: monta um disco, abre janelas e copia o app para Aplicativos, só corre no CI." >&2; exit 2; }
 cd "$(dirname "$0")/.."
 from=${1:?disk-mac.sh PASTA}
@@ -10,6 +11,7 @@ disk=/Volumes/Bridge
 installed=/Applications/Bridge.app
 log="$HOME/Library/Logs/Bridge/bridge.log"
 claude="$HOME/.local/bin/claude"
+data="$HOME/Library/Application Support/KiwiBridge"
 pid=
 placed=
 copied=
@@ -17,9 +19,10 @@ work=$(mktemp -d)
 finish() {
   [ -z "$pid" ] || kill -9 "$pid" 2>/dev/null || true
   [ -z "$copied" ] || rm -rf "${installed:?}"
-  [ -z "$placed" ] || rm -f "$claude"
+  [ -z "$placed" ] || rm -rf "${claude:?}" "${data:?}"
   hdiutil detach -quiet -force "$disk" 2>/dev/null || true
   rm -rf "${work:?}"
+  [ -n "$whole" ] || exit 1
 }
 trap finish EXIT
 fail() {
@@ -41,7 +44,7 @@ images=("$from"/Bridge_*.dmg)
 [ "${#images[@]}" = 1 ] && [ -s "${images[0]}" ] || fail "devia haver um .dmg em $from"
 [ -s "$from/open-on-mac.md" ] || fail "falta o texto de como abrir, ao lado do .dmg"
 [ -s "$from/fake-claude" ] || fail "falta o claude imitado em $from"
-for used in "$claude" "$HOME/.claude" "$HOME/Library/Application Support/KiwiBridge" "$log"; do
+for used in "$claude" "$HOME/.claude" "$data" "$log"; do
   [ ! -e "$used" ] || fail "esta máquina não está limpa: já há $used"
 done
 mkdir -p build/prints "$(dirname "$claude")"
@@ -83,6 +86,9 @@ press click "Sim, pode aceitar sozinha"
 press gone "pode aceitar sozinha"
 until_true grep -q "a Bridge abriu (pid $pid" "$log" || fail "a cópia em Aplicativos não começou a trabalhar"
 [ "$(agents)" = 0 ] || fail "numa máquina limpa não devia haver agentes"
+press says "Os agentes dos seus outros computadores aparecem aqui quando eles estiverem ligados."
+press gone "O Windows não responde."
+
 press click "Novo agente no Mac"
 press type "Mensagem inicial, opcional" "o primeiro"
 press click "Abrir"
@@ -94,3 +100,4 @@ kill "$pid"
 until_true is_gone || fail "a cópia não fechou"
 pid=
 echo "disk-mac: o .dmg abre, traz o mesmo app do .zip, e de dentro dele a Bridge pede para ir para Aplicativos. Copiada para lá, com o disco já fora, abre o primeiro agente numa máquina limpa, só com cliques."
+whole=yes

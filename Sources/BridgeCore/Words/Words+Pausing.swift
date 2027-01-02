@@ -253,6 +253,9 @@ extension Words {
                 Language.now == .pt ? "\(count) agentes abertos num terminal ficaram ligados." : "\(count) agents open in a terminal keep running."
             }
         }
+        public static var othersGoOn: String {
+            Language.now == .pt ? "Os agentes dos seus outros computadores continuam." : "The agents on your other computers keep running."
+        }
     }
 }
 

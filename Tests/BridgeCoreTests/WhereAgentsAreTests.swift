@@ -30,6 +30,17 @@ import Testing
         }
     }
 
+    @Test("sem um Windows, o título nunca fala dele nem inventa onde estão os agentes")
+    func withoutAWindowsTheTitleNamesOnlyWhoIsThere() {
+        func title(_ hasHere: Bool, _ agents: Int) -> String {
+            WhereAgentsAre.title(besides: "Mac", hasHere: hasHere, others: [.init(name: "Servidor", agents: agents)])
+        }
+        #expect(title(false, 0) == Words.Parking.nobody)
+        #expect(title(false, 1) == Words.WhereAgentsAre.only(computer: "Servidor"))
+        #expect(title(true, 0) == Words.WhereAgentsAre.here(computer: "Mac"))
+        #expect(title(true, 1) == Words.WhereAgentsAre.many(count: 2))
+    }
+
     @Test func whoIsSilentWaitingOrAtHomeIsNotCountedTwice() throws {
         func machine(_ at: Int) throws -> HostMachine { try #require(HostMachine(String(repeating: "0\(at)", count: 32))) }
         let names = ["Servidor", "Mudo", "Novo", "Windows"]

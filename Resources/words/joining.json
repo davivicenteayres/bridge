@@ -1210,5 +1210,31 @@
       "pt": "Os agentes de {name}, vistos daqui.",
       "en": "The agents on {name}, seen from here."
     }
+  },
+  "firstJoin": {
+    "title": {
+      "pt": "Nenhum outro computador ainda",
+      "en": "No other computers yet"
+    },
+    "line": {
+      "pt": "Junte outro computador para abrir agentes nele e mudá-los de um para o outro.",
+      "en": "Add another computer to start agents on it and move them between the two."
+    },
+    "whenLinked": {
+      "pt": "Os agentes dos seus outros computadores aparecem aqui quando eles estiverem ligados.",
+      "en": "Agents on your other computers show here once they are linked."
+    },
+    "choose": {
+      "pt": "Escolha um computador para ver os agentes dele.",
+      "en": "Choose a computer to see its agents."
+    },
+    "button": {
+      "pt": "Juntar computador",
+      "en": "Add computer"
+    },
+    "onThisMac": {
+      "pt": "Este Mac · {agents}",
+      "en": "This Mac · {agents}"
+    }
   }
 }

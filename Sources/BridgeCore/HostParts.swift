@@ -122,6 +122,14 @@ public enum HostToConfirm: Sendable, Equatable, Decodable {
         }
     }
 
+    var asker: HostMachine {
+        switch self {
+        case .order(let order): order.from
+        case .pass(let pass): pass.from
+        case .forget(let standing): standing.by
+        }
+    }
+
     var text: String {
         switch self {
         case .order(let order): order.confirmText

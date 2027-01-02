@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "buttons-mac: põe um claude imitado na pasta da pessoa e carrega em botões, só corre no CI." >&2; exit 2; }
 cd "$(dirname "$0")/.."
 app="$PWD/build/app.noindex/Bridge.app"
@@ -27,6 +28,7 @@ finish() {
   fi
   [ -z "$pid" ] || kill -9 "$pid" 2>/dev/null || true
   rm -rf "${work:?}" "$claude"
+  [ -n "$whole" ] || exit 1
 }
 trap finish EXIT
 printf '#!/bin/sh\nKB_FAKE_CLAUDE_HOME="$HOME" exec "%s" "$@"\n' "$fake" >"$claude"
@@ -163,6 +165,76 @@ press click "Apagar"
 press gone "Ensaio"
 ! saved "Ensaio" || fail "o preset continua guardado"
 
+step="dois agentes, para desligar"
+press click "Agentes"
+for said in "sou o primeiro" "sou o segundo"; do
+  before=$(count)
+  press click "Novo agente no Mac"
+  press type "Mensagem inicial, opcional" "$said"
+  press click "Abrir"
+  press gone "Abre em segundo plano, sem janela."
+  [ "$(count)" = $((before + 1)) ] || fail "devia haver mais um agente, e há $(count)"
+done
+both=$(field sessionId | sort)
+first=$(field sessionId | head -n 1)
+awake() { agents | python3 -c 'import json, sys; print(sum("pid" in a for a in json.load(sys.stdin)))'; }
+nobody_stopped() { [ "$(awake)" = 2 ] && [ ! -e "$parked" ] || fail "$1"; }
+parked="$HOME/Library/Application Support/KiwiBridge/game-mode/mac-parked.json"
+nobody_stopped "os dois deviam estar ligados, sem diário"
+
+step="desligar tudo, e cancelar"
+press click "Ponte"
+press click "Desligar tudo"
+press says "traz cada um de volta de onde parou."
+press click "Cancelar"
+press gone "traz cada um de volta de onde parou."
+nobody_stopped "cancelar desligou alguém"
+
+step="desligar tudo com um a trabalhar"
+"$claude" --resume "$first" -- "[kb:ocupado]" >/dev/null
+press click "Desligar tudo"
+press says "traz cada um de volta de onde parou."
+press click "Desligar tudo"
+press says "Estacionando os agentes do Mac"
+sleep 175
+press says "O Mac ainda não desligou"
+press says "Nenhum agente do Mac foi parado."
+nobody_stopped "com um a trabalhar, a Bridge parou alguém ou gravou o diário"
+
+step="esperar mais, e ele acaba"
+press click "Esperar mais"
+press says "Estacionando os agentes do Mac"
+nobody_stopped "esperar mais parou alguém"
+"$claude" --resume "$first" -- "[kb:diz acabei]" >/dev/null
+press says "2 agentes estacionados no Mac."
+[ "$(awake)" = 0 ] || fail "ainda há $(awake) ligados"
+[ -f "$parked" ] || fail "faltou gravar quem foi desligado"
+
+step="fechar a Bridge, abrir e retomar"
+quit
+start bridge
+press says "2 agentes estacionados no Mac"
+press click "Retomar"
+press says "2 agentes voltaram no Mac."
+[ "$(awake)" = 2 ] || fail "deviam voltar dois, e voltaram $(awake)"
+[ "$(field sessionId | sort)" = "$both" ] || fail "não voltaram as mesmas conversas"
+[ ! -e "$parked" ] || fail "o diário ficou depois de todos voltarem"
+for said in "sou o primeiro" "sou o segundo"; do
+  [ "$(grep -rh '"type":"user"' "$HOME/.claude/projects" | grep -c "$said")" = 1 ] || fail "'$said' devia estar uma vez nas conversas"
+done
+
+step="desligar agora, com um a trabalhar"
+"$claude" --resume "$first" -- "[kb:ocupado]" >/dev/null
+press click "Desligar tudo"
+press click "Desligar agora, sem esperar"
+press says "2 agentes estacionados no Mac."
+[ "$(awake)" = 0 ] || fail "ainda há $(awake) ligados"
+
+step="retomar, para poder apagar os dados"
+press click "Retomar"
+press says "2 agentes voltaram no Mac."
+[ "$(awake)" = 2 ] && [ ! -e "$parked" ] || fail "deviam voltar os dois antes de apagar"
+
 step="apagar os dados, e cancelar"
 data="$HOME/Library/Application Support"
 [ -f "$HOME/Library/Logs/Bridge/bridge.log" ] || fail "devia haver um log para apagar"
@@ -188,4 +260,8 @@ left=$(find "$data" -maxdepth 1 -name 'KiwiBridge*')
 left=$(settings_left "$bundle")
 [ -z "$left" ] || fail "ajustes do app que ficaram: $left"
 [ -f "$talk" ] || fail "apagar os dados da Bridge levou a conversa"
-echo "buttons-mac: na app que vai para as pessoas, os botões de agentes, presets e Ajustes fazem o que dizem, cancelar não muda nada, e apagar os dados não deixa nenhum."
+[ "$(awake)" = 2 ] || fail "apagar os dados da Bridge mexeu nos agentes: $(agents)"
+for id in $(field id); do "$claude" rm "$id" >/dev/null; done
+[ "$(count)" = 0 ] || fail "a prova deixou agentes: $(agents)"
+echo "buttons-mac: na app que vai para as pessoas, os botões de agentes, presets, Ajustes, Desligar tudo e Retomar fazem o que dizem, cancelar não muda nada, e apagar os dados não deixa nenhum."
+whole=yes

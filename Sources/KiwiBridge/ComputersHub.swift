@@ -29,6 +29,7 @@ struct HubAround {
     var isDemoAway = false
     var showsAllStuck = false
     var standing = HostStanding.fine
+    var demoGuests = 0
     var names: [HostMachine: String] = [:]
     var enter: () -> Void = {}
     let join: () -> Void
@@ -320,7 +321,7 @@ struct ComputersHubDemo: View {
                             demo.standing, host.reach, among: demo.computers, since: ComputerHub.since(demo.account)),
                     forget: { _ in forgets = true },
                     asksToForget: demo.asksToForget, twin: forgets ? nil : demo.twin, isDemoAway: demo.isAway, showsAllStuck: demo.showsAllStuck,
-                    standing: demo.standing
+                    standing: demo.standing, demoGuests: demo.guests
                 ) { joins = .join }
             )
             .task { await host.follow() }

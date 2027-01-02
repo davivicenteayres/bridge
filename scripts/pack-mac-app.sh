@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 cd "$(dirname "$0")/.."
 out=${1:?pack-mac-app.sh PASTA}
 app=build/app.noindex/Bridge.app
@@ -8,7 +9,7 @@ notary=${BRIDGE_NOTARY_PROFILE:-}
 [ -x "$app/Contents/MacOS/KiwiBridge" ] || { echo "pack-mac-app: não achei $app. Monte antes: scripts/build-app.sh release" >&2; exit 1; }
 [ -n "$signer" ] && [ -n "$notary" ] || [ -z "$signer$notary" ] || { echo "pack-mac-app: BRIDGE_SIGN_IDENTITY e BRIDGE_NOTARY_PROFILE vão sempre juntos" >&2; exit 1; }
 work=$(mktemp -d)
-trap 'rm -rf "${work:?}"' EXIT
+trap 'rm -rf "${work:?}"; [ -n "$whole" ] || exit 1' EXIT
 approved_by_apple() {
   xcrun notarytool submit "$1" --keychain-profile "$notary" --wait
 }
@@ -42,3 +43,4 @@ cd "$out"
 for made in "$name" "$disk"; do
   shasum -a 256 "$made" | tee "$made.sha256"
 done
+whole=yes

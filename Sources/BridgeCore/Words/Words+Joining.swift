@@ -722,3 +722,22 @@ extension Words {
         }
     }
 }
+
+extension Words {
+    public enum FirstJoin {
+        public static var title: String { Language.now == .pt ? "Nenhum outro computador ainda" : "No other computers yet" }
+        public static var line: String {
+            Language.now == .pt
+                ? "Junte outro computador para abrir agentes nele e mudá-los de um para o outro."
+                : "Add another computer to start agents on it and move them between the two."
+        }
+        public static var whenLinked: String {
+            Language.now == .pt
+                ? "Os agentes dos seus outros computadores aparecem aqui quando eles estiverem ligados."
+                : "Agents on your other computers show here once they are linked."
+        }
+        public static var choose: String { Language.now == .pt ? "Escolha um computador para ver os agentes dele." : "Choose a computer to see its agents." }
+        public static var button: String { Language.now == .pt ? "Juntar computador" : "Add computer" }
+        public static func onThisMac(agents: String) -> String { Language.now == .pt ? "Este Mac · \(agents)" : "This Mac · \(agents)" }
+    }
+}

@@ -489,16 +489,6 @@
     "macNotAnswering": {
       "pt": "O Mac não conseguiu responder. Atualize a Bridge no Mac e tente de novo.",
       "en": "Your Mac couldn't answer. Update Bridge on your Mac and try again."
-    },
-    "agentsCame": {
-      "one": {
-        "pt": "Bridge: {count} agente veio de outro computador",
-        "en": "Bridge: {count} agent came from another computer"
-      },
-      "other": {
-        "pt": "Bridge: {count} agentes vieram de outro computador",
-        "en": "Bridge: {count} agents came from another computer"
-      }
     }
   }
 }

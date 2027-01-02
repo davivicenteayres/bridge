@@ -8,13 +8,15 @@ private final class FakeHostKeys: HostKeys {
     let signed = Mutex<[String]>([])
     let hasKeys: Bool
     let answersBox: Bool
+    let ours: String?
 
-    init(hasKeys: Bool = true, answersBox: Bool = true) {
+    init(hasKeys: Bool = true, answersBox: Bool = true, ours: String? = nil) {
+        self.ours = ours
         self.hasKeys = hasKeys
         self.answersBox = answersBox
     }
 
-    func orderPoint(of machine: HostMachine) throws -> Data? { hasKeys ? Data([1]) : nil }
+    func orderPoint(of machine: HostMachine) throws -> Data? { hasKeys && (ours ?? machine.text) == machine.text ? Data([1]) : nil }
     func makeOrderKey(of machine: HostMachine) throws -> Data { Data([2]) }
     func confirmPoint(of bridge: BridgeName) throws -> Data? { hasKeys ? Data([3]) : nil }
     func makeConfirmKey(for bridge: BridgeName) throws -> Data { Data([7]) }
@@ -178,7 +180,7 @@ extension HostTalk {
         let shared = try JSONDecoder().decode(Shared.self, from: Self.shared())
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 82 && shared.others.count == 28)
+        #expect(news.count == 82 && shared.others.count == 30)
         #expect(
             Array(news[34..<37]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
@@ -353,6 +355,32 @@ extension HostTalk {
         #expect(await bridge.next() == .closed(.notUnderstood))
         #expect(bridge.pipe.closed)
         await #expect(throws: HostUnasked.notOpen) { try await bridge.talk.ask(stop) }
+    }
+
+    @Test("a caixa só abre para um pedido em nome deste computador", arguments: [true, false])
+    func theBoxOnlyOpensInTheNameOfThisComputer(isOurs: Bool) async throws {
+        let bridge = await Bridge(FakeHostKeys(ours: isOurs ? Self.old : String(repeating: "03", count: 32)))
+        let nonce = Data(repeating: 3, count: 32).base64EncodedString()
+        let gone = try #require(HostMachine(String(repeating: "04", count: 32)))
+        let parties = #""from":"\#(Self.old)","to":"\#(there.text)","nonce":"\#(nonce)""#
+        let data = #"{\"agent\":\"\#(Self.agent)\",\"text\":\"oi\"}"#
+        let asked: [(HostRequest, String)] = [
+            (stop, #"{"pass":{\#(parties),"allows":"lookAndStop"}}"#),
+            (.say(on: there, agent: Self.agent, text: "oi"), #"{"order":{\#(parties),"action":"message","data":"\#(data)"}}"#),
+            (
+                .forget(gone),
+                #"{"forget":{"at":"\#(there.text)","by":"\#(Self.old)","gone":"\#(gone.text)","bridge":"\#(String(repeating: "cd", count: 32))"}}"#
+            ),
+        ]
+        for (at, one) in asked.enumerated() {
+            let errand = UInt64(at + 1)
+            try await bridge.talk.ask(one.0, as: errand)
+            let what = #"{"confirm":{"bridge":"\#(String(repeating: "ab", count: 16))","what":\#(one.1)}}"#
+            bridge.pipe.say(#"{"asks":{"number":\#(errand),"errand":\#(errand),"what":\#(what)}}"#)
+            await bridge.pipe.waitFor(2 * (at + 1))
+            let said = try #require(bridge.pipe.lines.last)
+            #expect(said.contains(#""bytes":"BQ==""#) == isOurs && said.contains(#""failed""#) != isOurs, "\(said)")
+        }
     }
 
     @Test func theYesToABigTalkNamesItsErrandAndNoneAfterGivingUp() async throws {

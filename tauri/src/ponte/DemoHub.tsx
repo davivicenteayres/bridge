@@ -1,3 +1,4 @@
+import { awakeNote } from "../host/awake.ts";
 import { useEffect, useState } from "react";
 import { computerName } from "../computer.ts";
 import { demo } from "../demo.ts";
@@ -54,6 +55,8 @@ const hubWords = [
   "hubHomeForget",
   "hubHomeOff",
   "hubStopped",
+  "hubNew",
+  "hubAwake",
   "startAgain",
   "startAgainAll",
   "startAgainServer",
@@ -218,7 +221,8 @@ export function DemoHub({
       : twin
         ? [same, server]
         : [word === "hubStopped" ? copied : server];
-  const computers = forgets ? [] : rest;
+  const isNew = word === "hubNew";
+  const computers = forgets || isNew ? [] : rest;
   const inTheAccount =
     word === "hubFull"
       ? [
@@ -293,8 +297,10 @@ export function DemoHub({
         demo={demo}
         asks={asks}
         isAway={showsAway}
-        isHomeClosed={isHomeOff}
+        isHomeClosed={isHomeOff || isNew}
+        isAlone={isNew}
         keepsMine={showsAway}
+        awake={awakeNote(word === "hubAwake" ? 2 : 0, "pluggedIn")}
         others={otherPlaces(
           spokesOf(null, { ...view, computers, paths, standing }),
           view.lists,
@@ -319,7 +325,7 @@ export function DemoHub({
               spokes={withTies(
                 asOne(
                   spokesOf(
-                    isHomeOff ? null : isAway ? { ...home, ...away } : home,
+                    isHomeOff || isNew ? null : isAway ? { ...home, ...away } : home,
                     { ...view, computers, paths: word === "hubBig" ? slowPaths : paths, standing },
                     inTheAccount,
                   ),

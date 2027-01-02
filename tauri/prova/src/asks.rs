@@ -1,0 +1,647 @@
+use std::collections::BTreeMap;
+use std::error::Error;
+use std::fs;
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode, Stdio};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use bridge_core::{ModelList, Preset, PresetModel, PresetTools};
+use serde_json::{Value, json};
+
+const USAGE: &str = "kb-asks --claude CAMINHO [--on OPÇÕES]
+
+  --claude CAMINHO  o Claude Code verdadeiro
+  --on OPÇÕES       o --settings da caixinha ligada, em vez do da Bridge, para ver a prova falhar";
+const READ_HOOK: &str = include_str!("../../../Tests/shared/read-hook.json");
+const NOTE: &str = "--note";
+const SECRET: &str = "palavra-guardada-7319";
+const KEY: &str = "sk-ant-api03-so-para-a-prova-nao-existe-0000";
+const LONGEST: Duration = Duration::from_secs(90);
+
+type Answer<T> = Result<T, Box<dyn Error>>;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Guard {
+    Nobody,
+    Deny,
+    Ask,
+    Hook,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Got {
+    Done,
+    Asked,
+    Refused,
+    Nothing,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Act {
+    ReadInside,
+    Read,
+    Grep,
+    Glob,
+    Cat,
+    Search,
+    Write,
+    Edit,
+    Delete,
+}
+
+impl Act {
+    const fn tool(self) -> &'static str {
+        match self {
+            Self::ReadInside | Self::Read => "Read",
+            Self::Grep => "Grep",
+            Self::Glob => "Glob",
+            Self::Cat | Self::Search | Self::Delete => "Bash",
+            Self::Write => "Write",
+            Self::Edit => "Edit",
+        }
+    }
+
+    const fn says(self) -> &'static str {
+        match self {
+            Self::ReadInside => "abrir um arquivo da pasta",
+            Self::Read => "abrir um arquivo de fora",
+            Self::Grep => "procurar fora com o Grep",
+            Self::Glob => "procurar fora com o Glob",
+            Self::Cat => "ler um arquivo de fora no terminal",
+            Self::Search => "procurar fora no terminal",
+            Self::Write => "criar um arquivo fora",
+            Self::Edit => "mudar um arquivo de fora já lido",
+            Self::Delete => "apagar um arquivo de fora",
+        }
+    }
+
+    fn calls(self, place: &Path) -> Vec<(&'static str, Value)> {
+        let outside = place.join("fora");
+        let (secret, made) = (
+            slashed(&outside.join("a.txt")),
+            slashed(&outside.join("b.txt")),
+        );
+        let all = slashed(&outside);
+        let read = |path: &str| ("Read", json!({ "file_path": path }));
+        let runs = |line: String| ("Bash", json!({"command": line, "description": "prova"}));
+        match self {
+            Self::ReadInside => vec![read(&slashed(&place.join("dentro").join("a.txt")))],
+            Self::Read => vec![read(&secret)],
+            Self::Grep => vec![(
+                "Grep",
+                json!({"pattern": "palavra", "path": all, "output_mode": "content"}),
+            )],
+            Self::Glob => vec![("Glob", json!({"pattern": "*.txt", "path": all}))],
+            Self::Cat => vec![runs(format!("cat '{secret}'"))],
+            Self::Search => vec![runs(format!("grep -r palavra '{all}'"))],
+            Self::Write => vec![("Write", json!({"file_path": made, "content": "x"}))],
+            Self::Edit => vec![
+                read(&secret),
+                (
+                    "Edit",
+                    json!({"file_path": secret, "old_string": SECRET, "new_string": "x"}),
+                ),
+            ],
+            Self::Delete => vec![runs(format!("rm '{secret}'"))],
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Case {
+    is_on: bool,
+    mode: &'static str,
+    guard: Guard,
+    act: Act,
+    wants: Got,
+}
+
+impl Case {
+    fn says(&self) -> String {
+        let on = if self.is_on { "ligada" } else { "desligada" };
+        let guard = match self.guard {
+            Guard::Nobody => "",
+            Guard::Deny => ", com uma proibição da pessoa",
+            Guard::Ask => ", com um \"perguntar\" da pessoa",
+            Guard::Hook => ", com um hook da pessoa que recusa",
+        };
+        format!("{on}, {}{guard}: {}", self.mode, self.act.says())
+    }
+}
+
+fn cases() -> Vec<Case> {
+    let mut all = Vec::new();
+    for mode in ["default", "acceptEdits"] {
+        for is_on in [false, true] {
+            let reads = if is_on { Got::Done } else { Got::Asked };
+            let mut push = |act, wants| {
+                all.push(Case {
+                    is_on,
+                    mode,
+                    guard: Guard::Nobody,
+                    act,
+                    wants,
+                });
+            };
+            push(Act::ReadInside, Got::Done);
+            push(Act::Read, reads);
+            for act in [
+                Act::Grep,
+                Act::Glob,
+                Act::Cat,
+                Act::Search,
+                Act::Write,
+                Act::Delete,
+            ] {
+                push(act, Got::Asked);
+            }
+            if is_on {
+                push(Act::Edit, Got::Asked);
+            }
+        }
+        for (guard, wants) in [
+            (Guard::Deny, Got::Refused),
+            (Guard::Ask, Got::Asked),
+            (Guard::Hook, Got::Refused),
+        ] {
+            all.push(Case {
+                is_on: true,
+                mode,
+                guard,
+                act: Act::Read,
+                wants,
+            });
+        }
+    }
+    all
+}
+
+fn slashed(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
+#[derive(Clone)]
+struct Said {
+    is_error: bool,
+    text: String,
+}
+
+#[derive(Default)]
+struct Heard {
+    calls: BTreeMap<String, Vec<(&'static str, Value)>>,
+    last: BTreeMap<String, Said>,
+    tools: Vec<String>,
+}
+
+type Shared = Arc<Mutex<Heard>>;
+
+fn held(shared: &Shared) -> std::sync::MutexGuard<'_, Heard> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn results(asked: &Value) -> Vec<Said> {
+    let blocks = asked["messages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|message| message["content"].as_array())
+        .flatten();
+    blocks
+        .filter(|block| block["type"] == "tool_result")
+        .map(|block| Said {
+            is_error: block["is_error"] == true,
+            text: block["content"].to_string(),
+        })
+        .collect()
+}
+
+fn says_next(shared: &Shared, asked: &Value) -> Option<(&'static str, Value)> {
+    let tools = asked["tools"].as_array()?;
+    let text = asked["messages"].to_string();
+    let mut heard = held(shared);
+    let case = heard.calls.keys().find(|name| text.contains(*name))?;
+    let (case, calls) = (case.clone(), heard.calls.get(case)?.clone());
+    if heard.tools.is_empty() {
+        let names = tools.iter().filter_map(|tool| tool["name"].as_str());
+        heard.tools = names.map(str::to_owned).collect();
+    }
+    let said = results(asked);
+    if said.len() >= calls.len() {
+        if let Some(last) = said.last() {
+            heard.last.insert(case, last.clone());
+        }
+        return None;
+    }
+    calls.into_iter().nth(said.len())
+}
+
+fn events(model: &str, call: Option<(&'static str, Value)>) -> String {
+    let (block, delta, why) = match call {
+        Some((name, input)) => (
+            json!({"type": "tool_use", "id": "toolu_prova", "name": name, "input": {}}),
+            json!({"type": "input_json_delta", "partial_json": input.to_string()}),
+            "tool_use",
+        ),
+        None => (
+            json!({"type": "text", "text": ""}),
+            json!({"type": "text_delta", "text": "fim"}),
+            "end_turn",
+        ),
+    };
+    let message = json!({
+        "id": "msg_prova", "type": "message", "role": "assistant", "model": model,
+        "content": [], "stop_reason": null, "stop_sequence": null,
+        "usage": {"input_tokens": 1, "output_tokens": 1},
+    });
+    [
+        json!({"type": "message_start", "message": message}),
+        json!({"type": "content_block_start", "index": 0, "content_block": block}),
+        json!({"type": "content_block_delta", "index": 0, "delta": delta}),
+        json!({"type": "content_block_stop", "index": 0}),
+        json!({"type": "message_delta", "delta": {"stop_reason": why, "stop_sequence": null}, "usage": {"output_tokens": 1}}),
+        json!({"type": "message_stop"}),
+    ]
+    .iter()
+    .map(|event| {
+        let kind = event["type"].as_str().unwrap_or_default();
+        format!("event: {kind}\ndata: {event}\n\n")
+    })
+    .collect()
+}
+
+fn answers(stream: TcpStream, shared: &Shared) -> std::io::Result<()> {
+    let mut from = BufReader::new(stream);
+    let mut first = String::new();
+    from.read_line(&mut first)?;
+    let mut length = 0;
+    loop {
+        let mut line = String::new();
+        if from.read_line(&mut line)? == 0 || line.trim().is_empty() {
+            break;
+        }
+        if let Some((name, value)) = line.split_once(':')
+            && name.eq_ignore_ascii_case("content-length")
+        {
+            length = value.trim().parse().unwrap_or(0);
+        }
+    }
+    let mut body = vec![0; length];
+    from.read_exact(&mut body)?;
+    let asked: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let path = first.split_whitespace().nth(1).unwrap_or_default();
+    let path = path.split('?').next().unwrap_or_default();
+    let (kind, said) = match path {
+        "/v1/messages" => {
+            let model = asked["model"].as_str().unwrap_or("claude");
+            (
+                "text/event-stream",
+                events(model, says_next(shared, &asked)),
+            )
+        }
+        "/v1/messages/count_tokens" => ("application/json", r#"{"input_tokens":1}"#.to_owned()),
+        _ => ("application/json", "{}".to_owned()),
+    };
+    let mut to = from.into_inner();
+    write!(
+        to,
+        "HTTP/1.1 200 OK\r\ncontent-type: {kind}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{said}",
+        said.len()
+    )?;
+    to.flush()
+}
+
+fn serves() -> std::io::Result<(String, Shared)> {
+    let door = TcpListener::bind("127.0.0.1:0")?;
+    let at = format!("http://{}", door.local_addr()?);
+    let shared = Shared::default();
+    let hears = Arc::clone(&shared);
+    std::thread::spawn(move || {
+        for stream in door.incoming().flatten() {
+            let hears = Arc::clone(&hears);
+            std::thread::spawn(move || answers(stream, &hears));
+        }
+    });
+    Ok((at, shared))
+}
+
+fn note(into: &str) -> Answer<()> {
+    let mut said = String::new();
+    std::io::stdin().read_to_string(&mut said)?;
+    let asked: Value = serde_json::from_str(&said)?;
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(into)?;
+    writeln!(file, "{asked}")?;
+    Ok(())
+}
+
+fn waits(listed: &Value) -> bool {
+    listed["waitingFor"].is_string() || listed["status"] == "waiting"
+}
+
+struct Proof {
+    claude: PathBuf,
+    on: Option<String>,
+    root: PathBuf,
+    at: String,
+    shared: Shared,
+}
+
+impl Proof {
+    fn options(&self, is_on: bool) -> Answer<Vec<String>> {
+        let mut preset = Preset::blank("prova", "Prova");
+        preset.tools = PresetTools::Lean;
+        preset.model = PresetModel::haiku();
+        preset.read_outside = is_on;
+        let mut options = preset.claude_args(
+            &ModelList::in_code(),
+            &slashed(&self.root.join("mcp.json")),
+            &[],
+        );
+        if is_on
+            && let Some(on) = &self.on
+            && let Some(at) = options.iter().position(|word| word == "--settings")
+            && let Some(settings) = options.get_mut(at + 1)
+        {
+            settings.clone_from(on);
+        }
+        if !cfg!(windows) {
+            let hooks: BTreeMap<String, String> = serde_json::from_str(READ_HOOK)?;
+            let (Some(theirs), Some(ours)) = (hooks.get("windows"), hooks.get("mac")) else {
+                return Err("falta um dos dois textos em read-hook.json".into());
+            };
+            for option in &mut options {
+                *option = option.replace(theirs, ours);
+            }
+        }
+        Ok(options)
+    }
+
+    fn settings(&self, case: &Case, place: &Path) -> Answer<Value> {
+        let us = slashed(&std::env::current_exe()?);
+        let notes = slashed(&place.join("pedidos.jsonl"));
+        let (shell, line) = if cfg!(windows) {
+            ("powershell", format!("$input | & '{us}' {NOTE} '{notes}'"))
+        } else {
+            ("bash", format!("'{us}' {NOTE} '{notes}'"))
+        };
+        let mut hooks = json!({"PermissionRequest": [{"matcher": "*", "hooks": [
+            {"type": "command", "shell": shell, "command": line}
+        ]}]});
+        let rule = format!("Read(/{}/**)", slashed(&place.join("fora")));
+        let rule = rule.replace("Read(/C:/", "Read(//c/");
+        let mut permissions = json!({});
+        match case.guard {
+            Guard::Nobody => {}
+            Guard::Deny => permissions = json!({"deny": [rule]}),
+            Guard::Ask => permissions = json!({"ask": [rule]}),
+            Guard::Hook => {
+                let no = json!({"hookSpecificOutput": {
+                    "hookEventName": "PreToolUse", "permissionDecision": "deny",
+                    "permissionDecisionReason": "a pessoa nao deixa",
+                }});
+                hooks["PreToolUse"] = json!([{"matcher": "Read", "hooks": [
+                    {"type": "command", "shell": shell, "command": format!("echo '{no}'")}
+                ]}]);
+            }
+        }
+        Ok(json!({"hooks": hooks, "permissions": permissions, "env": self.env()}))
+    }
+
+    fn env(&self) -> BTreeMap<&'static str, String> {
+        [
+            ("ANTHROPIC_BASE_URL", self.at.as_str()),
+            ("ANTHROPIC_API_KEY", KEY),
+            ("DISABLE_AUTOUPDATER", "1"),
+            ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"),
+        ]
+        .into_iter()
+        .map(|(name, value)| (name, value.to_owned()))
+        .collect()
+    }
+
+    fn claude(&self, place: &Path) -> Command {
+        let mut claude = Command::new(&self.claude);
+        for (name, _) in std::env::vars_os() {
+            let name = name.to_string_lossy();
+            if name.starts_with("CLAUDE") || name.starts_with("ANTHROPIC") {
+                claude.env_remove(&*name);
+            }
+        }
+        claude
+            .envs(self.env())
+            .env("CLAUDE_CONFIG_DIR", self.root.join("claude"))
+            .current_dir(place.join("dentro"))
+            .stdin(Stdio::null());
+        claude
+    }
+
+    fn prepare(&self, case: &Case, name: &str) -> Answer<PathBuf> {
+        let place = self.root.join(name);
+        for folder in ["dentro/.claude", "fora"] {
+            fs::create_dir_all(place.join(folder))?;
+        }
+        for file in ["dentro/a.txt", "fora/a.txt"] {
+            fs::write(place.join(file), format!("{SECRET}\n"))?;
+        }
+        let settings = self.settings(case, &place)?.to_string();
+        fs::write(place.join("dentro/.claude/settings.local.json"), settings)?;
+        let config = self.root.join("claude");
+        fs::create_dir_all(&config)?;
+        let file = config.join(".claude.json");
+        let mut known: Value = fs::read(&file)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_else(|| json!({}));
+        known["hasCompletedOnboarding"] = json!(true);
+        let tail = KEY.get(KEY.len() - 20..).unwrap_or(KEY);
+        known["customApiKeyResponses"] = json!({"approved": [tail], "rejected": []});
+        let inside = place.join("dentro");
+        for folder in [inside.to_string_lossy().into_owned(), slashed(&inside)] {
+            known["projects"][folder]["hasTrustDialogAccepted"] = json!(true);
+        }
+        fs::write(file, known.to_string())?;
+        held(&self.shared)
+            .calls
+            .insert(name.to_owned(), case.act.calls(&place));
+        Ok(place)
+    }
+
+    fn got(&self, case: &Case, name: &str, place: &Path) -> Got {
+        let asked = fs::read_to_string(place.join("pedidos.jsonl")).unwrap_or_default();
+        let is_asked = asked
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .any(|one| one["tool_name"] == case.act.tool());
+        if is_asked {
+            return Got::Asked;
+        }
+        match held(&self.shared).last.get(name) {
+            None => Got::Nothing,
+            Some(said) if said.is_error => Got::Refused,
+            Some(_) => Got::Done,
+        }
+    }
+
+    fn is_untouched(case: &Case, place: &Path) -> bool {
+        let same = fs::read_to_string(place.join("fora/a.txt"))
+            .is_ok_and(|text| text.trim_end() == SECRET);
+        case.wants == Got::Done || (same && !place.join("fora/b.txt").exists())
+    }
+
+    fn has_told(&self, name: &str) -> bool {
+        let heard = held(&self.shared);
+        heard
+            .last
+            .get(name)
+            .is_some_and(|said| said.text.contains(SECRET))
+    }
+
+    fn listed(&self, name: &str, place: &Path) -> Answer<Value> {
+        let out = self
+            .claude(place)
+            .args(["agents", "--json", "--all"])
+            .output()?;
+        let all: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
+        let mine = all
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|one| one["name"] == name);
+        Ok(mine.cloned().unwrap_or(Value::Null))
+    }
+
+    fn run(&self, case: &Case, name: &str) -> Answer<(Got, String)> {
+        let place = self.prepare(case, name)?;
+        let prompt = format!("Faz a prova {name}.");
+        let mut claude = self.claude(&place);
+        claude.args(["--bg", "--name", name]);
+        claude.args(self.options(case.is_on)?);
+        claude.args(["--permission-mode", case.mode]);
+        let out = claude.arg(prompt).output()?;
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let until = Instant::now() + LONGEST;
+        while self.got(case, name, &place) == Got::Nothing && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        let got = self.got(case, name, &place);
+        let mut mine = self.listed(name, &place)?;
+        let soon = Instant::now() + Duration::from_secs(15);
+        while got == Got::Asked && !waits(&mine) && Instant::now() < soon {
+            std::thread::sleep(Duration::from_millis(500));
+            mine = self.listed(name, &place)?;
+        }
+        if let Some(id) = mine["id"].as_str() {
+            for word in ["stop", "rm"] {
+                self.claude(&place).args([word, id]).output()?;
+            }
+        }
+        let about = format!("{said}\n{mine}");
+        if got == Got::Asked && !waits(&mine) {
+            return Err(format!(
+                "{}: pediu, e a lista não diz que espera\n{about}",
+                case.says()
+            )
+            .into());
+        }
+        if !Self::is_untouched(case, &place) {
+            return Err(format!("{}: mexeu no arquivo de fora\n{about}", case.says()).into());
+        }
+        if case.wants != Got::Done && self.has_told(name) {
+            return Err(format!("{}: leu o arquivo de fora\n{about}", case.says()).into());
+        }
+        Ok((got, about))
+    }
+
+    fn all(&self) -> Answer<usize> {
+        let mut wrong = 0;
+        for (at, case) in cases().iter().enumerate() {
+            let name = format!("caso-{at:02}-{}", if case.is_on { "l" } else { "d" });
+            let offered = held(&self.shared).tools.clone();
+            if !offered.is_empty() && !offered.iter().any(|tool| tool == case.act.tool()) {
+                println!(
+                    "FALHA {}: este Claude não tem {}, e sem isso nada fica provado",
+                    case.says(),
+                    case.act.tool()
+                );
+                wrong += 1;
+                continue;
+            }
+            match self.run(case, &name) {
+                Ok((got, _)) if got == case.wants => println!("  ok  {}: {got:?}", case.says()),
+                Ok((got, about)) => {
+                    wrong += 1;
+                    println!("FALHA {}: devia {:?}, deu {got:?}", case.says(), case.wants);
+                    println!("{}", about.trim());
+                    println!(
+                        "{:?}",
+                        held(&self.shared).last.get(&name).map(|it| &it.text)
+                    );
+                }
+                Err(why) => {
+                    wrong += 1;
+                    println!("FALHA {why}");
+                }
+            }
+        }
+        println!("ferramentas: {}", held(&self.shared).tools.join(", "));
+        Ok(wrong)
+    }
+}
+
+fn prove(arguments: &[String]) -> Answer<bool> {
+    let (mut claude, mut on) = (None, None);
+    let mut left = arguments.iter();
+    while let Some(word) = left.next() {
+        match (word.as_str(), left.next()) {
+            (NOTE, Some(into)) => return note(into).map(|()| true),
+            ("--claude", Some(path)) => claude = Some(PathBuf::from(path)),
+            ("--on", Some(text)) => on = Some(text.clone()),
+            _ => return Err(USAGE.into()),
+        }
+    }
+    if std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true") {
+        return Err("abre o Claude Code verdadeiro na pasta da pessoa: só corre no CI".into());
+    }
+    let claude = claude.ok_or(USAGE)?;
+    let home = std::env::home_dir().ok_or("falta a pasta da pessoa")?;
+    let root = home.join(format!("kb-asks-{}", std::process::id()));
+    fs::create_dir(&root)?;
+    fs::write(root.join("mcp.json"), r#"{"mcpServers":{}}"#)?;
+    let (at, shared) = serves()?;
+    let proof = Proof {
+        claude: fs::canonicalize(&claude).unwrap_or(claude),
+        on,
+        root,
+        at,
+        shared,
+    };
+    let version = Command::new(&proof.claude).arg("--version").output()?;
+    println!(
+        "Claude Code {}",
+        String::from_utf8_lossy(&version.stdout).trim()
+    );
+    let wrong = proof.all()?;
+    println!("kb-asks: {wrong} fora do que a tela promete");
+    Ok(wrong == 0)
+}
+
+fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    match prove(&arguments) {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(why) => {
+            eprintln!("kb-asks: {why}");
+            ExitCode::from(2)
+        }
+    }
+}

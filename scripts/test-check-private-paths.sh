@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
-trap 'rm -rf "${work:?}"' EXIT
+trap 'rm -rf "${work:?}"; [ -n "$whole" ] || exit 1' EXIT
 broken=0
 users="Users"
 check() {
@@ -28,3 +29,4 @@ check "x/__pycache__/a.bin: é um arquivo compilado" "a pasta do Python" x/__pyc
 check "a.pyc: é um arquivo compilado" "um .pyc solto" a.pyc "nada\n"
 [ "$broken" = 0 ] || { echo "test-check-private-paths: $broken caso(s) errado(s)." >&2; exit 1; }
 echo "test-check-private-paths: acusa o compilado e o caminho de uma conta verdadeira, também em binários, sem repetir o nome."
+whole=yes
