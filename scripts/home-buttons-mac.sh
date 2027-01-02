@@ -142,6 +142,7 @@ agent=$(session_of on_windows b-1)
 echo dois >"$there/code/side-project/dois.txt"
 git_in "$there/code/side-project" add -A
 git_in "$there/code/side-project" commit -qm "dois, por enviar"
+head=$(git -C "$there/code/side-project" rev-parse HEAD)
 printf '{"side-project": "%s"}' "$here/side-project" >"$data/project-folders.json"
 defaults write "$bundle" aceitaAvisos -bool true
 defaults write "$bundle" ponteAoVivo -bool true
@@ -198,20 +199,19 @@ lives_on on_windows "$agent" || fail "cancelar a confirmação parou o agente"
 [ -z "$(about on_mac "$agent")" ] || fail "o agente veio sem a confirmação da pessoa"
 echo "home-buttons-mac: a confirmação aceite não se prova aqui: a senha desta máquina não é conhecida." >&2
 
-step="mandar pro Windows"
-(cd "$here/side-project" && on_mac --bg --name b-2 "a conversa do Mac [kb:diz feito]" >/dev/null)
-mine=$(session_of on_mac b-2)
-git_in "$here/side-project" pull -q origin main
-echo tres >"$here/side-project/tres.txt"
-git_in "$here/side-project" add -A
-git_in "$here/side-project" commit -qm "três, por enviar"
-press click "Mandar o b-2 pro Windows"
+step="trazer pelo motor da Bridge"
+"$prova" --bring b-1 || fail "o agente não veio"
+until_true lives_on on_mac "$agent" || fail "o agente não vive no Mac"
+gone_from on_windows "$agent" || fail "o agente vive nos dois lados"
+grep -q "a minha conversa" "$(talks_in "$HOME" "$agent")" || fail "a conversa não veio"
+git -C "$here/side-project" cat-file -e "$head" || fail "o commit por enviar não veio"
+
+step="devolver"
+press click "Mandar o b-1 pro Windows"
 press says "1 agente chegou no Windows."
-picture 6-arrived
-until_true lives_on on_windows "$mine" || fail "o agente não chegou ao Windows"
-gone_from on_mac "$mine" || fail "o agente ficou nos dois lados"
-grep -q "a conversa do Mac" "$(talks_in "$there" "$mine")" || fail "a conversa não foi"
-git -C "$there/code/side-project" cat-file -e "$(git -C "$here/side-project" rev-parse HEAD)" || fail "o commit por enviar não foi"
+picture 6-back
+until_true lives_on on_windows "$agent" || fail "o agente não voltou ao Windows"
+gone_from on_mac "$agent" || fail "o agente ficou nos dois lados"
 press click "Ok"
 everything_known
 
@@ -291,4 +291,4 @@ until_true gone_from on_windows "$agent" || fail "Parar mesmo assim não parou o
 press click "Religar o Windows"
 until_true lives_on on_windows "$agent" || fail "o agente parado a meio não voltou"
 everything_known
-echo "home-buttons-mac: no app que se entrega, com um Windows imitado ao fim do ssh, liberar, religar, marcar, mandar, abrir na pasta padrão, parar e tirar da lista fazem o que dizem, e trazer não traz sem a confirmação."
+echo "home-buttons-mac: no app que se entrega, com um Windows imitado ao fim do ssh, liberar, religar, marcar, devolver, abrir na pasta padrão, parar e tirar da lista fazem o que dizem, e trazer não traz sem a confirmação."

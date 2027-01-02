@@ -302,6 +302,7 @@ func prove(_ world: World) async -> Bool {
 
 setvbuf(stdout, nil, _IOLBF, 0)
 if CommandLine.arguments.dropFirst().first == "--windows-door" { exit(await WindowsDoor.open(Array(CommandLine.arguments.dropFirst(2)))) }
+if CommandLine.arguments.dropFirst().first == "--bring" { exit(await BringForProof.run(CommandLine.arguments.dropFirst(2).first)) }
 do {
     let world = try World(try Asked(Array(CommandLine.arguments.dropFirst())))
     exit(await prove(world) ? 0 : 1)
