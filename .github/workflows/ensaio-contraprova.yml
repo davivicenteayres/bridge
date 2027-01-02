@@ -153,3 +153,18 @@ jobs:
           path: build/prints
           if-no-files-found: ignore
           retention-days: 2
+  suite:
+    needs: monta
+    if: ${{ !cancelled() }}
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/ci-toolchain.sh
+      - run: swift test
+      - run: cd tauri && rustup toolchain install && cargo test --locked -p bridge-host --lib hands
+        if: ${{ !cancelled() }}
