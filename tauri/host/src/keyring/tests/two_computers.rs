@@ -40,7 +40,7 @@ pub(super) struct Place {
     programs: Programs,
 }
 
-struct Typed {
+pub(super) struct Typed {
     place: Place,
     program: Child,
     keyboard: ChildStdin,
@@ -198,6 +198,62 @@ impl Place {
         String::from_utf8(said.stdout).unwrap()
     }
 
+    pub(super) fn at_the_window(
+        &self,
+        script: &str,
+        words: &[&str],
+        mut meanwhile: impl FnMut(&Path),
+    ) {
+        let window = self.root.join("window");
+        self.makes(&window.join("asks"));
+        let home = &self.programs.windows.as_ref().unwrap().folder;
+        let (beside, _) = home.rsplit_once('\\').unwrap();
+        let steps = self.root.join("../window/shots").join(script);
+        let steps = steps.with_extension("txt");
+        std::fs::create_dir_all(steps.parent().unwrap()).unwrap();
+        let writes = std::fs::File::create(&steps).unwrap();
+        let mut shows = Command::new(given("KB_TWO_SHELL"))
+            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+            .arg(format!("{beside}\\window\\{script}"))
+            .args(words)
+            .stdin(Stdio::null())
+            .stderr(writes.try_clone().unwrap())
+            .stdout(writes)
+            .spawn()
+            .unwrap();
+        let until = Instant::now() + UNTIL_THE_WINDOW_SHOWS;
+        let has_shown = loop {
+            for ask in std::fs::read_dir(window.join("asks")).unwrap() {
+                let ask = ask.unwrap().path();
+                if ask.extension().is_none_or(|it| it != "ask") {
+                    continue;
+                }
+                let line: Value = serde_json::from_slice(&std::fs::read(&ask).unwrap()).unwrap();
+                let answer = self.bridge.answers(&line).unwrap();
+                std::fs::remove_file(&ask).unwrap();
+                let part = ask.with_extension("answer");
+                std::fs::write(&part, format!("{answer}\n")).unwrap();
+                std::fs::rename(part, ask.with_extension("said")).unwrap();
+            }
+            meanwhile(&window);
+            if let Some(ended) = shows.try_wait().unwrap() {
+                break ended.success();
+            }
+            if Instant::now() > until {
+                shows.kill().unwrap();
+                break false;
+            }
+            std::thread::sleep(Duration::from_millis(30));
+        };
+        let said = String::from_utf8_lossy(&std::fs::read(&steps).unwrap()).into_owned();
+        assert!(has_shown, "the window did not show it:\n{said}");
+        println!("{said}");
+    }
+
+    pub(super) fn declines(&self, does: bool) {
+        self.bridge.chip.lock().unwrap().declines = does;
+    }
+
     fn copied(&self, name: &'static str) -> Self {
         let root = self.root.with_file_name(name);
         let copy = Command::new("cp")
@@ -330,7 +386,7 @@ impl Place {
 }
 
 impl Typed {
-    fn at(place: Place, words: &[&str]) -> Self {
+    pub(super) fn at(place: Place, words: &[&str]) -> Self {
         let host = &place.programs.host;
         let mut program = place.runs(host, words, &place.sets(), &place.root);
         program
@@ -360,7 +416,7 @@ impl Typed {
         }
     }
 
-    fn shows(&self, what: &str) -> String {
+    pub(super) fn shows(&self, what: &str) -> String {
         let until = Instant::now() + PATIENCE;
         loop {
             let said = self.said.lock().unwrap().clone();
@@ -372,18 +428,31 @@ impl Typed {
         }
     }
 
-    fn types(&mut self, line: &str) {
+    pub(super) fn types(&mut self, line: &str) {
         writeln!(self.keyboard, "{line}").unwrap();
     }
 
-    fn ends(mut self) -> Place {
+    pub(super) fn ends(mut self) -> Place {
         assert!(self.program.wait().unwrap().success());
         self.place
     }
 
-    fn closes(mut self) {
+    pub(super) fn root(&self) -> &Path {
+        &self.place.root
+    }
+
+    pub(super) fn has_said(&self) -> String {
+        self.said.lock().unwrap().clone()
+    }
+
+    pub(super) fn is_cut(mut self) -> Place {
         self.program.kill().unwrap();
         self.program.wait().unwrap();
+        self.place
+    }
+
+    fn closes(self) {
+        self.is_cut();
     }
 }
 
@@ -537,7 +606,7 @@ impl Computer {
         assert_eq!(ended["entered"]["name"], "pessoa", "{ended}");
     }
 
-    fn closes(mut self) -> Place {
+    pub(super) fn closes(mut self) -> Place {
         let keeps_none = Command::new("true")
             .stdin(Stdio::piped())
             .spawn()
@@ -555,52 +624,13 @@ impl Computer {
 
     pub(super) fn shows_in_the_window(self, other: Self, name: &str, agent: &str) -> [Self; 2] {
         let (place, mut other) = (self.closes(), Some(other));
-        let window = place.root.join("window");
-        place.makes(&window.join("asks"));
-        let script = place
-            .sees(&window)
-            .replace("home\\window", "window\\ponte-windows.ps1");
-        let steps = place.root.join("../window/shots/steps.txt");
-        std::fs::create_dir_all(steps.parent().unwrap()).unwrap();
-        let writes = std::fs::File::create(&steps).unwrap();
-        let mut shows = Command::new(given("KB_TWO_SHELL"))
-            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", &script])
-            .args(["-Linux", name, "-Agent", agent])
-            .stdin(Stdio::null())
-            .stderr(writes.try_clone().unwrap())
-            .stdout(writes)
-            .spawn()
-            .unwrap();
         let mut closed = None;
-        let until = Instant::now() + UNTIL_THE_WINDOW_SHOWS;
-        let has_shown = loop {
-            for ask in std::fs::read_dir(window.join("asks")).unwrap() {
-                let ask = ask.unwrap().path();
-                if ask.extension().is_none_or(|it| it != "ask") {
-                    continue;
-                }
-                let line: Value = serde_json::from_slice(&std::fs::read(&ask).unwrap()).unwrap();
-                let answer = place.bridge.answers(&line).unwrap();
-                std::fs::remove_file(&ask).unwrap();
-                let part = ask.with_extension("answer");
-                std::fs::write(&part, format!("{answer}\n")).unwrap();
-                std::fs::rename(part, ask.with_extension("said")).unwrap();
-            }
+        let words = ["-Linux", name, "-Agent", agent];
+        place.at_the_window("ponte-windows.ps1", &words, |window| {
             if closed.is_none() && window.join("seen").exists() {
                 closed = other.take().map(Self::closes);
             }
-            if let Some(ended) = shows.try_wait().unwrap() {
-                break ended.success();
-            }
-            if Instant::now() > until {
-                shows.kill().unwrap();
-                break false;
-            }
-            std::thread::sleep(Duration::from_millis(30));
-        };
-        let said = String::from_utf8_lossy(&std::fs::read(&steps).unwrap()).into_owned();
-        assert!(has_shown, "the window did not show it:\n{said}");
-        println!("{said}");
+        });
         [place.opens(), closed.unwrap().opens()]
     }
 
@@ -657,7 +687,7 @@ impl Computer {
     }
 
     pub(super) fn declines(&self, does: bool) {
-        self.place.bridge.chip.lock().unwrap().declines = does;
+        self.place.declines(does);
     }
 
     pub(super) fn is_held_until_the_person_says_yes(&mut self, other: &str) {

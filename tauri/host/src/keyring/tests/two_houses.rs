@@ -22,7 +22,7 @@ fn relayed() -> u64 {
     said.trim().parse().unwrap()
 }
 
-fn the_windows() -> Place {
+pub(super) fn the_windows(name: &'static str, home: &str) -> Place {
     let folder = given("KB_TWO_WINDOWS");
     let seen = given("KB_TWO_WINDOWS_SEEN").to_str().unwrap().to_owned();
     let programs = Programs {
@@ -31,20 +31,20 @@ fn the_windows() -> Place {
         windows: Some(Windows {
             opener: folder.join("bin/person.exe"),
             killer: PathBuf::from("/mnt/c/Windows/System32/taskkill.exe"),
-            folder: format!("{seen}\\home"),
+            folder: format!("{seen}\\{home}"),
         }),
     };
-    Place::with("windows", folder.join("home"), true, programs)
+    Place::with(name, folder.join(home), true, programs)
 }
 
-fn the_linux() -> Place {
+pub(super) fn the_linux(name: &'static str) -> Place {
     let programs = Programs {
         host: given("KB_REAL_HOST"),
         claude: given("KB_FAKE_CLAUDE"),
         windows: None,
     };
-    let folder = given("KB_TWO_FOLDER").join("linux");
-    Place::with("linux", folder, false, programs)
+    let folder = given("KB_TWO_FOLDER").join(name);
+    Place::with(name, folder, false, programs)
 }
 
 fn heavy(seed: u32) -> Vec<u8> {
@@ -142,7 +142,7 @@ fn only_goes_by_the_relay(home: &mut Computer, on: &str) {
 #[test]
 #[ignore = "opens a real Windows program and a real Linux one in two networks: only the CI runs it"]
 fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets() {
-    let (home, server) = (the_windows(), the_linux());
+    let (home, server) = (the_windows("windows", "home"), the_linux("linux"));
     let (mut home, mut server) = (home.opens(), server.opens());
 
     step("entrar na mesma conta, e um número errado não junta");
