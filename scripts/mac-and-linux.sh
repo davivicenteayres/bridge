@@ -15,7 +15,7 @@ stop() {
   [ ! -s qemu.pid ] || sudo kill "$(sudo cat qemu.pid)" 2>/dev/null || true
   sudo pfctl -q -d 2>/dev/null || true
 }
-trap 'stop; [ -n "$whole" ] || exit 1' EXIT
+trap 'mkdir -p "$GITHUB_WORKSPACE/watch"; cp -R "$place/watch/." mac-watch.txt "$GITHUB_WORKSPACE/watch/" || true; stop; [ -n "$whole" ] || exit 1' EXIT
 fail() {
   echo "mac-and-linux: $1" >&2
   tail -n 12 serial.log qemu.log sshd.log trust.log >&2 || true
@@ -99,6 +99,16 @@ echo "10.88.0.1 bridge.internal" | sudo tee -a /etc/hosts >/dev/null
   until [ -s "$place/root.crt" ]; do sleep 0.5; done
   sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$place/root.crt" && echo yes >"$place/trusted"
 ) >trust.log 2>&1 &
+(
+  until [ -s "$place/watch/start" ]; do sleep 1; done
+  for _ in {1..40}; do
+    date +%s
+    uptime
+    sudo pfctl -s state 2>/dev/null | grep -i udp || true
+    ps -Ao %cpu,comm -r | head -6
+    sleep 5
+  done
+) >mac-watch.txt 2>&1 &
 in_linux "sudo bash $place/linux/mac-and-linux-inside.sh $breaks" || fail "a prova falhou"
 step "acabou"
 whole=yes
