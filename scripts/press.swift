@@ -52,7 +52,8 @@ func key(_ code: CGKeyCode, typing text: String) {
 }
 
 let arguments = CommandLine.arguments
-let usage = "uso: press PID click NOME | chosen NOME | says TEXTO | gone TEXTO | type CAMPO TEXTO | keeps CAMPO TEXTO | write TEXTO | turn NOME on|off | slide TEXTO | pick CAMPO OPCAO"
+let usage =
+    "uso: press PID click NOME [JANELA] | chosen NOME | says TEXTO | gone TEXTO | type CAMPO TEXTO | keeps CAMPO TEXTO | write TEXTO | turn NOME on|off | slide TEXTO | pick CAMPO OPCAO"
 guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" else {
     stop("carrega em botões e escreve no teclado de quem estiver aqui: só corre no CI.")
 }
@@ -75,7 +76,12 @@ func isNamed(_ element: AXUIElement, _ name: String) -> Bool {
     words(element).contains { name.hasSuffix("*") ? $0.hasPrefix(name.dropLast()) : $0 == name }
 }
 
+func windows(saying text: String) -> [AXUIElement] {
+    shown().filter { role($0) == kAXWindowRole }.map { all($0) }.filter { $0.contains { words($0).contains { $0.contains(text) } } }.flatMap { $0 }
+}
+
 func inFront() -> [AXUIElement] {
+    if arguments.count == 5 { return windows(saying: arguments[4]) }
     let tree = shown()
     if let box = tree.last(where: { role($0) == kAXWindowRole && read($0, kAXSubroleAttribute) as? String == kAXDialogSubrole }) { return all(box) }
     return tree.last { role($0) == kAXSheetRole }.map { all($0) } ?? tree
