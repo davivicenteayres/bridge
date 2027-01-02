@@ -277,7 +277,7 @@ struct ParkRunPanel: View {
                     icon(row.state).frame(width: 18)
                     Text(row.tab).bold().frame(width: 70, alignment: .leading)
                     Text(row.project).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).frame(width: 150, alignment: .leading)
-                    Text(label(row.state)).scaledFont(.callout).foregroundStyle(row.isProblem ? AnyShapeStyle(.decideText) : AnyShapeStyle(.secondary))
+                    Text(label(row.state)).scaledFont(.callout).foregroundStyle(row.needsThePerson ? AnyShapeStyle(.decideText) : AnyShapeStyle(.secondary))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -291,6 +291,7 @@ struct ParkRunPanel: View {
         case .working: ProgressView().controlSize(.mini)
         case .parked, .parkedButMayWake: Image(systemName: "parkingsign.circle.fill").foregroundStyle(.blue)
         case .resumed: Image(systemName: "checkmark.circle.fill").foregroundStyle(.live)
+        case .resumedButNeeds: Image(systemName: "questionmark.circle.fill").foregroundStyle(.decide)
         case .problem: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.decide)
         }
     }
@@ -309,7 +310,12 @@ struct ParkRunPanel: View {
 }
 
 private extension ParkRunState.Row {
-    var isProblem: Bool { if case .problem = state { true } else { false } }
+    var needsThePerson: Bool {
+        switch state {
+        case .problem, .resumedButNeeds: true
+        case .waiting, .working, .parked, .parkedButMayWake, .resumed: false
+        }
+    }
 
     var isDone: Bool {
         switch state {
