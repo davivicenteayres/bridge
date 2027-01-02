@@ -630,6 +630,21 @@ func position(_ log: [String], _ prefix: String) -> Int {
         #expect(try store.load() == nil)
     }
 
+    @Test func whoWasParkedWhileAskingComesBackWithoutAWord() async throws {
+        var (works, asks) = (SimSession.alive("aa11aa11", "b1"), SimSession.alive("bb22bb22", "b2"))
+        works.last = LastMoment(state: "working", tempo: "idle")
+        asks.last = LastMoment(state: "working", tempo: "blocked", needs: "answer: Qual?")
+        let sim = WindowsSim(sessions: [works, asks])
+        let store = try tempParkedStore()
+        _ = await collect(sim.bridge(store: store).switchMode(to: .game(now: true)))
+        #expect(try store.load()?.sessions.map(\.left) == [.going, .asking])
+        let events = await collect(sim.bridge(store: store).switchMode(to: .code))
+        guard case .warning(let why)? = finalStates(events)[.resumeSessions] else { Issue.record("should warn"); return }
+        #expect(why.contains("O agente b2 voltou a rodar, mas o Claude Code não repete a pergunta") && !why.contains("b1"))
+        let spoken = sim.log.filter { $0.hasPrefix("claude --resume") }.map { $0.contains(ModeRun.resumeOpening) }
+        #expect(spoken == [true, false])
+    }
+
     @Test func turningEveryoneBackOnRightAfterTheFallWaitsOnceForAll() async throws {
         let falling = ["ab01ab01", "ab02ab02", "ab03ab03"].map {
             SimSession(shortID: $0, name: $0, cwd: #"C:\Users\dev\code\web"#, state: "blocked", alive: false)
