@@ -1,3 +1,5 @@
+mod talks;
+
 use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -7,10 +9,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use talks::conversation_folder;
+
 const HOME: &str = "KB_FAKE_CLAUDE_HOME";
 const VERSION: &str = "KB_FAKE_CLAUDE_VERSION";
 const ONLY_MODE: &str = "KB_FAKE_CLAUDE_ONLY_MODE";
 const LIVES: &str = "KB_FAKE_CLAUDE_LIVES";
+const MAY_TURN_OFF: &str = "KB_FAKE_CLAUDE_MAY_TURN_OFF";
 const FIRST_NEED: &str = "send a prompt to start";
 const TAKES_A_VALUE: [&str; 11] = [
     "--name",
@@ -121,18 +126,6 @@ fn asked(arguments: &[String]) -> Asked {
     }
 }
 
-fn conversation_folder(cwd: &str) -> String {
-    cwd.chars()
-        .map(|character| {
-            if character.is_ascii_alphanumeric() {
-                character
-            } else {
-                '-'
-            }
-        })
-        .collect()
-}
-
 fn marks(text: &str) -> Vec<(&str, &str)> {
     text.split("[kb:")
         .skip(1)
@@ -154,6 +147,9 @@ impl Fake {
             ["agents", "--json", ..] => self.list(),
             ["stop", id] => self.stop(id),
             ["rm", id] => self.remove(id),
+            ["daemon", "stop", "--any"] if std::env::var_os(MAY_TURN_OFF).is_some() => {
+                self.turn_off()
+            }
             ["daemon", ..] => refuse("fake-claude: o serviço do Claude não se desliga numa prova."),
             ["--resume", session, "--bg", ..] => self.wake(session, &arguments[3..]),
             ["--resume", session, "--", text] => self.say(session, text),
@@ -238,6 +234,15 @@ impl Fake {
         "stopped".clone_into(&mut agent.state);
         self.keep(&agent)?;
         Ok(format!("stopped {id}\n"))
+    }
+
+    fn turn_off(&self) -> Answer {
+        for agent in self.agents() {
+            if agent.pid.is_some() && !agent.in_terminal {
+                self.stop(&agent.id)?;
+            }
+        }
+        Ok("daemon stopped\n".to_owned())
     }
 
     fn remove(&self, id: &str) -> Answer {

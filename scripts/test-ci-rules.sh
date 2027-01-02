@@ -3,7 +3,7 @@ set -uo pipefail
 whole=
 cd "$(dirname "$0")/.."
 failed=0
-parts="tauri-build tauri-buttons tauri-checks tauri-english tauri-login tauri-smoke tauri-update tauri-weigh"
+parts="tauri-build tauri-buttons tauri-checks tauri-commands tauri-english tauri-login tauri-smoke tauri-update tauri-weigh"
 needs() {
   jq -n --arg changes "$1" --arg decided "$2" --arg tauri "$3" --arg mac "${4:-success}" --arg prints "${5:-$3}" --arg wants "${6-true}" --arg parts "$parts" '{
     changes: {result: $changes, outputs: ((if $decided == "" then {} else {tauri: $decided} end) + (if $wants == "" then {} else {mac: $wants} end) + {english: "false"})},
@@ -91,7 +91,7 @@ changed false "nenhum arquivo" ""
 changed false "pasta com nome parecido" $'docs/tauri/notas.md\nSources/tauri.swift\nscripts/smoke-app.sh\n'
 changed true "um arquivo do tauri" $'README.md\ntauri/core/src/lib.rs\n'
 changed true "última linha sem fim de linha" 'tauri/package.json'
-for file in .github/workflows/ci.yml scripts/login-windows.ps1 scripts/window-hands.ps1 scripts/first-agent-windows.ps1 scripts/get-caddy.sh scripts/ci-accounts.sh scripts/smoke-tauri.ps1 scripts/test-console-of.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/warm-tauri.ps1 scripts/test-weigh.ps1 \
+for file in .github/workflows/ci.yml scripts/login-windows.ps1 scripts/window-hands.ps1 scripts/buttons-hands.ps1 scripts/buttons-windows.ps1 scripts/commands-windows.ps1 scripts/imitated-hello.sh scripts/first-agent-windows.ps1 scripts/get-caddy.sh scripts/ci-accounts.sh scripts/smoke-tauri.ps1 scripts/test-console-of.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/warm-tauri.ps1 scripts/test-weigh.ps1 \
   scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/erase-windows.ps1 scripts/english-windows.ps1 scripts/find-portuguese.py scripts/demo-in-portuguese.json scripts/update-windows.ps1 scripts/update-alive-windows.ps1 scripts/get-claude.sh scripts/test-ruler.ps1 scripts/regua-windows.json \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
   scripts/check-test-login.sh scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/check-app-commands.sh scripts/side-by-side.py scripts/prints-app.sh scripts/ci-mac-prints.sh scripts/ci-mac-proof.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
@@ -213,6 +213,9 @@ for run in ./scripts/test-console-of.ps1 "./scripts/smoke-tauri.ps1 10 -Demo -Tr
 done
 in_job tauri-buttons 'run: ./scripts/buttons-windows.ps1 -App tauri/target/release/bridge.exe -Fake tauri/target/fake/fake-claude.exe -Shots tauri/target/buttons'
 in_job tauri-buttons 'run: ./scripts/awake-windows.ps1 -App tauri/target/release/bridge.exe -FakeHost tauri/target/fake/fake-host.exe -Shots tauri/target/buttons'
+in_job tauri-commands 'run: scripts/imitated-hello.sh tauri/target/shipped/bridge.exe tauri/target/imitated'
+in_job tauri-commands 'run: ./scripts/commands-windows.ps1 -Shipped tauri/target/shipped/bridge.exe -Imitated tauri/target/imitated/bridge-de-prova.exe -Fake tauri/target/fake/fake-claude.exe -FakeMac tauri/target/fake/fake-mac.exe -Shots tauri/target/commands'
+[ "$(grep -c 'target/imitated' .github/workflows/ci.yml)" = 2 ] || broken "a cópia com o Windows Hello imitado só se monta e se usa no tauri / commands: não sai como artefato (T21394)"
 in_job mac-prints 'run: scripts/quiet-mac.sh build/to-print/fake-claude'
 in_job mac-prints 'run: scripts/presets-mac.sh build/to-print/fake-claude'
 in_job mac-prints 'scripts/terminals-mac.sh "$terminal" build/to-print/fake-claude || failed=1'

@@ -1,8 +1,7 @@
 param([Parameter(Mandatory)][string]$App, [Parameter(Mandatory)][string]$Fake, [Parameter(Mandatory)][string]$Shots, [int]$LoadSeconds = 60)
 $ErrorActionPreference = "Stop"
 if ($env:GITHUB_ACTIONS -ne "true") { throw "põe um claude imitado na pasta da pessoa e carrega em botões: só corre no CI." }
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
-. (Join-Path $PSScriptRoot "windows-clear.ps1")
+. (Join-Path $PSScriptRoot "buttons-hands.ps1")
 New-Item -ItemType Directory -Force -Path $Shots | Out-Null
 $App = (Resolve-Path -LiteralPath $App).Path
 $Fake = (Resolve-Path -LiteralPath $Fake).Path
@@ -16,93 +15,9 @@ $trust = "Confiar na pasta e abrir"
 $bridge = $null
 $step = "preparar"
 
-function Save-Window([string]$name) {
-  $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-  $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
-  $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-  $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
-  $graphics.Dispose()
-  $bitmap.Save((Join-Path $Shots "$name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
-  $bitmap.Dispose()
-}
-
 function Start-Step([string]$what) {
   $script:step = $what
   Write-Host "buttons-windows: $what"
-}
-
-function Get-Elements {
-  $bridge.Refresh()
-  if ($bridge.HasExited) { throw "a Bridge fechou sozinha." }
-  if ($bridge.MainWindowHandle -eq [IntPtr]::Zero) { return @() }
-  $window = [System.Windows.Automation.AutomationElement]::FromHandle($bridge.MainWindowHandle)
-  return @($window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition))
-}
-
-function Get-Words {
-  foreach ($element in @(Get-Elements)) {
-    try { $element.Current.Name } catch [System.Windows.Automation.ElementNotAvailableException] { continue }
-  }
-}
-
-function Wait-Until([string]$what, [scriptblock]$ready) {
-  $clock = [System.Diagnostics.Stopwatch]::StartNew()
-  while ($clock.Elapsed.TotalSeconds -lt $LoadSeconds) {
-    if (& $ready) { return }
-    Start-Sleep -Milliseconds 400
-  }
-  $seen = if ($null -eq $bridge) { "a Bridge ainda não abriu" } else { @(Get-Words | Where-Object { $_ }) -join " | " }
-  throw "$what não aconteceu em $LoadSeconds s. O que a janela diz: $seen"
-}
-
-function Test-Says([string]$text) { return @(Get-Words | Where-Object { $_ -and $_.Contains($text) }).Count -gt 0 }
-function Wait-Says([string]$text) { Wait-Until "a janela dizer '$text'" { Test-Says $text } }
-function Wait-Gone([string]$text) { Wait-Until "'$text' sair da janela" { (Test-Says "Agentes") -and -not (Test-Says $text) } }
-
-function Find-Button([string]$name, [switch]$Starts) {
-  foreach ($element in @(Get-Elements)) {
-    try {
-      $said = "$($element.Current.Name)".Trim()
-      $same = if ($Starts) { $said.StartsWith($name, [StringComparison]::Ordinal) } else { $said -ceq $name }
-      if (-not $same -or -not $element.Current.IsEnabled) { continue }
-      foreach ($kind in @([System.Windows.Automation.InvokePattern], [System.Windows.Automation.TogglePattern], [System.Windows.Automation.SelectionItemPattern])) {
-        $press = $null
-        if ($element.TryGetCurrentPattern($kind::Pattern, [ref]$press)) { return $press }
-      }
-    }
-    catch [System.Windows.Automation.ElementNotAvailableException] { continue }
-  }
-  return $null
-}
-
-function Push-Button([string]$name, [switch]$Starts) {
-  $script:press = $null
-  Wait-Until "haver o botão '$name' aceso" { $script:press = Find-Button $name -Starts:$Starts; $null -ne $script:press }
-  if ($script:press -is [System.Windows.Automation.InvokePattern]) { $script:press.Invoke() }
-  elseif ($script:press -is [System.Windows.Automation.TogglePattern]) { $script:press.Toggle() }
-  else { $script:press.Select() }
-}
-
-function Find-Field([string]$name) {
-  foreach ($element in @(Get-Elements)) {
-    try {
-      $value = $null
-      if ($element.Current.Name -ceq $name -and $element.Current.ControlType -eq [System.Windows.Automation.ControlType]::Edit -and $element.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$value)) { return $value }
-    }
-    catch [System.Windows.Automation.ElementNotAvailableException] { continue }
-  }
-  return $null
-}
-
-function Set-Field([string]$name, [string]$text) {
-  $script:field = $null
-  Wait-Until "haver o campo '$name'" { $script:field = Find-Field $name; $null -ne $script:field }
-  $script:field.SetValue($text)
-  Wait-Field $name $text
-}
-
-function Wait-Field([string]$name, [string]$text) {
-  Wait-Until "o campo '$name' ter '$text'" { $now = Find-Field $name; $null -ne $now -and $now.Current.Value -ceq $text }
 }
 
 function Test-Chosen([string]$name) {
@@ -171,32 +86,9 @@ function Assert-Born([string]$with, [System.Collections.IDictionary]$want) {
   if ($wrong.Count -gt 0) { throw "aberto com o preset $with, o agente nasceu com $($wrong -join ', ')." }
 }
 
-function Get-Agents {
-  $said = & $claude agents --json --all
-  if ($LASTEXITCODE -ne 0) { throw "o claude imitado saiu com $LASTEXITCODE." }
-  return @($said | Out-String | ConvertFrom-Json)
-}
-
-function Assert-Count([int]$want, [string]$why) {
-  $there = @(Get-Agents).Count
-  if ($there -ne $want) { throw "$why Devia haver $want agente(s), e há $there." }
-}
-
 function Test-Saved([string]$name) {
   $file = Join-Path $data "presets.json"
   return (Test-Path -LiteralPath $file) -and [System.IO.File]::ReadAllText($file).Contains("`"$name`"")
-}
-
-function Open-Bridge {
-  $script:bridge = Start-Process -FilePath $App -PassThru
-  $null = $script:bridge.Handle
-  Wait-Until "a janela abrir" { @(Get-Words | Where-Object { $_ }).Count -gt 3 }
-  Clear-OtherWindows $script:bridge.Id
-}
-
-function Stop-Bridge {
-  Get-Process -Name bridge, bridge-host -ErrorAction SilentlyContinue | Stop-Process -Force
-  Wait-Until "a Bridge sair" { $null -eq (Get-Process -Name bridge, bridge-host -ErrorAction SilentlyContinue) }
 }
 
 try {
