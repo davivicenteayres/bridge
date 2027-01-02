@@ -6,6 +6,11 @@
       "A abertura anterior (pid {}, desde {}) não fechou direito: nenhum fechamento registrado.",
       "Ela travou, foi morta com kill -9, ou o Mac desligou sem avisar."
     ],
+    "Sources/BridgeCore/BackgroundSessions.swift": [
+      "a lista do Claude Code traz um agente que não sei ler, e ele fica de fora",
+      "a lista do Claude Code traz um agente sem {}, e ele fica de fora",
+      "nem"
+    ],
     "Sources/BridgeCore/BridgeLog.swift": [
       "{} começou",
       "{} começou: {}",
@@ -202,6 +207,11 @@
       "outra versão do elo (OtherVersion)",
       "resposta num formato desconhecido (BadResult)",
       "pedido que não dá pra assinar (NotSignable)"
+    ],
+    "tauri/core/src/sessions/checks.rs": [
+      "a lista do Claude Code traz um agente que não sei ler, e ele fica de fora",
+      "a lista do Claude Code traz um agente sem {}, e ele fica de fora",
+      "nem"
     ],
     "tauri/core/src/sheets.rs": [
       "As folhas abrem logo: o navegador não mostrou uma placa gráfica.",
