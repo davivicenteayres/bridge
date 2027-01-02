@@ -234,7 +234,7 @@ pub async fn resume_agent(
             let agent = agents.label_of(&session_id).await.unwrap_or(session_id);
             Ok(Some(session_errors::copy_opened(&agent, &copy.short_id)))
         }
-        Ok(Woken::Back(_)) => {
+        Ok(Woken::Back(_)) if matches!(left, Left::Asking | Left::Unsure) => {
             let agent = agents.label_of(&session_id).await.unwrap_or(session_id);
             Ok(needs_a_message(left, &agent))
         }

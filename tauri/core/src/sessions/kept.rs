@@ -32,6 +32,8 @@ pub(super) struct LastMoment {
     tempo: Option<String>,
     needs: Option<String>,
     detail: Option<String>,
+    #[serde(rename = "updatedAt")]
+    updated_at: Option<String>,
 }
 
 impl LastMoment {
@@ -55,25 +57,12 @@ impl LastMoment {
         let is_marked = self.state.as_deref() == Some("failed");
         is_marked && self.detail.is_some() && self.detail == before.detail
     }
-}
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub(super) struct Touched {
-    #[serde(rename = "updatedAt")]
-    at: String,
-    state: String,
-}
-
-impl Touched {
     pub(super) fn fell_since(&self, before: Option<&Self>) -> bool {
-        let is_coming = matches!(self.state.as_str(), "starting" | "running");
-        !is_coming && before.is_some_and(|before| before.at != self.at)
+        let is_coming = matches!(self.state.as_deref(), Some("starting" | "running"));
+        let was = before.and_then(|before| before.updated_at.as_ref());
+        !is_coming && self.updated_at.is_some() && was.is_some() && was != self.updated_at.as_ref()
     }
-}
-
-pub(super) fn touched(home: &Path, short_id: &str) -> Option<Touched> {
-    let text = std::fs::read(state_of(home, short_id)).ok()?;
-    serde_json::from_slice(&text).ok()
 }
 
 pub(super) fn read(

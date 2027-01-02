@@ -33,8 +33,8 @@ use crate::words::opening::{
 pub use accept::{Marked, Outcome, PromptTerminal, Timing, answer_prompt, look};
 pub use checks::{folder_problem, is_valid_short_id};
 use falls::Falls;
+use kept::LastMoment;
 pub use kept::Left;
-use kept::Touched;
 pub use launch::{
     NewSession, OpenAsk, OpenOutcome, OpenRequest, PersonStep, Refusal, explain, home_folder_text,
     is_home_folder, live_names, needs_bypass_accept, needs_trust, open, options, person_step,
@@ -497,7 +497,7 @@ impl Sessions {
         arguments.extend(says(known));
         let fallen = known
             .filter(|session| session.state == Some(State::Failed))
-            .map(|session| self.touched(session));
+            .map(|session| self.last_moment(session));
         let id = request.session_id.clone();
         let started = self
             .launch(
@@ -593,9 +593,9 @@ impl Sessions {
         }
     }
 
-    fn touched(&self, session: &Session) -> Option<Touched> {
+    fn last_moment(&self, session: &Session) -> Option<LastMoment> {
         let (home, short_id) = self.saved_state(session)?;
-        kept::touched(home, short_id)
+        LastMoment::read(home, short_id)
     }
 
     fn saved_state<'a>(&'a self, session: &'a Session) -> Option<(&'a std::path::Path, &'a str)> {
@@ -626,7 +626,7 @@ impl Sessions {
         &self,
         asked: &str,
         started: StartedSession,
-        mut fallen: Option<Option<Touched>>,
+        mut fallen: Option<Option<LastMoment>>,
     ) -> Result<StartedSession, SessionError> {
         let same = asked.starts_with(started.short_id.as_str());
         let mut looks = 0;
@@ -648,8 +648,8 @@ impl Sessions {
             let why = match opened {
                 Some(session) if session.state == Some(State::Failed) => {
                     let why = session_errors::marked_failed();
-                    let fell_now = |before: &Option<Touched>| {
-                        let now = self.touched(&session);
+                    let fell_now = |before: &Option<LastMoment>| {
+                        let now = self.last_moment(&session);
                         now.is_some_and(|now| now.fell_since(before.as_ref()))
                     };
                     if !same || fallen.as_ref().is_none_or(fell_now) {
