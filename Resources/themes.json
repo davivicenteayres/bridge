@@ -76,6 +76,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#32d074",
         "decide-text": "#f5b041",
         "alert-text": "#ff6259"
@@ -122,6 +124,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#32d074",
         "decide-text": "#f5b041",
         "alert-text": "#ff6259"
@@ -168,6 +172,8 @@
       },
       "derived": {
         "on-accent": "#ffffff",
+        "on-live": "#000000",
+        "on-alert": "#ffffff",
         "live-text": "#1f9352",
         "decide-text": "#a35a00",
         "alert-text": "#d1342a"
@@ -214,6 +220,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#52c79a",
         "decide-text": "#d4b25e",
         "alert-text": "#e26a6a"
@@ -260,6 +268,8 @@
       },
       "derived": {
         "on-accent": "#ffffff",
+        "on-live": "#ffffff",
+        "on-alert": "#ffffff",
         "live-text": "#367a42",
         "decide-text": "#8f6600",
         "alert-text": "#bb453d"
@@ -306,6 +316,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#7cbfa0",
         "decide-text": "#d2b071",
         "alert-text": "#dd7a72"
@@ -352,6 +364,8 @@
       },
       "derived": {
         "on-accent": "#ffffff",
+        "on-live": "#ffffff",
+        "on-alert": "#ffffff",
         "live-text": "#4a742a",
         "decide-text": "#8b6200",
         "alert-text": "#bd3b28"
@@ -398,6 +412,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#3fb867",
         "decide-text": "#ffb642",
         "alert-text": "#e8763f"
@@ -444,6 +460,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#9aab84",
         "decide-text": "#cfae7a",
         "alert-text": "#db6d50"
@@ -490,6 +508,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#97ad72",
         "decide-text": "#f0a04f",
         "alert-text": "#f25c4a"
@@ -536,6 +556,8 @@
       },
       "derived": {
         "on-accent": "#ffffff",
+        "on-live": "#ffffff",
+        "on-alert": "#ffffff",
         "live-text": "#417638",
         "decide-text": "#8b6400",
         "alert-text": "#b34a3d"
@@ -582,6 +604,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#81b366",
         "decide-text": "#d4a95f",
         "alert-text": "#e57373"
@@ -628,6 +652,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#a3b06a",
         "decide-text": "#e8a75a",
         "alert-text": "#e06c4f"
@@ -674,6 +700,8 @@
       },
       "derived": {
         "on-accent": "#ffffff",
+        "on-live": "#ffffff",
+        "on-alert": "#ffffff",
         "live-text": "#28784c",
         "decide-text": "#866700",
         "alert-text": "#b5483e"
@@ -720,6 +748,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#72e0aa",
         "decide-text": "#fdca6a",
         "alert-text": "#f66e93"
@@ -766,6 +796,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#7cbf8e",
         "decide-text": "#d9b06e",
         "alert-text": "#de6e7c"
@@ -812,6 +844,8 @@
       },
       "derived": {
         "on-accent": "#ffffff",
+        "on-live": "#ffffff",
+        "on-alert": "#ffffff",
         "live-text": "#2f7d3c",
         "decide-text": "#966700",
         "alert-text": "#c13a24"
@@ -858,6 +892,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#99bd9b",
         "decide-text": "#d3bb8b",
         "alert-text": "#d59090"
@@ -904,6 +940,8 @@
       },
       "derived": {
         "on-accent": "#ffffff",
+        "on-live": "#ffffff",
+        "on-alert": "#ffffff",
         "live-text": "#367742",
         "decide-text": "#886307",
         "alert-text": "#b3454d"
@@ -950,6 +988,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#3fb950",
         "decide-text": "#d29922",
         "alert-text": "#ff7b72"
@@ -996,6 +1036,8 @@
       },
       "derived": {
         "on-accent": "#ffffff",
+        "on-live": "#ffffff",
+        "on-alert": "#ffffff",
         "live-text": "#116329",
         "decide-text": "#9d5c00",
         "alert-text": "#cf222e"
@@ -1042,6 +1084,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#7fb88a",
         "decide-text": "#d8b174",
         "alert-text": "#d9707c"
@@ -1088,6 +1132,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#8fbf8f",
         "decide-text": "#c9ad72",
         "alert-text": "#cf7a70"
@@ -1134,6 +1180,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#74bd74",
         "decide-text": "#cdb35e",
         "alert-text": "#d4756b"
@@ -1180,6 +1228,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#3ddc97",
         "decide-text": "#ffd166",
         "alert-text": "#ff5370"
@@ -1226,6 +1276,8 @@
       },
       "derived": {
         "on-accent": "#ffffff",
+        "on-live": "#ffffff",
+        "on-alert": "#ffffff",
         "live-text": "#507045",
         "decide-text": "#816407",
         "alert-text": "#b3402e"
@@ -1272,6 +1324,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#8cba92",
         "decide-text": "#dfae79",
         "alert-text": "#ec6d8b"
@@ -1318,6 +1372,8 @@
       },
       "derived": {
         "on-accent": "#ffffff",
+        "on-live": "#ffffff",
+        "on-alert": "#ffffff",
         "live-text": "#397a2a",
         "decide-text": "#866600",
         "alert-text": "#b64539"
@@ -1364,6 +1420,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#94ad72",
         "decide-text": "#d8a55c",
         "alert-text": "#d9675e"
@@ -1410,6 +1468,8 @@
       },
       "derived": {
         "on-accent": "#ffffff",
+        "on-live": "#ffffff",
+        "on-alert": "#ffffff",
         "live-text": "#457630",
         "decide-text": "#8b6200",
         "alert-text": "#b5442c"
@@ -1456,6 +1516,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#6cc48e",
         "decide-text": "#d1b366",
         "alert-text": "#e0736e"
@@ -1502,6 +1564,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#4fd24f",
         "decide-text": "#dcb25f",
         "alert-text": "#cf665f"
@@ -1548,6 +1612,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#55dfa2",
         "decide-text": "#e5c568",
         "alert-text": "#ee7189"
@@ -1594,6 +1660,8 @@
       },
       "derived": {
         "on-accent": "#ffffff",
+        "on-live": "#ffffff",
+        "on-alert": "#ffffff",
         "live-text": "#2f7a41",
         "decide-text": "#926300",
         "alert-text": "#ba4439"
@@ -1640,6 +1708,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#96a86a",
         "decide-text": "#d3a35f",
         "alert-text": "#cf6f52"
@@ -1686,6 +1756,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#9cb56b",
         "decide-text": "#ffc247",
         "alert-text": "#e0705f"
@@ -1732,6 +1804,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#32d074",
         "decide-text": "#f5b041",
         "alert-text": "#ff6259"
@@ -1778,6 +1852,8 @@
       },
       "derived": {
         "on-accent": "#ffffff",
+        "on-live": "#000000",
+        "on-alert": "#ffffff",
         "live-text": "#1f8d4f",
         "decide-text": "#a35a00",
         "alert-text": "#d1342a"
@@ -1824,6 +1900,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#a0b06a",
         "decide-text": "#e0a45c",
         "alert-text": "#d96e56"
@@ -1870,6 +1948,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#9fd08a",
         "decide-text": "#e6c15c",
         "alert-text": "#ff4d42"
@@ -1916,6 +1996,8 @@
       },
       "derived": {
         "on-accent": "#ffffff",
+        "on-live": "#ffffff",
+        "on-alert": "#ffffff",
         "live-text": "#4c722a",
         "decide-text": "#846200",
         "alert-text": "#b6432e"
@@ -1962,6 +2044,8 @@
       },
       "derived": {
         "on-accent": "#ffffff",
+        "on-live": "#ffffff",
+        "on-alert": "#ffffff",
         "live-text": "#497125",
         "decide-text": "#896000",
         "alert-text": "#b24226"
@@ -2008,6 +2092,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#83bb8d",
         "decide-text": "#dcae76",
         "alert-text": "#e07396"
@@ -2054,6 +2140,8 @@
       },
       "derived": {
         "on-accent": "#000000",
+        "on-live": "#000000",
+        "on-alert": "#000000",
         "live-text": "#4df08a",
         "decide-text": "#f5f28a",
         "alert-text": "#ff8177"

@@ -92,7 +92,7 @@ import Testing
             (try edited { $0.themes[0].colors["bg"] = nil }, "não são os tokens"),
             (try edited { $0.themes[0].colors["line"] = "red" }, "line não é uma cor"),
             (try edited { $0.themes[0].colors["ink"] = "rgb(0 0 0 / 1)" }, "ink tem de ser #rrggbb"),
-            (try edited { $0.themes[0].derived["on-accent"] = nil }, "quatro cores"),
+            (try edited { $0.themes[0].derived["on-accent"] = nil }, "seis cores"),
             (try edited { $0.themes[0].derived["live-text"] = "#FFF" }, "derived não é"),
             (try edited { $0.themes += $0.themes }, "se repete"),
             (try edited { $0.tokens = ["bg"] }, "falta o token"),

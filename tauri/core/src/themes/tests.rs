@@ -175,7 +175,7 @@ fn a_file_out_of_shape_is_refused_with_the_reason() {
                     derived.remove("on-accent");
                 }
             }),
-            "quatro cores",
+            "seis cores",
         ),
         (
             one_theme(|b| first(b)["derived"]["live-text"] = serde_json::json!("#FFF")),

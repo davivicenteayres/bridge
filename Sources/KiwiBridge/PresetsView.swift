@@ -274,8 +274,7 @@ struct PresetsView: View {
                 .disabled(editor.hasChanges)
                 .help(editor.hasChanges ? Words.PresetButtons.saveFirst : Words.PresetButtons.copyHint)
             Button(Words.PresetButtons.save) { save() }
-                .buttonStyle(.glassProminent)
-                .tint(Tone.live)
+                .buttonStyle(.filled(.live))
                 .disabled(!editor.canSave)
                 .keyboardShortcut("s", modifiers: .command)
         }
