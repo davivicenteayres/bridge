@@ -369,6 +369,10 @@ jobs:
         if: ${{ !cancelled() && steps.english.outcome != 'skipped' }}
         timeout-minutes: 10
         run: scripts/home-buttons-mac.sh build/to-print/kb-prova build/to-print/fake-claude waits
+      - name: deleting the account opens the macOS box, and cancelling it asks the server nothing
+        if: ${{ !cancelled() && steps.english.outcome != 'skipped' }}
+        timeout-minutes: 4
+        run: scripts/delete-asks-mac.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
