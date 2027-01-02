@@ -268,6 +268,7 @@ done
 for it in Cargo.lock Cargo.toml rust-toolchain.toml; do
   grep -qxF "      - tauri/$it" .github/workflows/two-houses.yml || broken "a prova das duas casas corre quando muda o tauri/$it (T17135)"
 done
+grep -lE 'keys-from-afar|keys_from_afar' "$yml" scripts/stage-host.sh scripts/build-app.sh scripts/pack-installer.sh scripts/pack-mac-app.sh scripts/pack-host.sh tauri/src-tauri/*.json tauri/src-tauri/*.nsh tauri/src-tauri/Cargo.toml && broken "o programa que responde a pedidos de chave só existe na prova das duas casas (T19214)"
 grep -lE 'open_relay|two-houses' "$yml" scripts/stage-host.sh scripts/build-app.sh scripts/pack-installer.sh tauri/src-tauri/*.json && broken "o relé aberto só existe na prova das duas casas (T17135)"
 grep -q '^compile_error!' tauri/host/examples/open_relay.rs && grep -B1 '^compile_error!' tauri/host/examples/open_relay.rs | grep -qxF '#[cfg(not(debug_assertions))]' || broken "o relé aberto não compila numa versão que se entrega (T17135)"
 awk '/^\[/ { on = ($0 !~ /dev-dependencies/) } on && /^iroh-relay/ { found = 1 } END { exit !found }' tauri/host/Cargo.toml && broken "o servidor do relé só entra nos testes do bridge-host (T17135)"

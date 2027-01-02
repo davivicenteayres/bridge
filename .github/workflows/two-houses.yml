@@ -8,7 +8,9 @@ on:
       - scripts/get-caddy.sh
       - scripts/long-away.sh
       - scripts/person.cs
+      - scripts/ponte-windows.ps1
       - scripts/two-houses.*
+      - scripts/window-hands.ps1
       - tauri/Cargo.lock
       - tauri/Cargo.toml
       - tauri/core/**
@@ -80,7 +82,7 @@ jobs:
     name: houses / windows and linux
     needs: linux
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,10 +96,27 @@ jobs:
           cargo build --locked -p bridge-prova --bins
           cargo build --locked -p bridge-host --bins --features keys-from-the-bridge
           ../scripts/check-test-role.sh proof
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: the real window, for the server of this proof
+        shell: bash
+        working-directory: tauri
+        run: |
+          bun install --frozen-lockfile
+          bun run tauri build --debug --no-bundle
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: houses-linux
           path: linux
       - name: two real programs, in two networks
         shell: pwsh
+        timeout-minutes: 35
         run: ./scripts/two-houses.ps1 -Windows tauri/target/debug -Linux linux
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: houses-window-${{ github.sha }}
+          path: C:\kb-two\window\shots
+          if-no-files-found: ignore
+          retention-days: 7
