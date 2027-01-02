@@ -15,6 +15,16 @@ struct PausesHereTests {
         #expect(alone.whoGoesOn == (hasOthers ? Words.Parking.othersGoOn : nil))
     }
 
+    @Test("sem o caminho de casa, o cartão diz sempre que os do Windows continuam, com ou sem o painel de outro aberto", arguments: [false, true])
+    func aClosedHomeComesFirst(isAway: Bool) {
+        func of(isAlone: Bool = false, isHomeClosed: Bool = false) -> PausesHere {
+            .of(isAlone: isAlone, hasOthers: true, isHomeClosed: isHomeClosed, isAway: isAway)
+        }
+        #expect(of(isHomeClosed: true) == .homeClosed && of(isAlone: true, isHomeClosed: true) == .homeClosed)
+        #expect(of(isAlone: true) == .alone(hasOthers: true))
+        #expect(of() == (isAway ? .windowsAway : .both))
+    }
+
     @Test("com o Windows pela internet, ou sem o caminho de casa, só o Mac desliga")
     func onlyTheMacWhenWindowsGoesOn() {
         for (pauses, goesOn) in [(PausesHere.windowsAway, Words.Parking.windowsAway), (.homeClosed, Words.Parking.windowsGoesOn)] {

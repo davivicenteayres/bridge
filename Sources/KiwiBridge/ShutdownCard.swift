@@ -84,6 +84,12 @@ struct ParkRunState: Equatable {
 enum PausesHere: Equatable {
     case both, windowsAway, homeClosed, alone(hasOthers: Bool)
 
+    static func of(isAlone: Bool, hasOthers: Bool, isHomeClosed: Bool, isAway: Bool) -> PausesHere {
+        if isHomeClosed { return .homeClosed }
+        if isAlone { return .alone(hasOthers: hasOthers) }
+        return isAway ? .windowsAway : .both
+    }
+
     var isOnlyMac: Bool { self == .windowsAway || self == .homeClosed }
     var button: String { isOnlyMac ? Words.Parking.onlyMac : Words.Parking.all }
     var ask: String { isOnlyMac ? Words.Parking.askOnlyMac : Words.Parking.askAll }

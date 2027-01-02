@@ -82,10 +82,10 @@ struct BridgeView: View {
                 .id(other.id)
                 if isAway || staysOpen {
                     if scene.kind != .looking { BridgeColumn(scene: scene, plan: plan, top: 0, isAway: isAway).frame(maxWidth: 320).frame(maxWidth: .infinity) }
-                    ShutdownCard(pauses: scene.kind == .alone ? alone : isAway ? .windowsAway : .both)
+                    ShutdownCard(pauses: pauses(scene, isAway: isAway))
                 }
             } else if model.isHomeClosed || scene.kind == .alone {
-                ShutdownCard(pauses: scene.kind == .alone ? alone : .homeClosed)
+                ShutdownCard(pauses: pauses(scene, isAway: false))
             } else {
                 homeBridge(scene, plan)
                 if let hub, let forget = hub.forget, let same = hub.same(scene.asSpoke) {
@@ -119,7 +119,11 @@ struct BridgeView: View {
         return .home(model.farewellFacts())
     }
 
-    private var alone: PausesHere { .alone(hasOthers: hub?.computers.contains { !$0.waiting } == true) }
+    private func pauses(_ scene: PonteScene, isAway: Bool) -> PausesHere {
+        .of(
+            isAlone: scene.kind == .alone, hasOthers: hub?.computers.contains { !$0.waiting } == true, isHomeClosed: model.isHomeClosed,
+            isAway: isAway)
+    }
 
     private var isHomeJoined: Bool { hub?.computers.contains { $0.machine.text == model.homeKept?.machine && !$0.waiting } == true }
 
