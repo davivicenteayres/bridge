@@ -149,7 +149,6 @@ export const card = {
   lidClosed: (): string => (now() === "pt" ? "tampa fechada" : "lid closed"),
   seen: ({ when }: { when: string }): string =>
     now() === "pt" ? `visto ${when}` : `last seen ${when}`,
-  staysAwake: (): string => (now() === "pt" ? "não dorme sozinho" : "won't sleep by itself"),
   searching: (): string => (now() === "pt" ? "procurando…" : "searching…"),
   silent: (): string => (now() === "pt" ? "sem resposta" : "no answer"),
   isFree: (): string => (now() === "pt" ? "livre" : "all paused"),

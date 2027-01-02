@@ -1116,6 +1116,7 @@ if ($Demo) {
       @{ Word = "hubNew"; Says = "Junte outro computador para abrir agentes nele"; Never = "Mac"; Side = "-dark"; Section = "agents"; As = "-agents" },
       @{ Word = "hubNew"; Says = "Junte outro computador para abrir agentes nele"; Never = "Mac"; Side = "-light"; Section = "agents"; As = "-agents" },
       @{ Word = "hubNew"; Says = "Add another computer to start agents on it"; Never = "Mac"; Side = "-dark"; Section = "agents"; As = "-agents"; Tongue = "en" },
+      @{ Word = "hubAwake"; Says = "enquanto 2 agentes de fora" },
       @{ Word = "startAgain"; Says = "do zero" },
       @{ Word = "startAgainServer"; Says = "recebe agentes" },
       @{ Word = "joinNumbers"; Says = "no outro" },

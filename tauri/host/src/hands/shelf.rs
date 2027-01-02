@@ -36,6 +36,10 @@ impl Shelf {
         }
     }
 
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
     pub fn open_presets(&self) -> Result<Vec<Preset>, Why> {
         let all = self.presets.load().map_err(|_| Why::PresetsUnread)?;
         Ok(all

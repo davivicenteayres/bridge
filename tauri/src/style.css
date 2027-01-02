@@ -1436,7 +1436,8 @@ dialog > .window-buttons {
   flex: none;
 }
 
-.free-menu .menu-arrow {
+.free-menu .menu-arrow,
+.stays-awake .menu-arrow {
   width: 9px;
   height: 6px;
   flex: none;
@@ -2931,6 +2932,38 @@ body:has(.join-card) .footer > .secondary {
   justify-self: start;
   align-self: flex-start;
   color: var(--red-text);
+}
+
+.stays-awake {
+  margin-top: 14px;
+  font-size: var(--text-caption);
+}
+
+.stays-awake > summary {
+  cursor: pointer;
+  list-style: none;
+  border-radius: var(--corner-row);
+}
+
+.stays-awake > summary::-webkit-details-marker {
+  display: none;
+}
+
+.stays-awake > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.stays-awake > summary > svg {
+  vertical-align: middle;
+}
+
+.stays-awake[open] > summary > svg {
+  transform: rotate(180deg);
+}
+
+.stays-awake > p {
+  margin: 4px 0 0;
 }
 
 .ask-details > summary {

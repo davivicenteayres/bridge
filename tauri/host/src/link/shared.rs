@@ -830,6 +830,7 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
         },
     ];
     others.extend([asked, Vec::new()].map(ToBridge::VouchAsked));
+    others.extend([2, 0].map(ToBridge::Guests));
     let you = [
         You {
             machine: TO,

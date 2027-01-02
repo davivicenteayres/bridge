@@ -255,7 +255,7 @@ jobs:
         run: scripts/disk-mac.sh build/to-print
       - name: it opens no door, and holds the Mac awake only while it has an agent from elsewhere
         if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' }}
-        run: scripts/quiet-mac.sh
+        run: scripts/quiet-mac.sh build/to-print/fake-claude
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.prints_rest.outcome == 'success' || steps.prints_rest.outcome == 'failure')
         with:
@@ -350,11 +350,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: the fake claude that the buttons use, never in the installer
-        run: cargo build --release --locked -p bridge-prova --bin fake-claude
+        run: cargo build --release --locked -p bridge-prova --bin fake-claude --bin fake-host
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tauri-windows-fake-claude-${{ env.SMOKE_SHA }}
-          path: tauri/target/release/fake-claude.exe
+          path: |
+            tauri/target/release/fake-claude.exe
+            tauri/target/release/fake-host.exe
           if-no-files-found: error
           retention-days: 7
 
@@ -751,6 +753,10 @@ jobs:
       - name: the Bridge that ships, alone on a Windows with no Mac, opens, lists and starts agents, and its buttons do what they say
         shell: pwsh
         run: ./scripts/buttons-windows.ps1 -App tauri/target/release/bridge.exe -Fake tauri/target/fake/fake-claude.exe -Shots tauri/target/buttons
+      - name: with an agent from elsewhere it holds Windows awake, also from the tray, and lets go when it leaves or closes
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: ./scripts/awake-windows.ps1 -App tauri/target/release/bridge.exe -FakeHost tauri/target/fake/fake-host.exe -Shots tauri/target/buttons
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

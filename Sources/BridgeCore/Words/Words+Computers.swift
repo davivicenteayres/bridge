@@ -141,7 +141,6 @@ extension Words {
         public static var lidOpen: String { Language.now == .pt ? "tampa aberta" : "lid open" }
         public static var lidClosed: String { Language.now == .pt ? "tampa fechada" : "lid closed" }
         public static func seen(when: String) -> String { Language.now == .pt ? "visto \(when)" : "last seen \(when)" }
-        public static var staysAwake: String { Language.now == .pt ? "não dorme sozinho" : "won't sleep by itself" }
         public static var searching: String { Language.now == .pt ? "procurando…" : "searching…" }
         public static var silent: String { Language.now == .pt ? "sem resposta" : "no answer" }
         public static var isFree: String { Language.now == .pt ? "livre" : "all paused" }

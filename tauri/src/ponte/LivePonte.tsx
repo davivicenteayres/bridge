@@ -1,3 +1,4 @@
+import { useAwakeNote } from "../host/awake.ts";
 import { useEffect, useState } from "react";
 import { useAgents } from "../agents.ts";
 import { computerName } from "../computer.ts";
@@ -84,6 +85,7 @@ export function LivePonte({
 }) {
   const view = useHost(hosts);
   const people = useAccount(accounts);
+  const awake = useAwakeNote(people.guests);
   const { account, joining, isIn } = people;
   const [chosen, setChosen] = useState(HOME);
   const [isAsking, setAsking] = useState(false);
@@ -222,6 +224,7 @@ export function LivePonte({
         isHomeClosed={road.isClosed || isAlone}
         isAlone={isAlone}
         keepsMine={isSame}
+        awake={awake}
         others={otherPlaces(spokes(null), view.lists, twin)}
         renderHub={(home) => (
           <>

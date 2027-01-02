@@ -37,6 +37,7 @@ pub enum Told {
     Reach(Value),
     Standing(Value),
     VouchAsked(Value),
+    Guests(usize),
     You(Value),
     AccountPhoto(Value),
     Closed { how: Closing, left: BTreeSet<u64> },
@@ -105,6 +106,7 @@ enum Line {
     Reach(Value),
     Standing(Value),
     VouchAsked(Value),
+    Guests(usize),
     You(Value),
     AccountPhoto(Value),
 }
@@ -727,6 +729,7 @@ impl Shared {
             Line::Reach(reach) => Some(Told::Reach(reach)),
             Line::Standing(standing) => Some(Told::Standing(standing)),
             Line::VouchAsked(asked) => Some(Told::VouchAsked(asked)),
+            Line::Guests(count) => Some(Told::Guests(count)),
             Line::You(you) => Some(Told::You(you)),
             Line::AccountPhoto(photo) => Some(Told::AccountPhoto(photo)),
             Line::Settled { crossing, how } => Some(Told::Settled { crossing, how }),

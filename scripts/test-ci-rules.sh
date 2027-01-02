@@ -201,7 +201,8 @@ for run in ./scripts/test-console-of.ps1 "./scripts/smoke-tauri.ps1 10 -Demo -Tr
   in_job tauri-smoke "run: $run"
 done
 in_job tauri-buttons 'run: ./scripts/buttons-windows.ps1 -App tauri/target/release/bridge.exe -Fake tauri/target/fake/fake-claude.exe -Shots tauri/target/buttons'
-in_job mac-prints 'run: scripts/quiet-mac.sh'
+in_job tauri-buttons 'run: ./scripts/awake-windows.ps1 -App tauri/target/release/bridge.exe -FakeHost tauri/target/fake/fake-host.exe -Shots tauri/target/buttons'
+in_job mac-prints 'run: scripts/quiet-mac.sh build/to-print/fake-claude'
 in_job tauri-update 'run: ./scripts/update-windows.ps1 -Before $env:BEFORE'
 in_job tauri-update "run: ./scripts/first-agent-windows.ps1 -Claude tauri/target/fake/fake-claude.exe -Shots tauri/target/first-agent"
 in_job tauri-update 'run: ./scripts/erase-windows.ps1'

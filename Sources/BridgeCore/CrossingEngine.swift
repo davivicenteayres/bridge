@@ -367,6 +367,6 @@ public actor CrossingEngine {
     }
 
     func updateSleep() {
-        sleepGuard?.update(migratedAgents: store.all().count { $0.phase != .crossing })
+        sleepGuard?.update(.home, guests: store.all().count { $0.phase != .crossing })
     }
 }

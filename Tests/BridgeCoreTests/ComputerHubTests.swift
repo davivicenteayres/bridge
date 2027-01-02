@@ -38,6 +38,17 @@ struct ComputerHubTests {
         return drawn
     }
 
+    @Test func theNoteOfStayingAwakeIsShortAndSpeaksOfTheLidOnlyWhenThereIsOne() {
+        func mac(lidOpen: Bool?, screen: Bool? = nil) -> MacHostState {
+            MacHostState(onPower: true, lidOpen: lidOpen, externalDisplay: screen, memory: Memory(usedBytes: 1, totalBytes: 2), availableBytes: 1)
+        }
+        #expect(ComputerHub.awakeNote(guests: 0, on: mac(lidOpen: true)) == nil)
+        #expect(ComputerHub.awakeNote(guests: 2, on: nil)?.line == "Não dorme enquanto 2 agentes de fora estão aqui.")
+        #expect(ComputerHub.awakeNote(guests: 1, on: mac(lidOpen: true))?.details.contains("tampa") == true)
+        #expect(ComputerHub.awakeNote(guests: 1, on: mac(lidOpen: nil))?.details.contains("tampa") == false)
+        #expect(ComputerHub.awakeNote(guests: 1, on: mac(lidOpen: true, screen: true))?.details.contains("tampa") == false)
+    }
+
     @Test("a ponte só acende com o outro a responder; juntado e calado, fica cinzenta; sem ponte, não se desenha")
     func onlyAnswersLightTheBridge() throws {
         let torre = try one(1)

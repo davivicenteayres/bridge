@@ -73,6 +73,7 @@ pub enum ToBridge {
     Reach(Reach),
     Standing(Standing),
     VouchAsked(Vec<VouchAsked>),
+    Guests(usize),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
