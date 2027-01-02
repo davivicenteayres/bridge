@@ -63,7 +63,7 @@ func stroke(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
 
 let arguments = CommandLine.arguments
 let usage =
-    "uso: press PID click NOME | chosen NOME | says TEXTO | gone TEXTO | type CAMPO TEXTO | keeps CAMPO TEXTO | menu BOTÃO OPÇÃO | folder BOTÃO PASTA | escape"
+    "uso: press PID click NOME [DEBAIXO_DE] | chosen NOME | says TEXTO | gone TEXTO | type CAMPO TEXTO | keeps CAMPO TEXTO | menu BOTÃO OPÇÃO | folder BOTÃO PASTA | escape"
 guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" else {
     stop("carrega em botões e escreve no teclado de quem estiver aqui: só corre no CI.")
 }
@@ -110,7 +110,12 @@ func has(_ text: String) -> Bool { shown().contains { words($0).contains { $0.co
 
 switch verb {
 case "click":
-    let buttons = { inFront().filter { [kAXButtonRole, kAXRadioButtonRole].contains(role($0)) && isNamed($0, name) } }
+    let buttons = {
+        let isButton = { [kAXButtonRole, kAXRadioButtonRole].contains(role($0)) && isNamed($0, name) }
+        guard arguments.count == 5 else { return inFront().filter(isButton) }
+        let below = inFront().drop { !(role($0) == kAXStaticTextRole && isNamed($0, arguments[4])) }
+        return below.first(where: isButton).map { [$0] } ?? []
+    }
     let found = wait(patience) {
         let on = buttons().filter(isOn)
         return on.count == 1 ? on[0] : nil
