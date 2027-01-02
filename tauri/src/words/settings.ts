@@ -586,5 +586,6 @@ export const settingsPair = {
       : `Replaces the key “${name}” registered on ${day}, ${clock}.`,
   lasts: (): string => (now() === "pt" ? "Vale por 5 minutos." : "It lasts 5 minutes."),
   refuse: (): string => (now() === "pt" ? "Recusar" : "Don't approve"),
-  accept: (): string => (now() === "pt" ? "Aceitar com Touch ID" : "Approve with Touch ID"),
+  accept: (): string =>
+    now() === "pt" ? "Aceitar no aviso do macOS" : "Approve in the macOS prompt",
 };

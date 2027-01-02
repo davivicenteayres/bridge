@@ -50,6 +50,19 @@ count() { agents | python3 -c 'import json, sys; print(len(json.load(sys.stdin))
 until_true() { for _ in {1..100}; do "$@" && return 0; sleep 0.2; done; return 1; }
 front() { lsappinfo info -only bundleid "$(lsappinfo front)" | cut -d'"' -f4; }
 in_front() { [ "$(front)" = "$1" ]; }
+stays_in_front() {
+  local kept=0
+  for _ in {1..60}; do
+    if in_front "$bridge"; then kept=$((kept + 1)); else
+      kept=0
+      open "$app"
+      sleep 1
+    fi
+    [ "$kept" -lt 10 ] || return 0
+    sleep 0.2
+  done
+  return 1
+}
 one_session() { [ "$(count)" = 1 ]; }
 nobody() { [ "$(count)" = 0 ]; }
 
@@ -73,7 +86,12 @@ says_yes_slowly() {
   step="$name: a pergunta do macOS, com uma pessoa que demora"
   until_true in_front com.apple.UserNotificationCenter || fail "o macOS devia perguntar se a Bridge pode controlar o $name"
   sleep 8
-  "$work/press" "$(pgrep -n UserNotificationCenter)" click "Allow" || fail "não foi possível aceitar"
+  asks=$(pgrep -n UserNotificationCenter)
+  "$work/press" "$asks" click "Allow" "wants access to control" || fail "não foi possível aceitar"
+  if [ "$which" = iterm2 ] && "$work/press" "$asks" says "find devices on local networks" 2>/dev/null; then
+    step="$name: a pergunta dele sobre a rede"
+    "$work/press" "$asks" click "Don’t Allow" "find devices on local networks" || fail "não foi possível recusar"
+  fi
 }
 asks_first=no
 second_tab=yes
@@ -161,9 +179,10 @@ if [ "$second_tab" = yes ]; then
   ! heard "antes do clique $which" || fail "a aba da sessão já estava à frente: não prova nada"
 fi
 
+step="$name: aberto e à frente"
+until_true in_front "$bundle" || fail "devia estar à frente, e está $(front)"
 step="$name: Ir pro terminal"
-open "$app"
-until_true in_front "$bridge" || fail "a Bridge devia estar à frente, e está $(front)"
+stays_in_front || fail "a Bridge devia ficar 2 s à frente, e está $(front)"
 press click "Ir pro terminal"
 [ "$asks_first" = no ] || says_yes_slowly
 step="$name: o que ficou à frente"

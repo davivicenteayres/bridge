@@ -69,12 +69,12 @@
       "en": "Only type a number you can see on a computer of yours."
     },
     "confirmTouch": {
-      "pt": "Confirme com o Touch ID",
-      "en": "Confirm with Touch ID"
+      "pt": "Confirme no aviso do macOS",
+      "en": "Confirm in the macOS prompt"
     },
     "touchShows": {
-      "pt": "O Touch ID vai mostrar o número que você digitou: {number}.",
-      "en": "Touch ID will show the number you typed: {number}."
+      "pt": "O aviso do macOS vai mostrar o número que você digitou: {number}.",
+      "en": "The macOS prompt will show the number you typed: {number}."
     },
     "confirmHello": {
       "pt": "Confirme com o Windows Hello",
@@ -249,8 +249,8 @@
       "en": "You didn't confirm"
     },
     "wasCanceled": {
-      "pt": "O {lock} foi cancelado. Comece de novo nos dois.",
-      "en": "{lock} was canceled. Start again on both."
+      "pt": "A confirmação não foi feita. Comece de novo nos dois.",
+      "en": "The confirmation wasn't completed. Start again on both."
     },
     "twoOthers": {
       "pt": "Há outros dois se juntando agora",
@@ -358,6 +358,10 @@
       "pt": "O computador novo vai poder abrir e parar agentes em “{server}”.",
       "en": "The new computer will be able to start and stop agents on “{server}”."
     },
+    "confirmMac": {
+      "pt": "Confirme no aviso do macOS o número que você digitou: {number}.",
+      "en": "In the macOS prompt, confirm the number you typed: {number}."
+    },
     "confirm": {
       "pt": "Confirme com o {lock} o número que você digitou: {number}.",
       "en": "Confirm with {lock} the number you typed: {number}."
@@ -423,8 +427,8 @@
       "en": "If it was a typo, start again on the new computer. The number changes."
     },
     "wasCanceled": {
-      "pt": "O {lock} foi cancelado. Nada foi ligado. Comece de novo no computador novo.",
-      "en": "{lock} was canceled. Nothing was linked. Start again on the new computer."
+      "pt": "A confirmação não foi feita. Nada foi ligado. Comece de novo no computador novo.",
+      "en": "The confirmation wasn't completed. Nothing was linked. Start again on the new computer."
     },
     "failed": {
       "pt": "Não deu para autorizar",
@@ -1156,7 +1160,7 @@
     },
     "bringNote": {
       "pt": "“{agent}” vai parar em {there} e continuar aqui, na mesma conversa.",
-      "en": "“{agent}” stops on {there} and goes on here, in the same conversation."
+      "en": "“{agent}” stops on {there} and continues here, in the same conversation."
     },
     "sendNote": {
       "pt": "“{agent}” vai parar aqui e continuar em {there}, na mesma conversa.",

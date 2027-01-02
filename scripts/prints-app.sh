@@ -25,6 +25,9 @@ case $larger in
 esac
 planted="Esquecer este computador para sempre, sem deixar nada guardado"
 wrong=
+pale=
+measures=
+[ "$part$language$larger" != restpt ] || measures=yes
 taken=
 sha=${SMOKE_SHA:-$(git rev-parse HEAD)}
 if ! [[ $sha =~ ^[0-9a-f]{7,40}$ ]]; then
@@ -54,9 +57,17 @@ if [ -z "$only_names" ]; then
   swiftc -O scripts/read-window.swift -o "$tools/read-window"
   swiftc -O scripts/read-picture.swift -o "$tools/read-picture"
   cp Resources/AppIcon-flat.png "$tools/photo.png"
+  if [ -n "$measures" ]; then
+    swiftc -O scripts/measure-button.swift -o "$tools/measure-button"
+    if said=$("$tools/measure-button" scripts/pale-button.png "Juntar computador") || [[ $said != *"abaixo de 4.5"* ]]; then
+      echo "prints-app: dei à medida um botão que não se lê, e ela não o apanhou. Disse: $said" >&2
+      exit 1
+    fi
+  fi
 fi
 list=
 photo=
+button=
 says() {
   "$tools/read-window" "$pid" 2>&1 >"$1.txt" || return 1
   "$tools/read-picture" "$1" ${2:+"$2"} 2>&1 >"$1.cut.txt" || return 1
@@ -163,6 +174,9 @@ shoot() {
     echo "prints-app: o screencapture não gravou $shot (falta a permissão de gravar a tela no runner?)." >&2
     exit 1
   fi
+  if [ -n "$button" ] && [ -n "$measures" ]; then
+    "$tools/measure-button" "$shot" "$button" || pale+="$name "
+  fi
   if [ "$language" = en ]; then
     said=$(says "$shot") || { wrong+="$name "; echo "$said" >&2; }
     [ "$name" != "bridge-mac-presets-light-$sha.png" ] || counterproof
@@ -211,7 +225,9 @@ for word in hub hubOther hubFull hubThree hubFive hubForget hubOne hubAway hubCu
 done
 for theme in light dark; do
   for section in agents bridge; do
+    [ "$section" = agents ] || button="Juntar computador"
     shoot "$section" "$theme" "bridge-mac-new-$section-$theme-$sha.png" --demo-computer hubNew --demo-narrow
+    button=
   done
 done
 for section in agents bridge; do
@@ -236,17 +252,24 @@ photo="$tools/photo.png"
 shoot profile light "bridge-mac-photo-chosen-$sha.png" --demo-computer profile --demo-narrow
 photo=
 for word in profile profileMarked; do
+  [ "$word" = profile ] || button="Não apagar"
   shoot profile light "bridge-mac-computer-$word-light-$sha.png" --demo-computer "$word" --demo-narrow
+  button=
 done
 shoot profile light "bridge-mac-computer-profile-maximo-$sha.png" --demo-computer profile --demo-narrow --demo-text-size maximo
 shoot bridge light "bridge-mac-bridge-names-$sha.png" --demo-names
 shoot agents light "bridge-mac-agents-light-ready-$sha.png" --demo-ready
+for theme in light dark; do
+  shoot agents "$theme" "bridge-mac-agents-$theme-left-$sha.png" --demo-left
+done
 shoot agents light "bridge-mac-agents-message-$sha.png" --demo-message web-server-exp
 shoot agents light "bridge-mac-agents-narrow-$sha.png" --demo-narrow
 shoot settings light "bridge-mac-default-folder-$sha.png" --demo-scroll-to default-folder
 for theme in light dark; do
   shoot settings "$theme" "bridge-mac-erase-$theme-$sha.png" --demo-scroll-to erase
+  button="Apagar"
   shoot settings "$theme" "bridge-mac-erase-ask-$theme-$sha.png" --demo-scroll-to erase --demo-erase
+  button=
 done
 list="Pasta padrão"
 [ "$language" = pt ] || list="Default folder"
@@ -288,6 +311,10 @@ shoot agents dark "bridge-mac-first-welcome-dark-maximo-$sha.png" --demo-narrow 
 [ "$language" = pt ] || system_speaks
 if [ -n "$wrong" ]; then
   echo "prints-app: em inglês, a demonstração do Mac ainda mostra português ou texto cortado, ou a contraprova falhou, em: $wrong" >&2
+  exit 1
+fi
+if [ -n "$pale" ]; then
+  echo "prints-app: há botões cujas letras não se leem, em: $pale" >&2
   exit 1
 fi
 echo "prints-app: $(find "$shots" -name "*.png" | wc -l | tr -d ' ') prints da Bridge do Mac em $shots ($part), no macOS $(sw_vers -productVersion)."

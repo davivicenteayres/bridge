@@ -5,6 +5,7 @@ use crate::told_names::ToldName;
 use std::collections::BTreeSet;
 
 use bridge_core::agents::Shown;
+use bridge_core::sessions::Up;
 use serde_json::Value;
 
 use super::*;
@@ -454,6 +455,22 @@ fn news() -> Vec<News> {
         Ended::Done(Outcome::Opened(Opened {
             name: "b1".to_owned(),
             without_reading: true,
+            seen: Up::Running,
+        })),
+        Ended::Done(Outcome::Opened(Opened {
+            name: "b1".to_owned(),
+            without_reading: false,
+            seen: Up::NotYet,
+        })),
+        Ended::Done(Outcome::Opened(Opened {
+            name: "b1".to_owned(),
+            without_reading: false,
+            seen: Up::Failed,
+        })),
+        Ended::Done(Outcome::Opened(Opened {
+            name: "b1".to_owned(),
+            without_reading: false,
+            seen: Up::Unseen,
         })),
         Ended::Done(Outcome::Said(Said::Queued)),
         Ended::Done(Outcome::Said(Said::QueuedBehindPermission)),

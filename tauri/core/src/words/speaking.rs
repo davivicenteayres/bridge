@@ -217,8 +217,26 @@ pub mod key_registered {
     #[must_use]
     pub fn not_confirmed() -> &'static str {
         match language::now() {
-            Language::Pt => "O Touch ID não confirmou. A chave não foi registrada.",
-            Language::En => "Touch ID didn't confirm. The key wasn't registered.",
+            Language::Pt => "O Mac não confirmou que é você. A chave não foi registrada.",
+            Language::En => "The Mac didn't confirm it's you. The key wasn't registered.",
+        }
+    }
+    #[must_use]
+    pub fn canceled() -> &'static str {
+        match language::now() {
+            Language::Pt => "A confirmação foi cancelada. A chave não foi registrada.",
+            Language::En => "The confirmation was canceled. The key wasn't registered.",
+        }
+    }
+    #[must_use]
+    pub fn no_lock() -> &'static str {
+        match language::now() {
+            Language::Pt => {
+                "Este Mac não tem senha nem Touch ID para confirmar que é você. A chave não foi registrada."
+            }
+            Language::En => {
+                "This Mac has no password and no Touch ID to confirm it's you. The key wasn't registered."
+            }
         }
     }
     #[must_use]

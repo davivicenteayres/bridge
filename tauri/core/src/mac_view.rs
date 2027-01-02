@@ -334,6 +334,7 @@ fn shown(state: &str) -> Shown {
         "working" => Shown::Working,
         "waiting" => Shown::Waiting,
         "needsYou" => Shown::NeedsYou,
+        "leftWaiting" => Shown::LeftWaiting,
         "asleep" => Shown::Asleep,
         "stopped" => Shown::Stopped,
         "failed" => Shown::Failed,
@@ -378,6 +379,7 @@ fn line(session: &MacSession) -> AgentLine {
         goes_to_terminal: false,
         parked: None,
         running_since_ms: None,
+        is_alive: false,
         role: role(session),
     }
 }

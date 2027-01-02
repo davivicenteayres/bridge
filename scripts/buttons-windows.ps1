@@ -144,13 +144,37 @@ function Set-Range([string]$name, [double]$to) {
   Wait-Until "a barra '$name' ficar em $to" { $script:bar.Current.Value -eq $to }
 }
 
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class Keyboard {
+  [StructLayout(LayoutKind.Sequential)]
+  struct Info { public int size; public int flags; public IntPtr active; public IntPtr focus; public IntPtr capture; public IntPtr menu; public IntPtr moving; public IntPtr caret; public int left; public int top; public int right; public int bottom; }
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref Info info);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder name, int most);
+  public static string Holder() {
+    var info = new Info();
+    info.size = Marshal.SizeOf(typeof(Info));
+    if (!GetGUIThreadInfo(0, ref info) || info.focus == IntPtr.Zero) return "";
+    var name = new StringBuilder(256);
+    GetClassNameW(info.focus, name, name.Capacity);
+    return name.ToString();
+  }
+}
+"@
+
 function Select-Preset([string]$name, [string]$startsWith) {
   $script:list = $null
   Wait-Until "haver a lista de presets" {
     $script:list = @(Get-Elements | Where-Object { $_.Current.Name -ceq "Preset" -and $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::ComboBox })[0]
     $null -ne $script:list
   }
-  $script:list.SetFocus()
+  $script:held = 0
+  Wait-Until "a página ficar com o teclado, na lista de presets" {
+    if ($script:list.Current.HasKeyboardFocus -and [Keyboard]::Holder() -ceq "Chrome_WidgetWin_1") { $script:held++ } else { $script:held = 0; $script:list.SetFocus() }
+    $script:held -ge 3
+  }
   [System.Windows.Forms.SendKeys]::SendWait($name)
   Wait-Says $startsWith
 }

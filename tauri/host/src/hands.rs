@@ -10,7 +10,7 @@ use bridge_core::elo::message_problem;
 use bridge_core::session_end::{self, EndState};
 use bridge_core::sessions::{
     self, Kind, MessageOutcome, OpenAsk, OpenOutcome, PtyAccepter, Session, SessionError,
-    SessionList, Sessions, Status,
+    SessionList, Sessions, Status, Up,
 };
 use bridge_core::{ClaudeHost, CommandRunner, ParkedStore, ProcessRunner};
 use serde::{Deserialize, Serialize};
@@ -188,6 +188,8 @@ pub struct Opened {
     pub name: String,
     #[serde(default)]
     pub without_reading: bool,
+    #[serde(default)]
+    pub seen: Up,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -498,12 +500,14 @@ impl Core {
                 name,
                 short_id,
                 note,
+                seen,
             } => {
                 self.shelf.remember(&short_id, &preset.id);
                 guests::remember(self.shelf.folder(), &short_id, from);
                 Ok(Outcome::Opened(Opened {
                     name: short(&name),
                     without_reading: note.is_some(),
+                    seen,
                 }))
             }
             OpenOutcome::NeedsPerson { .. } => Err(Why::NeedsPerson),
@@ -630,13 +634,13 @@ impl Core {
         Some(Agent {
             kind: AgentKind::Claude,
             messages_waiting: held(&self.waiting).count(&id),
-            is_moving: holds.of(&id).keeps(line.running_since_ms.is_some()),
+            is_moving: holds.of(&id).keeps(line.is_alive),
             id,
             name: short(&line.label),
             project: short(&line.folder_name),
             shown: line.shown,
             in_terminal: line.in_terminal,
-            can_stop: line.end_action.is_some() && line.running_since_ms.is_some(),
+            can_stop: line.end_action.is_some() && line.is_alive,
             running_since_ms: line.running_since_ms,
         })
     }

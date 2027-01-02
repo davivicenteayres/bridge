@@ -129,7 +129,7 @@ test("the code is shown with what to do on the Mac, and nothing else to press bu
   expect(card.buttons.map((button) => button.label)).toEqual(["Pronto"]);
   const html = renderToStaticMarkup(<PairCard model={card} onAction={() => {}} />);
   expect(html).toContain("116 619");
-  expect(html).toContain("Touch ID");
+  expect(html).toContain("aceite no Mac.");
 });
 
 test("a failure shows the reason and lets the person try again", () => {

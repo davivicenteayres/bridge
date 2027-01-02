@@ -274,8 +274,7 @@ struct PresetsView: View {
                 .disabled(editor.hasChanges)
                 .help(editor.hasChanges ? Words.PresetButtons.saveFirst : Words.PresetButtons.copyHint)
             Button(Words.PresetButtons.save) { save() }
-                .buttonStyle(.glassProminent)
-                .tint(Tone.live)
+                .buttonStyle(.filled(.live))
                 .disabled(!editor.canSave)
                 .keyboardShortcut("s", modifiers: .command)
         }
@@ -479,23 +478,12 @@ struct ToolChips: View {
         FlowLayout(spacing: 6) {
             switch tools {
             case .lean:
-                ForEach(PresetTools.leanList + ["context7"], id: \.self) { chip($0, on: true) }
-                ForEach(["Skills", "Artifacts", Words.PresetFields.otherMcps], id: \.self) { chip($0, on: false) }
+                ForEach(PresetTools.leanList + ["context7"], id: \.self) { PresetChip(text: $0, on: true) }
+                ForEach(["Skills", "Artifacts", Words.PresetFields.otherMcps], id: \.self) { PresetChip(text: $0, on: false) }
             case .full:
-                ForEach([Words.PresetHints.allTools, "Skills", Words.PresetFields.allMcps], id: \.self) { chip($0, on: true) }
+                ForEach([Words.PresetHints.allTools, "Skills", Words.PresetFields.allMcps], id: \.self) { PresetChip(text: $0, on: true) }
             }
         }
-    }
-
-    private func chip(_ text: String, on: Bool) -> some View {
-        Text(text)
-            .scaledFont(.callout) { $0.weight(.medium) }
-            .strikethrough(!on)
-            .foregroundStyle(on ? AnyShapeStyle(.live) : AnyShapeStyle(.tertiary))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 3)
-            .background(on ? AnyShapeStyle(.live.opacity(0.12)) : AnyShapeStyle(Color.secondary.opacity(0.12)), in: .capsule)
-            .accessibilityLabel(on ? text : text + Words.PresetsPage.butNot)
     }
 }
 
@@ -558,4 +546,20 @@ extension Preset {
 
 extension PresetEffort {
     var shortLabel: String { self == .xhigh ? Words.PresetEfforts.extra : label }
+}
+
+struct PresetChip: View {
+    let text: String
+    let on: Bool
+
+    var body: some View {
+        Text(text)
+            .scaledFont(.callout) { $0.weight(.medium) }
+            .strikethrough(!on)
+            .foregroundStyle(on ? AnyShapeStyle(.liveText) : AnyShapeStyle(.quietText))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 3)
+            .background(on ? AnyShapeStyle(.live.opacity(0.12)) : AnyShapeStyle(Color.secondary.opacity(0.12)), in: .capsule)
+            .accessibilityLabel(on ? text : text + Words.PresetsPage.butNot)
+    }
 }

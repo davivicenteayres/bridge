@@ -147,10 +147,9 @@ struct DiskRunner: CommandRunner {
         if command == "exit" { return CommandResult(exitCode: 0) }
         let asked = stdin.flatMap { Data(base64Encoded: String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) } ?? Data()
         if command == KeptOptions.windowsCommand {
-            let lines = String(decoding: asked, as: UTF8.self).split(separator: ",").compactMap { id in
-                FileManager.default.contents(atPath: disk.path(".claude/jobs/\(id)/state.json")).map {
-                    "\(KeptOptions.prefix)\(id) \($0.base64EncodedString())\n"
-                }
+            let lines = String(decoding: asked, as: UTF8.self).split(separator: ",").map { id in
+                let kept = FileManager.default.contents(atPath: disk.path(".claude/jobs/\(id)/state.json"))?.base64EncodedString()
+                return "\(KeptOptions.prefix)\(id) \(kept ?? "none")\n"
             }
             return CommandResult(exitCode: 0, stdout: lines.joined())
         }

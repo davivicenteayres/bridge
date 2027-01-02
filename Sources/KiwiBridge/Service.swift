@@ -15,6 +15,7 @@ protocol BridgeService: Sendable {
     func standardFolder(on computer: Computer) async -> Result<String, DefaultFolderProblem>
     func rememberFolder(_ folder: String, on computer: Computer)
     func send(_ text: String, to sessionID: String, on computer: Computer) async -> MessageOutcome
+    func wake(_ session: BackgroundSession, on computer: Computer) async -> BackgroundSessions.Woken
     func stepFile(_ step: SessionLaunch.PersonStep, folder: String) -> Result<URL, SessionAttach.Failure>
     func leanToolsFile() -> String?
     var presetStore: PresetStore { get }
@@ -88,6 +89,10 @@ extension WindowsBridge: BridgeService {
 
     func send(_ text: String, to sessionID: String, on computer: Computer) async -> MessageOutcome {
         await BackgroundSessions(device: computer.device, bridge: config).send(text, to: sessionID)
+    }
+
+    func wake(_ session: BackgroundSession, on computer: Computer) async -> BackgroundSessions.Woken {
+        await BackgroundSessions(device: computer.device, bridge: config).wake(session)
     }
 
     func endSession(_ session: BackgroundSession, on computer: Computer) async -> SessionEnd.Outcome {
@@ -270,6 +275,11 @@ final class DemoService: BridgeService {
     func send(_ text: String, to sessionID: String, on computer: Computer) async -> MessageOutcome {
         try? await Task.sleep(for: .seconds(1))
         return .delivered
+    }
+
+    func wake(_ session: BackgroundSession, on computer: Computer) async -> BackgroundSessions.Woken {
+        try? await Task.sleep(for: .milliseconds(900))
+        return .back
     }
 
     func endSession(_ session: BackgroundSession, on computer: Computer) async -> SessionEnd.Outcome {

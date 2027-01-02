@@ -655,8 +655,8 @@
       "en": "the branch on Windows has commits that the one on your Mac doesn't"
     },
     "otherStarted": {
-      "pt": "Outra coisa começou enquanto o Touch ID esperava. Ninguém saiu do Windows.",
-      "en": "Something else started while Touch ID was waiting. No agent left Windows."
+      "pt": "Outra coisa começou enquanto o aviso do macOS esperava. Ninguém saiu do Windows.",
+      "en": "Something else started while the macOS prompt was waiting. No agent left Windows."
     },
     "windowsNotBack": {
       "pt": "o Windows não voltou ao trabalho",
@@ -733,8 +733,8 @@
   },
   "bringing": {
     "confirm": {
-      "pt": "Confirme com o Touch ID",
-      "en": "Confirm with Touch ID"
+      "pt": "Confirme no aviso do macOS",
+      "en": "Confirm in the macOS prompt"
     },
     "footnote": {
       "pt": "Uma confirmação vale pra todos. Se cancelar, ninguém sai do Windows.",
@@ -757,8 +757,8 @@
       "en": "Canceled. No agent left Windows."
     },
     "notConfirmed": {
-      "pt": "O Touch ID não confirmou. Ninguém saiu do Windows.",
-      "en": "Touch ID didn't confirm. No agent left Windows."
+      "pt": "O Mac não confirmou que é você. Ninguém saiu do Windows.",
+      "en": "The Mac didn't confirm it's you. No agent left Windows."
     },
     "noLock": {
       "pt": "Este Mac não tem como confirmar quem está aqui (nem Touch ID, nem senha). Ninguém saiu do Windows.",

@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 
+use bridge_core::sessions::SessionsConfig;
 use bridge_core::{
     Call, ClaudeHost, CommandResult, Computer, FakeRunner, ParkedError, ParkedSession,
     ParkedSessions, Stamp,
@@ -78,6 +79,13 @@ fn shelf(place: &Place) -> Shelf {
     Shelf::new(&place.0, Computer::current(), Some(home))
 }
 
+fn looking_once(sessions: Sessions) -> Sessions {
+    sessions.with_config(SessionsConfig {
+        seen_within: std::time::Duration::ZERO,
+        ..SessionsConfig::default()
+    })
+}
+
 struct Desk {
     runner: Arc<FakeRunner>,
     hands: CoreHands,
@@ -105,7 +113,7 @@ impl Desk {
             }
         }));
         let host = ClaudeHost::new(Computer::current(), Some("/opt/claude".to_owned()));
-        let sessions = Sessions::new(host, runner.clone());
+        let sessions = looking_once(Sessions::new(host, runner.clone()));
         let place = Place::new();
         let hands = CoreHands::new(sessions, parked, shelf(&place));
         Self {
@@ -339,6 +347,39 @@ async fn an_agent_opens_with_a_preset_and_a_project_of_this_computer() {
     assert!(words.contains(&folder) || calls[0].folder.as_ref() == Some(&folder));
     let remembered = fs::read_to_string(desk.place.0.join("KiwiBridge/opened-presets.json"));
     assert!(remembered.unwrap().contains("docs"));
+}
+
+#[tokio::test]
+async fn who_asked_from_another_computer_hears_what_the_list_says() {
+    let entry = r#"[{"id":"aa11bb99","cwd":"/Users/dev/code/side-project","kind":"background","startedAt":3,"sessionId":"4c86d518-b982-4015-a022-6f47f914e501","name":"doc-1",THIS}]"#;
+    for (this, seen) in [
+        (r#""pid":4242,"state":"working""#, Up::Running),
+        (r#""state":"working""#, Up::NotYet),
+        (r#""state":"failed""#, Up::Failed),
+    ] {
+        let list: &'static str = Box::leak(entry.replace("THIS", this).into_boxed_str());
+        let desk = Desk::new(list, true, Box::new(|| Ok(None)));
+        desk.place.with_choices();
+        let asked = serde_json::json!({"kind": "claude", "preset": "docs"});
+        let Outcome::Opened(opened) = open(&desk, asked).await else {
+            panic!("{this}");
+        };
+        assert_eq!(opened.seen, seen, "{this}");
+    }
+}
+
+#[test]
+fn an_earlier_or_a_later_bridge_is_understood() {
+    let told = r#"{"opened":{"name":"b1","withoutReading":false}}"#;
+    let Outcome::Opened(opened) = serde_json::from_str(told).unwrap() else {
+        panic!("{told}");
+    };
+    assert_eq!((opened.name.as_str(), opened.seen), ("b1", Up::Running));
+    let later = r#"{"opened":{"name":"b1","seen":"somethingNew"}}"#;
+    let Outcome::Opened(opened) = serde_json::from_str(later).unwrap() else {
+        panic!("{later}");
+    };
+    assert_eq!(opened.seen, Up::Unseen);
 }
 
 #[tokio::test]

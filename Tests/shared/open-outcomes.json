@@ -1,0 +1,9 @@
+[
+  { "outcome": "started", "name": "b1", "note": null, "shortId": "7c5dcf5d", "seen": "running" },
+  { "outcome": "started", "name": "b1", "note": "Ele abriu sem isso.", "shortId": "7c5dcf5d", "seen": "notYet" },
+  { "outcome": "started", "name": "b1", "note": null, "shortId": "7c5dcf5d", "seen": "failed" },
+  { "outcome": "started", "name": "b1", "note": null, "shortId": "7c5dcf5d", "seen": "unseen" },
+  { "outcome": "needsPerson", "step": "trustFolder", "tried": true, "command": "claude" },
+  { "outcome": "needsPerson", "step": "acceptBypass", "tried": false, "command": null },
+  { "outcome": "refused", "why": "Escolha uma pasta." }
+]

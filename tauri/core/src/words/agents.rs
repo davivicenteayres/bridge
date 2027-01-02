@@ -196,6 +196,13 @@ pub mod agent_states {
         }
     }
     #[must_use]
+    pub fn left_waiting() -> &'static str {
+        match language::now() {
+            Language::Pt => "precisa de você · não está rodando",
+            Language::En => "needs you · not running",
+        }
+    }
+    #[must_use]
     pub fn asleep() -> &'static str {
         match language::now() {
             Language::Pt => "dormindo",
@@ -228,6 +235,17 @@ pub mod agent_states {
         match language::now() {
             Language::Pt => "Aberto, esperando a primeira mensagem.",
             Language::En => "Open, waiting for the first message.",
+        }
+    }
+    #[must_use]
+    pub fn left_waiting_hint() -> &'static str {
+        match language::now() {
+            Language::Pt => {
+                "Esperava uma resposta sua, e o processo dele já não está rodando. Retome para continuar a mesma conversa."
+            }
+            Language::En => {
+                "It was waiting for your answer, and its process is no longer running. Resume it to continue the same conversation."
+            }
         }
     }
 }

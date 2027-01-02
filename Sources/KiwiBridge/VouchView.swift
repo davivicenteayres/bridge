@@ -27,7 +27,7 @@ struct VouchView: View {
                 VouchNumber(endsAt: vouching.asked.endsAt, answer: answer, types: types).id(vouching.asked.request)
             case .confirming(let typed):
                 who
-                line(Text(said: Words.Vouch.confirm(lock: "Touch ID", number: Words.strong(Joining.spaced(typed)))))
+                line(Text(said: Words.Vouch.confirmMac(number: Words.strong(Joining.spaced(typed)))))
                 line(Words.Join.nothingWithout).scaledFont(.callout)
             case .over(let said):
                 ForEach(said.lines, id: \.self) { line($0) }
@@ -36,7 +36,7 @@ struct VouchView: View {
                 ForEach(said.lines, id: \.self) { line($0) }
                 HStack(spacing: 10) {
                     GrowingButton(Words.Vouch.deny) { answer(nil) }.buttonStyle(.bordered)
-                    GrowingButton(Words.Buttons.again, action: retry).buttonStyle(.glassProminent).tint(Tone.live)
+                    GrowingButton(Words.Buttons.again, action: retry).buttonStyle(.filled(.live))
                 }
             }
         }
@@ -76,8 +76,7 @@ private struct VouchNumber: View {
             HStack(spacing: 10) {
                 GrowingButton(Words.Vouch.deny) { answer(nil) }.buttonStyle(.bordered)
                 GrowingButton(Words.Vouch.approve, action: send)
-                    .buttonStyle(.glassProminent)
-                    .tint(Tone.live)
+                    .buttonStyle(.filled(.live))
                     .disabled(!Joining.isWhole(typed))
                 JoinLeft(end: endsAt)
             }

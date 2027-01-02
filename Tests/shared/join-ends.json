@@ -35,7 +35,7 @@
     "why": "notAccepted",
     "title": "Você não confirmou",
     "lines": [
-      "O Touch ID foi cancelado. Comece de novo nos dois."
+      "A confirmação não foi feita. Comece de novo nos dois."
     ],
     "first": "again",
     "second": null
@@ -103,7 +103,7 @@
   {
     "here": "mac",
     "why": "noKey",
-    "title": "O Touch ID não respondeu",
+    "title": "O macOS não respondeu",
     "lines": [
       "Nada foi ligado. Confira se ele está ativo neste computador e comece de novo nos dois."
     ],
@@ -186,7 +186,7 @@
     "why": "notAccepted",
     "title": "Você não confirmou",
     "lines": [
-      "O Windows Hello foi cancelado. Comece de novo nos dois."
+      "A confirmação não foi feita. Comece de novo nos dois."
     ],
     "first": "again",
     "second": null

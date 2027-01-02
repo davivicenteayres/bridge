@@ -87,7 +87,7 @@ public struct Vouching: Equatable, Sendable {
             case .answeredElsewhere: return elsewhere
             case .notThere: return gone
             case .noAnswer: return unsure
-            case .notAccepted: return Said(Words.JoinEnd.notConfirmed, Words.Vouch.wasCanceled(lock: "Touch ID"))
+            case .notAccepted: return Said(Words.JoinEnd.notConfirmed, Words.Vouch.wasCanceled)
             case .failed: return Said(Words.Vouch.failed, Words.Vouch.startThere)
             default: return Said(Words.Vouch.failed, Words.Vouch.lookThere)
             }

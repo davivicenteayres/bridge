@@ -63,7 +63,7 @@ The accounts server only exists so your computers can find each other. The relay
 - **The relay slows down:** past 200 GB in a month, the account drops to 256 KB/s per computer. It is never cut off.
 - **Whoever gets into your GitHub or Google account gets into your Bridge account.** They don't gain a bridge. They show up in the list, with "This wasn't me".
 - **A sign-in code sent to you by someone else puts their computer in your account.** Only type a code that appeared on a computer of yours.
-- **Any computer in the account can ask to delete it.** Bridge first asks for Touch ID or the password on a Mac, or Windows Hello on Windows, and then for a new sign-in with GitHub or Google. On a computer with neither set up, only the sign-in is left, and the screen says so. The app is what asks for the confirmation: a program already running as you can go around it, and then the sign-in is what protects the account. It goes 7 days later: the others are told, and the oldest ones can cancel. Only an account that never had a second computer is deleted right away.
+- **Any computer in the account can ask to delete it.** Bridge first asks for Touch ID or the password on a Mac, or Windows Hello on Windows, and then for a new sign-in with GitHub or Google. On a computer with neither set up, only the sign-in is left, and the screen says so. We have not tested what Windows Hello answers when the computer is used over Remote Desktop. The app is what asks for the confirmation: a program already running as you can go around it, and then the sign-in is what protects the account. It goes 7 days later: the others are told, and the oldest ones can cancel. Only an account that never had a second computer is deleted right away.
 - **A computer that only receives has no say in the account.** It can't cancel a deletion or take anyone out, and if it forgets another computer, only the bridge between them ends. To join again, it starts over as a new computer. This also holds for one that joined by code and later signed in with the browser.
 - If one that only receives joined the account before your Mac or Windows, a computer that came in between them is older than yours, and yours can't take it out. Check the list when you join.
 - Whoever controls the server knows which computers have a bridge to each other, can hide one from another, or can stop answering.
@@ -110,7 +110,7 @@ The accounts server only exists so your computers can find each other. The relay
 
 - **The Mac calls Windows** over the `ssh` you already set up, and opens no port. Bridge doesn't change your keys or `known_hosts`, and trusts what is there.
 - **The link,** off by default, lets Bridge on Windows ask things of the Mac, from a closed list. Reading is free. Whatever changes the Mac needs Windows Hello, and the signature works once, for 2 minutes, and only for that action.
-- **Registering the Windows key on the Mac** needs Touch ID, after you compare a 6-digit code on both.
+- **Registering the Windows key on the Mac** needs Touch ID, after you compare a 6-digit code on both. The Mac's password is accepted only when Touch ID can't be used at all: no sensor, no finger registered, or the sensor out of reach, as with the lid closed. Too many failed tries don't count as that.
 - **Forgetting Windows** makes Bridge stop using `ssh` with it, also after reopening.
 
 **Limits:**

@@ -80,7 +80,7 @@ fn a_theme_carries_its_side_its_colors_and_what_follows_from_them() {
         light
             .and_then(|t| t.derived.get("live-text"))
             .map(String::as_str),
-        Some("#1f9352")
+        Some("#1d7344")
     );
     assert_eq!(
         light
@@ -175,7 +175,7 @@ fn a_file_out_of_shape_is_refused_with_the_reason() {
                     derived.remove("on-accent");
                 }
             }),
-            "quatro cores",
+            "seis cores",
         ),
         (
             one_theme(|b| first(b)["derived"]["live-text"] = serde_json::json!("#FFF")),
@@ -239,7 +239,7 @@ fn the_first_paint_carries_each_side_as_css_variables_and_nothing_for_the_bridge
     assert!(sides.light.is_none());
     let dark = sides.dark.as_ref().ok_or("sem o escuro")?;
     assert_eq!(dark.id, "channels-dark");
-    assert_eq!(dark.colors.len(), 33 + 4);
+    assert_eq!(dark.colors.len(), 33 + 6);
     assert_eq!(
         dark.colors.get("--theme-bg").map(String::as_str),
         Some("#111113")

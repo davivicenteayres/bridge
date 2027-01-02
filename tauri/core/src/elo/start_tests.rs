@@ -244,6 +244,7 @@ fn a_message_is_planned_only_for_a_background_agent_the_mac_shows() {
         goes_to_terminal: false,
         parked: None,
         running_since_ms: None,
+        is_alive: false,
         role: None,
     });
     let planned = plan_message(&view, &there, "Confere o teste").unwrap();

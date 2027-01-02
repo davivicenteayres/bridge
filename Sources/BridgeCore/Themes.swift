@@ -38,7 +38,7 @@ public struct ThemeBook: Decodable, Equatable, Sendable {
     public static let bridgeID = "bridge"
     public static let idMax = 64
     static let measured = ["bg", "bg-2", "ink", "ink-2", "ink-3", "accent", "live", "decide", "alert"]
-    static let derivedKeys: Set<String> = ["on-accent", "live-text", "decide-text", "alert-text"]
+    static let derivedKeys: Set<String> = ["on-accent", "on-live", "on-alert", "live-text", "decide-text", "alert-text"]
 
     public init(tokens: [String] = [], themes: [ColorTheme] = [], left: [LeftOut] = []) {
         self.tokens = tokens
@@ -131,7 +131,7 @@ public struct ThemeBook: Decodable, Equatable, Sendable {
         if Set(theme.colors.keys) != tokens { return "as cores não são os tokens do arquivo" }
         if let token = theme.colors.keys.sorted().first(where: { !isColor(theme.colors[$0] ?? "") }) { return "\(token) não é uma cor" }
         if let token = measured.first(where: { !isHex(theme.colors[$0] ?? "") }) { return "\(token) tem de ser #rrggbb" }
-        if Set(theme.derived.keys) != derivedKeys { return "o derived não tem as quatro cores" }
+        if Set(theme.derived.keys) != derivedKeys { return "o derived não tem as seis cores" }
         if theme.derived.values.contains(where: { !isHex($0) }) { return "uma cor do derived não é #rrggbb" }
         return nil
     }

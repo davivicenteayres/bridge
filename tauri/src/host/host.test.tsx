@@ -431,7 +431,9 @@ test("the list of computers gives its names to the warnings", async () => {
 test("only a clean end is good", () => {
   expect(good({ stopped: { stillListed: false } })).toBe(true);
   expect(good({ stopped: { stillListed: true } })).toBe(false);
-  expect(good({ opened: { name: "a", withoutReading: true } })).toBe(false);
+  expect(good({ opened: { name: "a", withoutReading: true, seen: "running" } })).toBe(false);
+  expect(good({ opened: { name: "a", withoutReading: false, seen: "running" } })).toBe(true);
+  expect(good({ opened: { name: "a", withoutReading: false, seen: "notYet" } })).toBe(false);
   expect(good({ moved: { arrived: "asleep" } })).toBe(false);
   expect(good("noRoad")).toBe(false);
 });

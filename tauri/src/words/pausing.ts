@@ -499,6 +499,10 @@ export const frame = {
     now() === "pt"
       ? `O agente ${agent} abriu em segundo plano no ${computer}.`
       : `The agent ${agent} started in the background on ${computer}.`,
+  resumed: ({ agent, computer }: { agent: string; computer: string }): string =>
+    now() === "pt"
+      ? `O agente ${agent} voltou a rodar no ${computer}, na mesma conversa.`
+      : `Agent ${agent} is running again on ${computer}, in the same conversation.`,
   demoNothing: (): string =>
     now() === "pt" ? "Na demonstração nada abre." : "Nothing opens in the demo.",
 };

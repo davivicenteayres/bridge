@@ -103,6 +103,7 @@ struct AwayView: View {
 
 struct LiveProfile: View {
     private static let looksAgain = Duration.seconds(15)
+    private static let looksForTheBridge = 8
     let host: HostModel
     let account: AccountModel
 
@@ -127,9 +128,25 @@ struct LiveProfile: View {
             }
     }
 
+    private static var isShown: Bool { NSApplication.shared.occlusionState.contains(.visible) }
+
+    static func looks(atMost times: Int, every wait: Duration, isShown: () -> Bool, _ look: () -> Void) async {
+        var left = times
+        while left > 0, (try? await Task.sleep(for: wait)) != nil {
+            guard isShown() else { continue }
+            left -= 1
+            look()
+        }
+    }
+
     @ViewBuilder private var content: some View {
         if let seen = account.account {
+            let isBehind = profile(seen).isBehind
             ProfileView(profile: profile(seen), acts: acts, problem: problem ?? standing, busy: busy)
+                .task(id: isBehind) {
+                    guard isBehind else { return }
+                    await Self.looks(atMost: Self.looksForTheBridge, every: Self.looksAgain, isShown: { Self.isShown }, account.look)
+                }
         } else if account.isIn == false {
             EnterView(
                 login: account.login, logins: account.offered, closedLine: account.closedLine, hasLeftOld: account.hasLeftOld, standing: standing,
@@ -141,7 +158,7 @@ struct LiveProfile: View {
             AwayView(owner: account.owner, silent: silent, isLooking: account.isLooking, look: account.look)
                 .task {
                     while (try? await Task.sleep(for: Self.looksAgain)) != nil {
-                        if NSApplication.shared.occlusionState.contains(.visible) { account.look() }
+                        if Self.isShown { account.look() }
                     }
                 }
         } else {

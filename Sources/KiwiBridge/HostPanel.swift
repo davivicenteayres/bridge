@@ -282,8 +282,7 @@ struct ForgetSheet: View {
                     dismiss()
                     forget()
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Tone.alert)
+                .buttonStyle(.filled(.alert))
                 .disabled(home.waits != nil)
             }
         }
@@ -805,7 +804,7 @@ extension HostErrand {
         case .moved(.arrived(.awake)), .here(.back), .here(.arrived(.awake)), .here(.thePersonTurnedItOn), .here(.neverArrives), .setAside: true
         case .done(.said(let said)): said != .queuedBehindPermission
         case .done(.stopped(let stopped)): !stopped.stillListed
-        case .done(.opened(let opened)): !opened.withoutReading
+        case .done(.opened(let opened)): !opened.withoutReading && opened.seen == .running
         default: false
         }
     }
@@ -818,6 +817,7 @@ extension HostAgentList.Shown {
         case .working: .working
         case .waiting: .waiting
         case .needsYou: .needsYou
+        case .leftWaiting: .leftWaiting
         case .asleep: .asleep
         case .stopped: .stopped
         case .failed: .failed

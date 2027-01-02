@@ -105,8 +105,16 @@
       "en": "register the Windows Hello key with the code {code}"
     },
     "notConfirmed": {
-      "pt": "O Touch ID não confirmou. A chave não foi registrada.",
-      "en": "Touch ID didn't confirm. The key wasn't registered."
+      "pt": "O Mac não confirmou que é você. A chave não foi registrada.",
+      "en": "The Mac didn't confirm it's you. The key wasn't registered."
+    },
+    "canceled": {
+      "pt": "A confirmação foi cancelada. A chave não foi registrada.",
+      "en": "The confirmation was canceled. The key wasn't registered."
+    },
+    "noLock": {
+      "pt": "Este Mac não tem senha nem Touch ID para confirmar que é você. A chave não foi registrada.",
+      "en": "This Mac has no password and no Touch ID to confirm it's you. The key wasn't registered."
     },
     "added": {
       "pt": "Chave \"{key}\" registrada.",

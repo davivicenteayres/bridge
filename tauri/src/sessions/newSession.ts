@@ -14,15 +14,18 @@ import {
   type Choices,
   type Preset,
 } from "../presets/presets.ts";
+import { upValues, type Up } from "../agents.ts";
 import { agentList } from "../words/agents.ts";
-import { claudeAsks, newAgent, newAgentOnWindows } from "../words/opening.ts";
+import { afterOpening, claudeAsks, newAgent, newAgentOnWindows } from "../words/opening.ts";
 
 export type PersonStep = "trustFolder" | "acceptBypass";
 
 export type OpenOutcome =
-  | { outcome: "started"; name: string; note: string | null }
+  | { outcome: "started"; name: string; note: string | null; shortId: string; seen: Up }
   | { outcome: "needsPerson"; step: PersonStep; tried: boolean; command: string | null }
   | { outcome: "refused"; why: string };
+
+export type Started = Extract<OpenOutcome, { outcome: "started" }>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -38,10 +41,15 @@ export function parseOutcome(value: unknown): OpenOutcome | null {
     case "started":
       if (typeof value["name"] !== "string") return null;
       if (typeof (value["note"] ?? "") !== "string") return null;
+      if (typeof value["shortId"] !== "string") return null;
+      const seen = upValues.find((one) => one === value["seen"]);
+      if (!seen) return null;
       return {
         outcome: "started",
         name: value["name"],
         note: typeof value["note"] === "string" ? value["note"] : null,
+        shortId: value["shortId"],
+        seen,
       };
     case "refused":
       return typeof value["why"] === "string" ? { outcome: "refused", why: value["why"] } : null;
@@ -118,8 +126,15 @@ export const sheetTexts = {
     computer === "mac" ? newAgent.pathOnMac() : newAgent.pathOnWindows(),
   nameHint: (suggested: string) =>
     suggested === "" ? newAgent.automatic() : newAgent.automaticAs({ name: suggested }),
-  opened: (name: string, computer: Computer, note: string | null = null) => {
-    const opened = newAgentOnWindows.opened({ name, there: computerName(computer) });
+  opened: (name: string, computer: Computer, note: string | null = null, seen: Up = "running") => {
+    const named = { name, there: computerName(computer) };
+    const says: Record<Up, () => string> = {
+      running: () => newAgentOnWindows.opened(named),
+      notYet: () => afterOpening.notYet(named),
+      failed: () => afterOpening.failed(named),
+      unseen: () => afterOpening.unseen(named),
+    };
+    const opened = says[seen]();
     return note === null ? opened : `${opened} ${note}`;
   },
 };
@@ -299,7 +314,7 @@ export type SheetActions = {
 };
 
 export function useNewSession(
-  onOpened: (name: string, note: string | null) => void,
+  onOpened: (opened: Started) => void,
   calls: SheetCalls = sheetCalls,
 ): { sheet: Sheet; actions: SheetActions } {
   const [sheet, setSheet] = useState<Sheet>(emptySheet);
@@ -400,7 +415,7 @@ export function useNewSession(
               return;
             }
             setSheet((later) => afterOutcome(later, outcome));
-            if (outcome.outcome === "started") onOpened(outcome.name, outcome.note);
+            if (outcome.outcome === "started") onOpened(outcome);
           },
           (error: unknown) =>
             setSheet((later) => ({ ...later, opening: false, problem: why(error) })),

@@ -50,6 +50,7 @@ const shownShapes: Record<Shown, { name: string; shape: ReactNode }> = {
   working: { name: "play", shape: play },
   waiting: { name: "hourglass", shape: hourglass },
   needsYou: { name: "exclamation", shape: exclamation },
+  leftWaiting: { name: "exclamation", shape: exclamation },
   asleep: { name: "moon", shape: moon },
   stopped: { name: "stop", shape: stop },
   failed: { name: "cross", shape: cross },

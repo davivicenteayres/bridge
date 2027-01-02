@@ -17,7 +17,7 @@ import {
 } from "./join.ts";
 import { whereToVouch } from "./vouch.ts";
 import { CopyCommand, WithCommand } from "../host/Command.tsx";
-import { join } from "../words/joining.ts";
+import { join, joinStep } from "../words/joining.ts";
 import { strong } from "../words/lists.ts";
 import { Said } from "../words/Said.tsx";
 import { buttons, tabs } from "../words/shared.ts";
@@ -353,6 +353,13 @@ function Step({
 }
 
 const stepMarks = { done: "✓", ahead: "", now: "", bad: "✕", unsure: "?" } as const;
+const stepWords = {
+  done: joinStep.isDone,
+  ahead: joinStep.isAhead,
+  now: joinStep.isNow,
+  bad: joinStep.isBad,
+  unsure: joinStep.isOpen,
+} as const;
 
 function Steps({ joining }: { joining: Joining }) {
   const step = stepOf(joining);
@@ -364,7 +371,8 @@ function Steps({ joining }: { joining: Joining }) {
         return (
           <li key={words} className={state} aria-current={state === "now" ? "step" : undefined}>
             <i aria-hidden="true">{stepMarks[state]}</i>
-            {words}
+            <span aria-hidden="true">{words}</span>
+            <span className="hidden-text">{`${words}, ${stepWords[state]()}`}</span>
           </li>
         );
       })}

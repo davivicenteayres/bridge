@@ -76,8 +76,7 @@ struct EraseSheet: View {
                         isBusy = false
                     }
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Tone.alert)
+                .buttonStyle(.filled(.alert))
             }
             .disabled(isBusy)
         }

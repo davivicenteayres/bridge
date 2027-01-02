@@ -68,7 +68,6 @@ function fake(
   const confirmed: number[] = [];
   const store = new AccountStore(
     desk,
-    "windows",
     () => 0,
     (bytes, kind) => {
       if (bytes.length === 0) return Promise.reject(new Error("broken"));
