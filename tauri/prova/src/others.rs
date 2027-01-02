@@ -144,7 +144,7 @@ mod tests {
             pid: None,
             status: None,
             waiting_for: None,
-            started_at_ms: 0.0,
+            started_at_ms: Some(0.0),
         }
     }
 

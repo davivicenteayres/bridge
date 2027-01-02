@@ -32,10 +32,28 @@ pid_of() {
   return 1
 }
 bridge() { pgrep -n -f "$installed/Contents/MacOS/KiwiBridge" || true; }
+cat >"$work/screen.swift" <<'P'
+import CoreGraphics
+import Foundation
+let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+for one in windows {
+    let box = one[kCGWindowBounds as String] as? [String: Double]
+    guard (box?["Height"] ?? 0) > 150, let owner = one[kCGWindowOwnerName as String] as? String else { continue }
+    print(owner)
+}
+P
+on_screen() {
+  for _ in {1..60}; do
+    "$work/screen" | grep -qxE "$1" && return 0
+    sleep 0.5
+  done
+  return 1
+}
 marked() { xattr -p com.apple.quarantine "$1" >/dev/null 2>&1; }
 
 [ ! -e "$installed" ] && [ ! -e "$disk" ] || fail "já há uma Bridge nesta máquina"
 swiftc -O scripts/press.swift -o "$work/press"
+swiftc -O "$work/screen.swift" -o "$work/screen"
 guard=$(spctl --status 2>&1 || true)
 echo "downloaded-mac: a proteção do macOS diz: $guard"
 if [ "$guard" != "assessments enabled" ]; then
@@ -61,6 +79,8 @@ step="abrir, e o macOS recusar"
 open "$installed" >"$work/open" 2>&1 &
 notice=$(pid_of CoreServicesUIAgent) || fail "o macOS não mostrou aviso nenhum"
 "$work/press" "$notice" says "Bridge" || fail "o aviso não fala da Bridge"
+on_screen CoreServicesUIAgent || fail "o aviso não chegou a aparecer na tela"
+sleep 1
 picture 1-refused
 [ -z "$(bridge)" ] || fail "a Bridge abriu por trás do aviso"
 "$work/press" "$notice" click "Done" || fail "o aviso não fecha com Done"
@@ -77,16 +97,24 @@ sleep 3
 picture 3-open-anyway
 notice=$(pid_of CoreServicesUIAgent) || fail "depois de Open Anyway, o macOS não perguntou nada"
 "$work/press" "$notice" click "Open Anyway" || fail "a segunda pergunta não traz Open Anyway"
-sleep 4
+asks="coreautha|SecurityAgent|LocalAuthenticationRemoteService"
+for _ in {1..60}; do
+  opened=$(bridge)
+  [ -z "$opened" ] || break
+  ! "$work/screen" | grep -qxE "$asks" || break
+  sleep 0.5
+done
+sleep 1
 picture 4-after
 opened=$(bridge)
 if [ -z "$opened" ]; then
-  pgrep -x SecurityAgent >/dev/null || pgrep -f coreauthd >/dev/null || fail "a Bridge não abriu, e o macOS não pede a senha"
+  echo "downloaded-mac: na tela estão: $("$work/screen" | sort -u | tr '\n' ' ')"
+  "$work/screen" | grep -qxE "$asks" || fail "a Bridge não abriu, e não há na tela nenhum pedido de senha"
   "$work/press" 1 escape || true
   sleep 2
   picture 5-password-cancelled
   [ -z "$(bridge)" ] || fail "cancelada a senha, a Bridge abriu"
-  echo "downloaded-mac: com a marca de baixada, o macOS recusa a Bridge, Done não a deita fora, e Ajustes oferece Open Anyway. A seguir pede a senha da pessoa, que a máquina do GitHub não dá: a primeira janela depois disso fica por provar."
+  echo "downloaded-mac: com a marca de baixada, o macOS recusa a Bridge, Done não a deita fora, e Ajustes oferece Open Anyway. A seguir pergunta outra vez e pede a senha de um administrador, que a máquina do GitHub não dá: a primeira janela depois disso fica por provar."
 else
   "$work/press" "$opened" says "Bridge" || fail "a Bridge abriu sem janela"
   picture 5-first-window

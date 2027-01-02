@@ -262,6 +262,25 @@ extension Words {
         public static var nameControl: String {
             Language.now == .pt ? "O nome tem um caractere que não dá pra usar." : "The name has a character that can't be used."
         }
+        public static func notBack(why: String) -> String { Language.now == .pt ? "O agente não voltou: \(why)." : "The agent didn't come back: \(why)." }
+        public static func backUnasked(agent: String) -> String {
+            Language.now == .pt
+                ? "O agente \(agent) voltou a rodar, mas o Claude Code não repete a pergunta. Mande uma mensagem pra ele continuar."
+                : "Agent \(agent) is running again, but Claude Code won't repeat its question. Send a message to let it continue."
+        }
+        public static func copyOpened(agent: String, id: String) -> String {
+            Language.now == .pt
+                ? "O Claude Code abriu uma cópia de \(agent) (\(id)) em vez de o retomar, e o original continua na lista, sem rodar. Continue na cópia e tire o original da lista."
+                : "Claude Code started a copy of \(agent) (\(id)) instead of resuming it, and the original is still in the list, not running. Continue in the copy and remove the original from the list."
+        }
+        public static func listUnchecked(why: String) -> String {
+            Language.now == .pt ? "não deu pra conferir na lista (\(why))" : "Bridge couldn't check the list (\(why))"
+        }
+        public static var markedFailed: String { Language.now == .pt ? "o Claude Code marcou o agente como falha" : "Claude Code marked the agent as failed" }
+        public static var notUp: String { Language.now == .pt ? "ele não ficou de pé depois de retomar" : "it didn't stay up after resuming" }
+        public static var notListed: String {
+            Language.now == .pt ? "ele não apareceu na lista depois de retomar" : "it didn't show in the list after resuming"
+        }
     }
 }
 
@@ -286,15 +305,6 @@ extension Words {
 
 extension Words {
     public enum SessionErrorsOnWindows {
-        public static func notBack(why: String) -> String { Language.now == .pt ? "O agente não voltou: \(why)." : "The agent didn't come back: \(why)." }
-        public static func listUnchecked(why: String) -> String {
-            Language.now == .pt ? "não deu pra conferir na lista (\(why))" : "Bridge couldn't check the list (\(why))"
-        }
-        public static var markedFailed: String { Language.now == .pt ? "o Claude Code marcou o agente como falha" : "Claude Code marked the agent as failed" }
-        public static var notUp: String { Language.now == .pt ? "ele não ficou de pé depois de retomar" : "it didn't stay up after resuming" }
-        public static var notListed: String {
-            Language.now == .pt ? "ele não apareceu na lista depois de retomar" : "it didn't show in the list after resuming"
-        }
         public static func stopFirst(id: String) -> String {
             Language.now == .pt
                 ? "O agente \(id) ainda está rodando: ele só sai da lista depois de parar."
@@ -381,6 +391,26 @@ extension Words {
             Language.now == .pt
                 ? "O Mac não conseguiu responder. Atualize a Bridge no Mac e tente de novo."
                 : "Your Mac couldn't answer. Update Bridge on your Mac and try again."
+        }
+    }
+}
+
+extension Words {
+    public enum AfterOpening {
+        public static func notYet(name: String, there: String) -> String {
+            Language.now == .pt
+                ? "O agente \(name) está na lista do \(there), mas ainda não começou a rodar. Se continuar assim, use Retomar na linha dele."
+                : "Agent \(name) is in the list on \(there), but it isn't running yet. If it stays that way, use Resume on its row."
+        }
+        public static func failed(name: String, there: String) -> String {
+            Language.now == .pt
+                ? "O agente \(name) está na lista do \(there), mas o Claude Code o marcou como falha. Tire-o da lista antes de abrir outro."
+                : "Agent \(name) is in the list on \(there), but Claude Code marked it as failed. Remove it from the list before starting another one."
+        }
+        public static func unseen(name: String, there: String) -> String {
+            Language.now == .pt
+                ? "O Claude Code disse que abriu o agente \(name), mas a Bridge não conseguiu confirmar na lista do \(there). Veja a lista antes de abrir outro."
+                : "Claude Code said it started agent \(name), but Bridge couldn't confirm it in the list on \(there). Check the list before starting another one."
         }
     }
 }

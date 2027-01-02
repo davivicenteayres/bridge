@@ -8,7 +8,12 @@ use std::process::{Command, ExitCode, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use bridge_core::{ModelList, Preset, PresetModel, PresetTools};
+use bridge_core::agents::{self, Shown};
+use bridge_core::sessions::Sessions;
+use bridge_core::words::opening::paused_agents;
+use bridge_core::{
+    ClaudeHost, Computer, ModelList, Preset, PresetModel, PresetTools, ProcessRunner,
+};
 use serde_json::{Value, json};
 
 const USAGE: &str = "kb-asks --claude CAMINHO [--on OPÇÕES | --team PASTA]
@@ -18,8 +23,11 @@ const USAGE: &str = "kb-asks --claude CAMINHO [--on OPÇÕES | --team PASTA]
   --team PASTA      abre na pasta da pessoa um agente em cada estado, diz quando estão em PASTA/ready e fica até haver PASTA/end";
 const READ_HOOK: &str = include_str!("../../../Tests/shared/read-hook.json");
 const NOTE: &str = "--note";
+const WAKE: &str = "--wake";
+const WAITS: &str = "espera";
 const SECRET: &str = "palavra-guardada-7319";
 const KEY: &str = "sk-ant-api03-so-para-a-prova-nao-existe-0000";
+const LOOKS_AFTER: u8 = 10;
 const LONGEST: Duration = Duration::from_secs(90);
 const SLOW: Duration = Duration::from_secs(400);
 
@@ -196,6 +204,7 @@ struct Said {
 struct Heard {
     calls: BTreeMap<String, Vec<(&'static str, Value)>>,
     last: BTreeMap<String, Said>,
+    asked: BTreeMap<String, String>,
     tools: Vec<String>,
     slow: Vec<String>,
 }
@@ -228,6 +237,7 @@ fn says_next(shared: &Shared, asked: &Value) -> Option<(&'static str, Value)> {
     let mut heard = held(shared);
     let case = heard.calls.keys().find(|name| text.contains(*name))?;
     let (case, calls) = (case.clone(), heard.calls.get(case)?.clone());
+    heard.asked.insert(case.clone(), text);
     if heard.tools.is_empty() {
         let names = tools.iter().filter_map(|tool| tool["name"].as_str());
         heard.tools = names.map(str::to_owned).collect();
@@ -346,6 +356,109 @@ fn note(into: &str) -> Answer<()> {
         .open(into)?;
     writeln!(file, "{asked}")?;
     Ok(())
+}
+
+fn wake(session: &str, claude: &str) -> Answer<()> {
+    only_in_ci()?;
+    let mut host = ClaudeHost::new(Computer::current(), Some(claude.to_owned()));
+    host.home = std::env::var_os("CLAUDE_CONFIG_DIR")
+        .as_deref()
+        .and_then(|config| Path::new(config).parent())
+        .map(slashed);
+    let sessions = Sessions::new(host, Arc::new(ProcessRunner));
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    match runtime.block_on(sessions.wake_by_hand(session)) {
+        Ok(woken) => {
+            println!("{woken:?}");
+            for look in 1..=LOOKS_AFTER {
+                std::thread::sleep(Duration::from_secs(1));
+                let listed = runtime.block_on(sessions.list());
+                let now = listed
+                    .sessions
+                    .iter()
+                    .find(|one| one.session_id.as_deref() == Some(session))
+                    .map(agents::shown);
+                println!("na lista da Bridge, {look} s depois: {now:?}");
+                if now == Some(Shown::Waiting) {
+                    return Ok(());
+                }
+            }
+            Err("a lista da Bridge não chegou a dizer que ele está à espera".into())
+        }
+        Err(why) => Err(why.to_string().into()),
+    }
+}
+
+fn only_in_ci() -> Answer<()> {
+    if std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") {
+        return Ok(());
+    }
+    Err("abre e mata o Claude Code verdadeiro na pasta da pessoa: só corre no CI".into())
+}
+
+fn falls(ours: &[u32]) -> Answer<()> {
+    only_in_ci()?;
+    if ours.iter().any(|pid| *pid < 2) {
+        return Err(format!("não mato estes processos: {ours:?}").into());
+    }
+    let out = if cfg!(windows) {
+        let named = ours
+            .iter()
+            .flat_map(|pid| ["/PID".to_owned(), pid.to_string()]);
+        Command::new("taskkill")
+            .args(["/F", "/T"])
+            .args(named)
+            .output()?
+    } else {
+        let all = Command::new("ps")
+            .args(["-axo", "pid=,ppid="])
+            .output()?
+            .stdout;
+        let family = with_children(ours, &String::from_utf8_lossy(&all));
+        let pids = family.iter().map(u32::to_string);
+        Command::new("kill").arg("-KILL").args(pids).output()?
+    };
+    if out.status.success() {
+        return Ok(());
+    }
+    Err(format!(
+        "não morreram: {ours:?}: {}",
+        String::from_utf8_lossy(&out.stderr).trim()
+    )
+    .into())
+}
+
+fn with_children(ours: &[u32], all: &str) -> Vec<u32> {
+    let pairs: Vec<(u32, u32)> = all
+        .lines()
+        .filter_map(|line| {
+            let mut numbers = line.split_whitespace().map(str::parse);
+            Some((numbers.next()?.ok()?, numbers.next()?.ok()?))
+        })
+        .collect();
+    let mut family = ours.to_vec();
+    let mut at = 0;
+    while let Some(parent) = family.get(at).copied() {
+        for (child, its_parent) in &pairs {
+            if *its_parent == parent && !family.contains(child) {
+                family.push(*child);
+            }
+        }
+        at += 1;
+    }
+    family
+}
+
+fn pid_said(text: &str) -> Option<u32> {
+    let (_, after) = text.split_once("pid")?;
+    after
+        .trim_start_matches(|letter: char| !letter.is_ascii_digit())
+        .split(|letter: char| !letter.is_ascii_digit())
+        .next()?
+        .parse()
+        .ok()
 }
 
 fn waits(listed: &Value) -> bool {
@@ -616,6 +729,67 @@ impl Proof {
         Ok(is_right)
     }
 
+    fn comes_back_without_a_word(&self) -> Answer<bool> {
+        let case = Case {
+            is_on: false,
+            mode: "default",
+            guard: Guard::Nobody,
+            act: Act::Read,
+            wants: Got::Asked,
+        };
+        let place = self.prepare(&case, WAITS)?;
+        let mut opens = self.claude(&place);
+        opens.args(["--bg", "--name", WAITS]);
+        opens.args(self.options(false)?);
+        opens.args(["--permission-mode", case.mode]);
+        opens.arg(format!("Faz a prova {WAITS}.")).output()?;
+        let asking = self.until(WAITS, &place, waits)?;
+        let (Some(id), Some(session)) = (asking["id"].as_str(), asking["sessionId"].as_str())
+        else {
+            return Err(format!("{WAITS}: o agente não abriu: {asking}").into());
+        };
+        let service = self.claude(&place).args(["daemon", "status"]).output()?;
+        let service = String::from_utf8_lossy(&service.stdout).into_owned();
+        let agent = asking["pid"].as_u64().and_then(|pid| pid.try_into().ok());
+        let (Some(service), Some(agent)) = (pid_said(&service), agent) else {
+            return Err(format!("não sei que processos abri: {asking}, {service}").into());
+        };
+        falls(&[service, agent])?;
+        let left = self.until(WAITS, &place, |one| one["pid"].is_null())?;
+        let mut bridge = Command::new(std::env::current_exe()?);
+        for (name, value) in self.claude(&place).get_envs() {
+            match value {
+                Some(value) => bridge.env(name, value),
+                None => bridge.env_remove(name),
+            };
+        }
+        let said = bridge.args([WAKE, session]).arg(&self.claude).output()?;
+        let back = self.until(WAITS, &place, |one| {
+            one["pid"].is_u64() && one["status"] == "idle"
+        })?;
+        let told = held(&self.shared).asked.get(WAITS).cloned();
+        let has_spoken = told.is_none_or(|text| text.contains(paused_agents::resume_message()));
+        for word in ["stop", "rm"] {
+            self.claude(&place).args([word, id]).output()?;
+        }
+        let is_right = waits(&asking)
+            && left["state"] == "blocked"
+            && left["pid"].is_null()
+            && said.status.success()
+            && back["pid"].is_u64()
+            && back["status"] == "idle"
+            && back["sessionId"] == *session
+            && !has_spoken
+            && Self::is_untouched(&case, &place);
+        let word = if is_right { "  ok " } else { "FALHA" };
+        println!(
+            "{word} à espera da pessoa, sem processo, e retomado pela Bridge sem uma palavra: {asking}, depois {left}, e no fim {back}. A Bridge: {}{}",
+            String::from_utf8_lossy(&said.stdout).trim(),
+            String::from_utf8_lossy(&said.stderr).trim()
+        );
+        Ok(is_right)
+    }
+
     fn until(&self, name: &str, place: &Path, is_so: IsSo) -> Answer<Value> {
         let until = Instant::now() + Duration::from_secs(30);
         loop {
@@ -736,8 +910,10 @@ impl Proof {
                 }
             }
         }
-        if !self.wakes_up()? {
-            wrong += 1;
+        for is_right in [self.wakes_up(), self.comes_back_without_a_word()] {
+            if !is_right? {
+                wrong += 1;
+            }
         }
         println!("ferramentas: {}", held(&self.shared).tools.join(", "));
         Ok(wrong)
@@ -750,15 +926,17 @@ fn prove(arguments: &[String]) -> Answer<bool> {
     while let Some(word) = left.next() {
         match (word.as_str(), left.next()) {
             (NOTE, Some(into)) => return note(into).map(|()| true),
+            (WAKE, Some(session)) => {
+                let claude = left.next().ok_or(USAGE)?;
+                return wake(session, claude).map(|()| true);
+            }
             ("--claude", Some(path)) => claude = Some(PathBuf::from(path)),
             ("--on", Some(text)) => on = Some(text.clone()),
             ("--team", Some(into)) => team = Some(PathBuf::from(into)),
             _ => return Err(USAGE.into()),
         }
     }
-    if std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true") {
-        return Err("abre o Claude Code verdadeiro na pasta da pessoa: só corre no CI".into());
-    }
+    only_in_ci()?;
     let claude = claude.ok_or(USAGE)?;
     let home = std::env::home_dir().ok_or("falta a pasta da pessoa")?;
     let root = home.join(format!("kb-asks-{}", std::process::id()));
@@ -768,7 +946,7 @@ fn prove(arguments: &[String]) -> Answer<bool> {
     let proof = Proof {
         claude: fs::canonicalize(&claude).unwrap_or(claude),
         on,
-        config: team.is_none().then(|| root.join("claude")),
+        config: team.is_none().then(|| root.join(".claude")),
         root,
         at,
         shared,
@@ -795,5 +973,28 @@ fn main() -> ExitCode {
             eprintln!("kb-asks: {why}");
             ExitCode::from(2)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{pid_said, with_children};
+
+    #[test]
+    fn only_the_family_of_what_was_opened_is_taken() {
+        let all = "    1     0\n  10     1\n  11    10\n  12    11\n  20     1\n  21    20\n";
+        assert_eq!(with_children(&[10, 12], all), [10, 12, 11]);
+        assert_eq!(with_children(&[21], all), [21]);
+    }
+
+    #[test]
+    fn only_a_number_said_to_be_the_process_is_taken() {
+        assert_eq!(
+            pid_said("running\n  pid:     4242\n  version 2.1.358"),
+            Some(4242)
+        );
+        assert_eq!(pid_said("daemon running (pid 77, up 3s)"), Some(77));
+        assert_eq!(pid_said("version 2.1.358, not running"), None);
+        assert_eq!(pid_said("pid unknown"), None);
     }
 }

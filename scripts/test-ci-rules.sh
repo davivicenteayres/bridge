@@ -215,6 +215,7 @@ in_job tauri-buttons 'run: ./scripts/buttons-windows.ps1 -App tauri/target/relea
 in_job tauri-buttons 'run: ./scripts/awake-windows.ps1 -App tauri/target/release/bridge.exe -FakeHost tauri/target/fake/fake-host.exe -Shots tauri/target/buttons'
 in_job mac 'run: scripts/check-owner-answer.sh'
 in_job mac-prints 'run: scripts/quiet-mac.sh build/to-print/fake-claude'
+in_job mac-prints 'run: scripts/downloaded-mac.sh build/to-print/Bridge_*.dmg'
 in_job mac-prints 'run: scripts/presets-mac.sh build/to-print/fake-claude'
 in_job mac-prints 'run: scripts/home-buttons-mac.sh build/to-print/kb-prova build/to-print/fake-claude clicks'
 in_job mac-english 'run: scripts/home-buttons-mac.sh build/to-print/kb-prova build/to-print/fake-claude waits'
