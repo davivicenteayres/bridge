@@ -26,6 +26,8 @@ esac
 planted="Esquecer este computador para sempre, sem deixar nada guardado"
 wrong=
 pale=
+measures=
+[ "$part$language$larger" != restpt ] || measures=yes
 taken=
 sha=${SMOKE_SHA:-$(git rev-parse HEAD)}
 if ! [[ $sha =~ ^[0-9a-f]{7,40}$ ]]; then
@@ -54,11 +56,13 @@ if [ -z "$only_names" ]; then
   swiftc -O scripts/choose-photo.swift -o "$tools/choose-photo"
   swiftc -O scripts/read-window.swift -o "$tools/read-window"
   swiftc -O scripts/read-picture.swift -o "$tools/read-picture"
-  swiftc -O scripts/measure-button.swift -o "$tools/measure-button"
   cp Resources/AppIcon-flat.png "$tools/photo.png"
-  if said=$("$tools/measure-button" scripts/pale-button.png "Juntar computador") || [[ $said != *"abaixo de 4.5"* ]]; then
-    echo "prints-app: dei à medida um botão que não se lê, e ela não o apanhou. Disse: $said" >&2
-    exit 1
+  if [ -n "$measures" ]; then
+    swiftc -O scripts/measure-button.swift -o "$tools/measure-button"
+    if said=$("$tools/measure-button" scripts/pale-button.png "Juntar computador") || [[ $said != *"abaixo de 4.5"* ]]; then
+      echo "prints-app: dei à medida um botão que não se lê, e ela não o apanhou. Disse: $said" >&2
+      exit 1
+    fi
   fi
 fi
 list=
@@ -170,7 +174,7 @@ shoot() {
     echo "prints-app: o screencapture não gravou $shot (falta a permissão de gravar a tela no runner?)." >&2
     exit 1
   fi
-  if [ -n "$button" ] && [ "$language$larger" = pt ]; then
+  if [ -n "$button" ] && [ -n "$measures" ]; then
     "$tools/measure-button" "$shot" "$button" || pale+="$name "
   fi
   if [ "$language" = en ]; then
