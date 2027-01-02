@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::stamp::Stamp;
 use crate::words::history::{past_pauses, past_pauses_file};
+use crate::words::opening::opening_refused;
 
 pub const HISTORY_LIMIT: usize = 50;
 pub const WINDOWS_SESSION_PREFIX: &str = "win-bg:";
@@ -68,7 +69,7 @@ impl HistoryAgent {
                 .args
                 .split_whitespace()
                 .next()
-                .unwrap_or("agente")
+                .unwrap_or_else(|| opening_refused::nameless())
                 .to_owned(),
         }
     }

@@ -30,6 +30,7 @@ import {
 } from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 import { StartAgain } from "./StartAgain.tsx";
+import { card } from "../words/computers.ts";
 import { demoNames, demoSays } from "../words/demo.ts";
 
 const hubWords = [
@@ -311,7 +312,7 @@ export function DemoHub({
             <Hub
               here={{
                 name: computerName(mine),
-                line: "você está aqui",
+                line: card.youAreHere(),
                 drawn: mine === "mac" ? "note" : "desk",
               }}
               hasNotices={notices.length > 0}
