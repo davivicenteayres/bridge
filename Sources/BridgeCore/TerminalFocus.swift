@@ -209,6 +209,8 @@ public enum TerminalFocus {
 }
 
 public struct TerminalFocuser: Sendable {
+    static let personAnswers: Duration = .seconds(120)
+
     let runner: any CommandRunner
     let timeout: Duration
     let executablePath: @Sendable (Int) -> String?
@@ -260,12 +262,12 @@ public struct TerminalFocuser: Sendable {
 
     func script(_ source: String?, for app: TerminalFocus.App) async -> TerminalFocus.Outcome {
         guard let source else { return .invalid }
-        let result = await runner.run("/usr/bin/osascript", ["-e", source], timeout: timeout)
+        let result = await runner.run("/usr/bin/osascript", ["-e", source], timeout: Self.personAnswers)
         if result.succeeded {
             return result.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "ok" ? .focused(app) : .appOnly(app, .tabNotFound)
         }
         await bringForward(app)
-        return .appOnly(app, result.stderr.contains("-1743") ? .noPermission : .tabNotFound)
+        return .appOnly(app, result.timedOut || result.stderr.contains("-1743") ? .noPermission : .tabNotFound)
     }
 
     func bringForward(_ app: TerminalFocus.App) async {

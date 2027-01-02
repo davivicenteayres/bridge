@@ -141,6 +141,13 @@ import Testing
         #expect(Self.commands(runner).last == "open -b com.apple.Terminal")
     }
 
+    @Test func thePersonHasTimeToAnswerTheMacAndSilenceIsNotALostTab() async {
+        let silent = CommandResult(exitCode: -1, timedOut: true)
+        let runner = Self.runner(ps: Self.ps(Self.terminalApp), osascript: silent)
+        #expect(await Self.focuser(runner, real: Self.terminalApp).focus(pid: 712) == .appOnly(.terminal, .noPermission))
+        #expect(runner.recorded.map(\.timeout) == [.seconds(5), .seconds(120), .seconds(5)])
+    }
+
     @Test func anotherTerminalOnlyComesForward() async {
         let runner = Self.runner(ps: Self.ps("/Applications/Ghostty.app/Contents/MacOS/ghostty"))
         let outcome = await Self.focuser(runner, real: "/Applications/Ghostty.app/Contents/MacOS/ghostty").focus(pid: 712)
