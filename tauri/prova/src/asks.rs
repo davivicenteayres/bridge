@@ -362,6 +362,15 @@ fn wake(session: &str, claude: &str) -> Answer<()> {
     }
 }
 
+fn falls() -> std::io::Result<()> {
+    let (program, arguments) = if cfg!(windows) {
+        ("taskkill", ["/F", "/IM", "claude.exe"])
+    } else {
+        ("pkill", ["-KILL", "-x", "claude"])
+    };
+    Command::new(program).args(arguments).output().map(drop)
+}
+
 fn waits(listed: &Value) -> bool {
     listed["waitingFor"].is_string() || listed["status"] == "waiting"
 }
@@ -619,7 +628,7 @@ impl Proof {
         Ok(is_right)
     }
 
-    fn comes_back_to_the_question(&self) -> Answer<bool> {
+    fn comes_back_without_a_word(&self) -> Answer<bool> {
         let case = Case {
             is_on: false,
             mode: "default",
@@ -638,9 +647,7 @@ impl Proof {
         else {
             return Err(format!("{WAITS}: o agente não abriu: {asking}").into());
         };
-        self.claude(&place)
-            .args(["daemon", "stop", "--any"])
-            .output()?;
+        falls()?;
         let left = self.until(WAITS, &place, |one| one["pid"].is_null())?;
         let mut bridge = Command::new(std::env::current_exe()?);
         for (name, value) in self.claude(&place).get_envs() {
@@ -650,7 +657,9 @@ impl Proof {
             };
         }
         let said = bridge.args([WAKE, session]).arg(&self.claude).output()?;
-        let back = self.until(WAITS, &place, waits)?;
+        let back = self.until(WAITS, &place, |one| {
+            one["pid"].is_u64() && one["status"] == "idle"
+        })?;
         let told = held(&self.shared).asked.get(WAITS).cloned();
         let has_spoken = told.is_none_or(|text| text.contains(paused_agents::resume_message()));
         for word in ["stop", "rm"] {
@@ -661,6 +670,7 @@ impl Proof {
             && left["pid"].is_null()
             && said.status.success()
             && back["pid"].is_u64()
+            && back["status"] == "idle"
             && back["sessionId"] == *session
             && !has_spoken
             && Self::is_untouched(&case, &place);
@@ -726,7 +736,7 @@ impl Proof {
                 }
             }
         }
-        for is_right in [self.wakes_up(), self.comes_back_to_the_question()] {
+        for is_right in [self.wakes_up(), self.comes_back_without_a_word()] {
             if !is_right? {
                 wrong += 1;
             }
