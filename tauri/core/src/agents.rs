@@ -45,6 +45,7 @@ pub enum Shown {
     Working,
     Waiting,
     NeedsYou,
+    LeftWaiting,
     Asleep,
     Stopped,
     Failed,
@@ -57,11 +58,12 @@ pub fn shown(session: &Session) -> Shown {
     match session.state {
         Some(State::Failed) => Shown::Failed,
         Some(State::Stopped) => Shown::Stopped,
-        Some(State::Fresh) => Shown::Ready,
+        Some(State::Fresh) if alive => Shown::Ready,
         Some(State::Working) if alive => Shown::Working,
         Some(State::Blocked) if alive => Shown::NeedsYou,
         Some(State::Done) if alive => Shown::Waiting,
-        Some(State::Working | State::Blocked | State::Done) => Shown::Asleep,
+        Some(State::Blocked) => Shown::LeftWaiting,
+        Some(State::Fresh | State::Working | State::Done) => Shown::Asleep,
         Some(State::Other(_)) | None => Shown::Unknown,
     }
 }
@@ -95,6 +97,12 @@ pub struct AgentsView {
     pub background: Vec<AgentLine>,
     pub in_terminal: Vec<AgentLine>,
     pub problem: Option<String>,
+}
+
+pub fn said_on_resuming(session: Option<&Session>) -> Option<String> {
+    let waits_for_the_person =
+        session.is_some_and(|session| matches!(session.state, Some(State::Blocked | State::Fresh)));
+    (!waits_for_the_person).then(|| paused_agents::resume_message().to_owned())
 }
 
 pub fn is_attach_id(id: &str) -> bool {
@@ -222,7 +230,8 @@ pub fn view(list: &SessionList) -> AgentsView {
 #[cfg(test)]
 mod tests {
     use super::{
-        AgentRole, AgentsView, Shown, attach_command, mark_parked, resume_command, shown, view,
+        AgentRole, AgentsView, Shown, attach_command, mark_parked, resume_command,
+        said_on_resuming, shown, view,
     };
     use crate::computer::Computer;
     use crate::session_end::EndAction;
@@ -242,6 +251,21 @@ mod tests {
             waiting_for: None,
             started_at_ms: 1.0,
         }
+    }
+
+    #[test]
+    fn an_agent_that_waits_for_the_person_is_resumed_without_a_word() {
+        for (state, speaks) in [
+            (State::Blocked, false),
+            (State::Fresh, false),
+            (State::Working, true),
+            (State::Done, true),
+            (State::Stopped, true),
+        ] {
+            let one = session(Kind::Background, Some(state), None);
+            assert_eq!(said_on_resuming(Some(&one)).is_some(), speaks);
+        }
+        assert!(said_on_resuming(None).is_some());
     }
 
     #[test]
@@ -272,7 +296,8 @@ mod tests {
             (Some(State::Blocked), Some(10), Shown::NeedsYou),
             (Some(State::Done), Some(10), Shown::Waiting),
             (Some(State::Working), None, Shown::Asleep),
-            (Some(State::Blocked), None, Shown::Asleep),
+            (Some(State::Blocked), None, Shown::LeftWaiting),
+            (Some(State::Fresh), None, Shown::Asleep),
             (Some(State::Done), None, Shown::Asleep),
             (Some(State::Stopped), None, Shown::Stopped),
             (Some(State::Failed), Some(10), Shown::Failed),

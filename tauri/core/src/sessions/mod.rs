@@ -14,7 +14,9 @@ use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
 
 use crate::claude::{
     CLAUDE_MISSING, ClaudeHost, FOLDER_MISSING, MAX_WINDOWS_COMMAND_LINE, windows_command_line,
@@ -126,7 +128,7 @@ impl Session {
             && self.pid.is_none()
             && matches!(
                 self.state,
-                Some(State::Working | State::Blocked | State::Done)
+                Some(State::Fresh | State::Working | State::Blocked | State::Done)
             )
     }
 }
@@ -138,6 +140,16 @@ pub struct SessionList {
     pub problem: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Up {
+    #[default]
+    Running,
+    NotYet,
+    Failed,
+    Unseen,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StartedSession {
     pub short_id: String,
@@ -146,6 +158,7 @@ pub struct StartedSession {
     pub note: Option<String>,
     pub copy: bool,
     pub without_reading: Option<String>,
+    pub seen: Up,
 }
 
 impl StartedSession {
@@ -201,7 +214,7 @@ impl fmt::Display for SessionError {
         match self {
             Self::Invalid(why) | Self::MayHaveOpened(why) | Self::Failed(why) => f.write_str(why),
             Self::ClaudeMissing => f.write_str(session_errors::claude_missing()),
-            Self::NotBack(why) => f.write_str(&session_errors_on_windows::not_back(why)),
+            Self::NotBack(why) => f.write_str(&session_errors::not_back(why)),
             Self::FolderMissing(folder) => f.write_str(&session_errors::folder_missing(folder)),
             Self::StillRunning(id) => f.write_str(&session_errors::still_running(id)),
             Self::NotFound(id) => f.write_str(&session_errors::not_found(id)),
@@ -234,6 +247,7 @@ pub struct SessionsConfig {
     pub stop_timeout: Duration,
     pub stop_all_timeout: Duration,
     pub came_back_wait: Duration,
+    pub seen_within: Duration,
     pub accepts: HashSet<PersonStep>,
 }
 
@@ -245,6 +259,7 @@ impl Default for SessionsConfig {
             stop_timeout: Duration::from_secs(30),
             stop_all_timeout: Duration::from_secs(60),
             came_back_wait: Duration::from_secs(1),
+            seen_within: Duration::from_secs(10),
             accepts: HashSet::new(),
         }
     }
@@ -362,13 +377,44 @@ impl Sessions {
         arguments.extend(request.options.iter().cloned());
         arguments.extend(request.prompt.clone());
         let name = request.name.clone();
-        self.launch(
-            &arguments,
-            &request.folder,
-            session_steps::opening(),
-            &move |session| session.name.as_deref() == Some(name.as_str()) && session.is_alive(),
-        )
-        .await
+        let started = self
+            .launch(
+                &arguments,
+                &request.folder,
+                session_steps::opening(),
+                &move |session| {
+                    session.name.as_deref() == Some(name.as_str()) && session.is_alive()
+                },
+            )
+            .await?;
+        let seen = self.seen(&started.short_id).await;
+        Ok(StartedSession { seen, ..started })
+    }
+
+    async fn seen(&self, short_id: &str) -> Up {
+        let began = Instant::now();
+        loop {
+            let listed = self.list().await;
+            let opened = listed
+                .sessions
+                .iter()
+                .find(|session| session.short_id.as_deref() == Some(short_id));
+            let seen = match opened {
+                Some(session) if session.is_alive() => Up::Running,
+                Some(session) => match session.state {
+                    Some(State::Done | State::Stopped) => Up::Running,
+                    Some(State::Failed) => Up::Failed,
+                    _ => Up::NotYet,
+                },
+                None => Up::Unseen,
+            };
+            if matches!(seen, Up::Running | Up::Failed)
+                || began.elapsed() >= self.config.seen_within
+            {
+                return seen;
+            }
+            tokio::time::sleep(self.config.came_back_wait).await;
+        }
     }
 
     pub async fn resume(&self, request: &SessionResume) -> Result<StartedSession, SessionError> {
@@ -467,9 +513,9 @@ impl Sessions {
             looks += 1;
             let listed = self.list().await;
             if let Some(problem) = listed.problem {
-                return Err(SessionError::NotBack(
-                    session_errors_on_windows::list_unchecked(&problem),
-                ));
+                return Err(SessionError::NotBack(session_errors::list_unchecked(
+                    &problem,
+                )));
             }
             let opened = listed.sessions.into_iter().find(|session| {
                 if same {
@@ -481,7 +527,7 @@ impl Sessions {
             let why = match opened {
                 Some(session) if session.state == Some(State::Failed) => {
                     return Err(SessionError::NotBack(
-                        session_errors_on_windows::marked_failed().to_owned(),
+                        session_errors::marked_failed().to_owned(),
                     ));
                 }
                 Some(session) if session.is_alive() => {
@@ -491,8 +537,8 @@ impl Sessions {
                         ..started
                     });
                 }
-                Some(_) => session_errors_on_windows::not_up(),
-                None => session_errors_on_windows::not_listed(),
+                Some(_) => session_errors::not_up(),
+                None => session_errors::not_listed(),
             };
             if looks >= CAME_BACK_LOOKS {
                 return Err(SessionError::NotBack(why.to_owned()));
@@ -654,6 +700,7 @@ impl Sessions {
                     note: None,
                     copy: false,
                     without_reading: None,
+                    seen: Up::Running,
                 }),
                 _ => Err(SessionError::MayHaveOpened(
                     session_steps::timed_out_unseen(what),

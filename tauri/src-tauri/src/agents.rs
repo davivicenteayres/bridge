@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use bridge_core::agents::{self, AgentsView, ShellStatus};
+use bridge_core::agents::{self, AgentsView, ShellStatus, said_on_resuming};
 use bridge_core::demo;
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::session_end::{self, Confirmation, EndNotice};
@@ -13,7 +13,7 @@ use bridge_core::terminal::{
     self, NewConsole, NoTerminal, OpenTerminals, TerminalAsk, TerminalLauncher,
 };
 use bridge_core::terminal_window::{self, Desktop, WindowAsk};
-use bridge_core::words::opening::{paused_agents, session_errors, session_errors_on_windows};
+use bridge_core::words::opening::{session_errors, session_errors_on_windows};
 use bridge_core::{ClaudeHost, ClaudeModels, CommandRunner, Computer, ProcessRunner};
 use bridge_core::{
     DefaultFolder, DefaultFolderView, FolderChoices, FolderChosen, OpenedFolders, OpenedPresets,
@@ -220,10 +220,16 @@ pub async fn resume_agent(
     session_id: String,
 ) -> Result<(), String> {
     refuse_parked(&game, Some(&session_id))?;
+    let listed = agents.sessions.list().await;
+    let known = listed
+        .sessions
+        .iter()
+        .find(|session| session.session_id.as_deref() == Some(session_id.as_str()));
+    let message = said_on_resuming(known);
     let request = SessionResume {
         session_id,
         folder: None,
-        message: Some(paused_agents::resume_message().to_owned()),
+        message,
         options: Vec::new(),
         name: None,
     };

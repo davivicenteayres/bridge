@@ -985,6 +985,18 @@ if ($Demo) {
   finally {
     if (-not $readyApp.HasExited) { & taskkill /PID $readyApp.Id /T /F | Out-Null }
   }
+  foreach ($side in @("light", "dark")) {
+    $waits = "espera voc$([char]0xEA)"
+    $leftApp = Open-Bridge @("--demo", "--section", "agents", "--demo-left", "--demo-$side")
+    try {
+      $page = Wait-Page $leftApp { param($seen) ($seen -contains $waits) -and ($seen -contains "Retomar o agente side-project-b2") } "com --demo-left"
+      Save-Screen (Join-Path $shots "bridge-windows-left-$side-$sha.png")
+      if (-not $page.Ready) { Fail-Page $page "com --demo-left, um agente devia dizer '$waits' e ter o bot$([char]0xE3)o Retomar. O que ela diz: $($page.Texts -join ' | ')" }
+    }
+    finally {
+      if (-not $leftApp.HasExited) { & taskkill /PID $leftApp.Id /T /F | Out-Null }
+    }
+  }
   $folders = Open-Bridge @("--demo", "--section", "settings")
   try {
     $add = "Adicionar pasta$([char]0x2026)"

@@ -85,8 +85,10 @@ public struct BackgroundSession: Sendable, Equatable {
 
     public var isAsleep: Bool {
         guard kind == .background, pid == nil, let state else { return false }
-        return state == .working || state == .blocked || state == .done
+        return state == .fresh || state == .working || state == .blocked || state == .done
     }
+
+    public var canResume: Bool { isAsleep && sessionID != nil }
 }
 
 public struct BackgroundSessionList: Sendable, Equatable {
@@ -102,6 +104,10 @@ public struct BackgroundSessionList: Sendable, Equatable {
 }
 
 public struct StartedSession: Sendable, Equatable {
+    public enum Seen: String, Sendable, Decodable {
+        case running, notYet, failed, unseen
+    }
+
     public var shortID: String
     public var name: String?
     public var note: String?
@@ -109,6 +115,7 @@ public struct StartedSession: Sendable, Equatable {
     public var copyOf: String?
     var tookOptions = false
     public var withoutReading: String?
+    public var seen = Seen.running
 
     public init(shortID: String, name: String? = nil, note: String? = nil, sessionID: String? = nil, copyOf: String? = nil) {
         self.shortID = shortID
@@ -142,11 +149,11 @@ public struct SessionStart: Sendable, Equatable {
 public struct SessionResume: Sendable, Equatable {
     public var sessionID: String
     public var folder: String?
-    public var message: String
+    public var message: String?
     public var options: [String]
     public var name: String?
 
-    public init(sessionID: String, folder: String? = nil, message: String, options: [String] = [], name: String? = nil) {
+    public init(sessionID: String, folder: String? = nil, message: String? = nil, options: [String] = [], name: String? = nil) {
         self.sessionID = sessionID
         self.folder = folder
         self.message = message
@@ -187,6 +194,9 @@ public struct BackgroundSessionsConfig: Sendable {
     public var startTimeout: Duration = .seconds(90)
     public var stopTimeout: Duration = .seconds(30)
     public var stopAllTimeout: Duration = .seconds(60)
+    public var lookWait: Duration = .seconds(1)
+    public var seenWithin: Duration = .seconds(10)
+    public var backWithin: Duration = .seconds(5)
     public var accepts: Set<SessionLaunch.PersonStep> = AutoAccept.steps()
     public var instructions: @Sendable () -> [String] = { ((try? PresetStore().load()) ?? []).map(\.extraInstructions) }
 
@@ -246,12 +256,71 @@ public struct BackgroundSessions: Sendable {
             return .failure(.invalid(problem))
         }
         let arguments = ["--bg", "--name", request.name] + request.options + (request.prompt.map { [$0] } ?? [])
-        return await launch(arguments, in: request.folder, doing: Words.SessionSteps.opening) { $0.name == request.name && $0.isAlive }
+        let result = await launch(arguments, in: request.folder, doing: Words.SessionSteps.opening) { $0.name == request.name && $0.isAlive }
+        guard case .success(var started) = result else { return result }
+        started.seen = await seen(started.shortID, within: config.seenWithin)
+        return .success(started)
+    }
+
+    func seen(_ shortID: String, within: Duration) async -> StartedSession.Seen {
+        let clock = ContinuousClock()
+        let end = clock.now + within
+        while true {
+            let seen = await list().sessions.first { $0.shortID == shortID }.map(Self.seen) ?? .unseen
+            if seen == .running || seen == .failed || clock.now >= end || Task.isCancelled { return seen }
+            try? await Task.sleep(for: config.lookWait)
+        }
+    }
+
+    static func seen(_ session: BackgroundSession) -> StartedSession.Seen {
+        if session.isAlive { return .running }
+        return switch session.state {
+        case .done, .stopped: .running
+        case .failed: .failed
+        default: .notYet
+        }
+    }
+
+    func back(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
+        let result = await resume(request)
+        guard case .success(let started) = result, !started.isCopy else { return result }
+        let clock = ContinuousClock()
+        let end = clock.now + config.backWithin
+        while true {
+            let listed = await list()
+            let found = listed.sessions.first { $0.shortID == started.shortID }
+            if found?.isAlive == true { return result }
+            if found?.state == .failed { return Self.notBack(Words.SessionErrors.markedFailed) }
+            if clock.now >= end || Task.isCancelled {
+                if let problem = listed.problem { return Self.notBack(Words.SessionErrors.listUnchecked(why: problem)) }
+                return Self.notBack(found == nil ? Words.SessionErrors.notListed : Words.SessionErrors.notUp)
+            }
+            try? await Task.sleep(for: config.lookWait)
+        }
+    }
+
+    private static func notBack(_ why: String) -> Result<StartedSession, SessionError> {
+        .failure(.failed(Words.SessionErrors.notBack(why: why)))
+    }
+
+    static func saidOnResuming(_ session: BackgroundSession) -> String? {
+        session.state == .blocked || session.state == .fresh ? nil : Words.PausedAgents.resumeMessage
+    }
+
+    public func wake(_ session: BackgroundSession) async -> SessionError? {
+        guard let sessionID = session.sessionID else { return .invalid(Words.SessionErrors.invalidAgent(id: session.label)) }
+        switch await back(SessionResume(sessionID: sessionID, folder: session.cwd, message: Self.saidOnResuming(session))) {
+        case .success(let started) where started.isCopy:
+            guard await list().sessions.contains(where: { $0.sessionID == sessionID && $0.isAlive }) else { return nil }
+            return await stop(started.shortID).map { .failed(started.copyNotStopped($0)) }
+        case .success, .failure(.stillRunning): return nil
+        case .failure(let error): return error
+        }
     }
 
     public func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
         guard Self.isValidSessionID(request.sessionID) else { return .failure(.invalid(Words.SessionErrors.invalidAgent(id: request.sessionID))) }
-        if let problem = Self.promptProblem(request.message) ?? Self.optionsProblem(request.options) ?? request.name.flatMap(Self.keptNameProblem) {
+        if let problem = request.message.flatMap(Self.promptProblem) ?? Self.optionsProblem(request.options) ?? request.name.flatMap(Self.keptNameProblem) {
             return .failure(.invalid(problem))
         }
         let listed = await list()
@@ -262,7 +331,7 @@ public struct BackgroundSessions: Sendable {
         if let problem = folderProblem(folder) { return .failure(.invalid(problem)) }
         let named = request.name.map { ["--name", $0] } ?? []
         let flags = known == nil ? named + request.options : []
-        let arguments = ["--resume", request.sessionID, "--bg"] + flags + [request.message]
+        let arguments = ["--resume", request.sessionID, "--bg"] + flags + (request.message.map { [$0] } ?? [])
         let result = await launch(arguments, in: folder, doing: Words.SessionSteps.resuming) { $0.sessionID == request.sessionID && $0.isAlive }
         guard case .success(var started) = result else { return result }
         if request.sessionID.lowercased().hasPrefix(started.shortID.lowercased()) {

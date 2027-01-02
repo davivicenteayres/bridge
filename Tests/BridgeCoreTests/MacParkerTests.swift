@@ -49,7 +49,7 @@ final class MacSim: CommandRunner {
     }
 
     func parker(store: ParkedSessionsStore, wait: Duration = .seconds(5)) -> MacParker {
-        var config = BackgroundSessionsConfig()
+        var config = BackgroundSessionsConfig.lookingOnce
         config.macJobs = store.url.deletingLastPathComponent().appending(path: "jobs")
         for session in sim.sessions {
             let job = config.macJobs.appending(path: session.shortID)
@@ -293,7 +293,7 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
             """
         try script.write(to: fake, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
-        var config = BackgroundSessionsConfig()
+        var config = BackgroundSessionsConfig.lookingOnce
         config.macKiwiPath = fake.path
         let mac = BackgroundSessions(device: .mac, config: config, runner: LimitedRunner())
         let seat = ParkedSeat(channel: "side-project", handle: "gentle-otter", token: "tok-side-project-0123456789abcdef")

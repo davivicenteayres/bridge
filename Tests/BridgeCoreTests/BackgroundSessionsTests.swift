@@ -71,10 +71,24 @@ func windowsJob(_ call: CallRunner.Call) throws -> WindowsJob {
     return try JSONDecoder().decode(WindowsJob.self, from: json)
 }
 
+extension BackgroundSessionsConfig {
+    static var lookingOnce: Self {
+        var config = Self()
+        (config.lookWait, config.seenWithin, config.backWithin) = (.milliseconds(1), .zero, .zero)
+        return config
+    }
+}
+
+func unseen(_ shortID: String, _ name: String) -> StartedSession {
+    var session = StartedSession(shortID: shortID, name: name)
+    session.seen = .unseen
+    return session
+}
+
 func sessions(_ device: SessionDevice, claude: String = "/opt/claude", _ answer: @escaping @Sendable (CallRunner.Call) -> CommandResult) -> (
     BackgroundSessions, CallRunner
 ) {
-    var config = BackgroundSessionsConfig()
+    var config = BackgroundSessionsConfig.lookingOnce
     config.macClaudePath = claude
     let runner = CallRunner(answer)
     return (BackgroundSessions(device: device, config: config, runner: runner), runner)
@@ -184,7 +198,7 @@ func sessions(_ device: SessionDevice, claude: String = "/opt/claude", _ answer:
     @Test func macRunsInTheFolderWithClosedStdin() async {
         let (bg, runner) = sessions(.mac) { _ in Sample.started }
         let started = await bg.start(request)
-        #expect(started == .success(StartedSession(shortID: "7c5dcf5d", name: "side-project-b1")))
+        #expect(started == .success(unseen("7c5dcf5d", "side-project-b1")))
         #expect(
             runner.recorded[0].arguments
                 == ["-l", "-c", BackgroundSessions.macScript, "kb-claude", "/Users/dev/code/side-project", "/opt/claude", "--bg", "--name", "side-project-b1"]
@@ -195,7 +209,7 @@ func sessions(_ device: SessionDevice, claude: String = "/opt/claude", _ answer:
         var win = request
         win.folder = #"C:\Users\dev\code\side-project"#
         let (bg, runner) = sessions(.windows) { _ in Sample.started }
-        #expect(await bg.start(win) == .success(StartedSession(shortID: "7c5dcf5d", name: "side-project-b1")))
+        #expect(await bg.start(win) == .success(unseen("7c5dcf5d", "side-project-b1")))
         let job = try windowsJob(runner.recorded[0])
         #expect(job.dir == win.folder)
         #expect(windowsArgv(job.cmdline) == ["--bg", "--name", "side-project-b1"] + win.options + ["Entre no canal: kiwi join abc"])
@@ -205,11 +219,11 @@ func sessions(_ device: SessionDevice, claude: String = "/opt/claude", _ answer:
         var quiet = request
         quiet.prompt = nil
         let (mac, macRunner) = sessions(.mac) { _ in Sample.started }
-        #expect(await mac.start(quiet) == .success(StartedSession(shortID: "7c5dcf5d", name: "side-project-b1")))
+        #expect(await mac.start(quiet) == .success(unseen("7c5dcf5d", "side-project-b1")))
         #expect(Array(macRunner.recorded[0].arguments.suffix(3 + quiet.options.count)) == ["--bg", "--name", "side-project-b1"] + quiet.options)
         quiet.folder = #"C:\Users\dev\code\side-project"#
         let (windows, runner) = sessions(.windows) { _ in Sample.started }
-        #expect(await windows.start(quiet) == .success(StartedSession(shortID: "7c5dcf5d", name: "side-project-b1")))
+        #expect(await windows.start(quiet) == .success(unseen("7c5dcf5d", "side-project-b1")))
         #expect(windowsArgv(try windowsJob(runner.recorded[0]).cmdline) == ["--bg", "--name", "side-project-b1"] + quiet.options)
     }
 
@@ -226,7 +240,7 @@ func sessions(_ device: SessionDevice, claude: String = "/opt/claude", _ answer:
         let noted = CommandResult(exitCode: 0, stdout: "note: something the Claude Code wanted to say\nbackgrounded · 9e8d7c6b\n")
         let (bg, _) = sessions(.mac) { _ in noted }
         let started = await bg.start(request)
-        #expect(started == .success(StartedSession(shortID: "9e8d7c6b", note: "something the Claude Code wanted to say")))
+        #expect((try? started.get())?.note == "something the Claude Code wanted to say")
         #expect((try? started.get())?.isCopy == false)
     }
 
@@ -298,9 +312,9 @@ func sessions(_ device: SessionDevice, claude: String = "/opt/claude", _ answer:
         let (bg, runner) = sessions(.windows) { _ in Sample.started }
         _ = await bg.start(request.with(folder: long.folder))
         _ = await bg.start(long)
-        #expect(runner.recorded[0].arguments == runner.recorded[1].arguments)
-        #expect(try #require(runner.recorded[1].arguments.last).count < 8191)
-        #expect(windowsArgv(try windowsJob(runner.recorded[1]).cmdline).last == long.prompt)
+        #expect(runner.recorded[0].arguments == runner.recorded[2].arguments)
+        #expect(try #require(runner.recorded[2].arguments.last).count < 8191)
+        #expect(windowsArgv(try windowsJob(runner.recorded[2]).cmdline).last == long.prompt)
     }
 
     @Test func timeoutButTheSessionOpened() async {
@@ -308,7 +322,7 @@ func sessions(_ device: SessionDevice, claude: String = "/opt/claude", _ answer:
             call.arguments.contains("agents") ? Sample.list(Sample.macWorking) : CommandResult(exitCode: 15, timedOut: true)
         }
         #expect(await bg.start(request) == .success(StartedSession(shortID: "5af853de", name: "side-project-b1")))
-        #expect(runner.recorded.count == 2)
+        #expect(runner.recorded.count == 3)
     }
 
     @Test func timeoutAndNoSession() async {
@@ -335,6 +349,116 @@ extension SessionStart {
         var copy = self
         copy.folder = folder
         return copy
+    }
+}
+
+@Suite struct SeenAfterOpeningTests {
+    static func entry(_ state: String) -> String {
+        #"{"id":"7c5dcf5d","cwd":"/Users/dev/code/side-project","kind":"background","startedAt":1797268338669,"sessionId":"7c5dcf5d-38d0-483b-94c0-0f58eb87dc79","name":"side-project-b1",\#(state)}"#
+    }
+
+    static func seen(within: Duration = .zero, _ lists: [CommandResult]) async -> (StartedSession.Seen?, looks: Int) {
+        let looks = Mutex(0)
+        var config = BackgroundSessionsConfig.lookingOnce
+        config.macClaudePath = "/opt/claude"
+        config.seenWithin = within
+        let runner = CallRunner { call in
+            guard call.arguments.contains("agents") else { return Sample.started }
+            return looks.withLock { look in
+                defer { look += 1 }
+                return lists[min(look, lists.count - 1)]
+            }
+        }
+        let start = SessionStart(name: "side-project-b1", folder: "/Users/dev/code/side-project")
+        let started = await BackgroundSessions(device: .mac, config: config, runner: runner).start(start)
+        return (try? started.get().seen, looks.withLock { $0 })
+    }
+
+    @Test(arguments: [
+        (#""pid":7,"status":"busy","state":"working""#, StartedSession.Seen.running), (#""state":"done""#, .running),
+        (#""state":"stopped""#, .running), (#""state":"failed""#, .failed), (#""state":"blocked""#, .notYet), (#""state":"working""#, .notYet),
+    ]) func theListSaysWhetherItIsRunning(state: String, expected: StartedSession.Seen) async {
+        let found = await Self.seen([Sample.list(Self.entry(state))])
+        #expect(found == (expected, 1))
+    }
+
+    @Test func aListThatIsEmptyOrUnreadIsNotAnAgentThatDidNotStart() async {
+        #expect(await Self.seen([Sample.list()]).0 == .unseen)
+        #expect(await Self.seen([CommandResult(exitCode: 1, stderr: "sem daemon")]).0 == .unseen)
+    }
+
+    @Test func aProcessThatComesLateCounts() async {
+        let lists = [
+            CommandResult(exitCode: 1, stderr: "sem daemon"), Sample.list(Self.entry(#""state":"working""#)),
+            Sample.list(Self.entry(#""pid":7,"status":"busy","state":"working""#)),
+        ]
+        let found = await Self.seen(within: .seconds(60), lists)
+        #expect(found == (.running, 3))
+    }
+
+    @Test func onlyTheOneSeenRunningIsSaidToHaveOpened() {
+        var session = StartedSession(shortID: "7c5dcf5d", name: "b1")
+        #expect(session.notOpened(name: "b1", there: "Mac") == nil)
+        for (seen, says) in [(StartedSession.Seen.notYet, "ainda não começou"), (.failed, "marcou como falha"), (.unseen, "não conseguiu confirmar")] {
+            session.seen = seen
+            #expect(session.notOpened(name: "b1", there: "Mac")?.contains(says) == true)
+        }
+    }
+}
+
+@Suite struct WakingTests {
+    static let sid = "4c86d518-b982-4015-a022-6f47f914e501"
+    static let copy =
+        #"{"pid":47750,"id":"c9f0f45b","cwd":"/x","kind":"background","startedAt":1797552190000,"sessionId":"c9f0f45b-93e9-45c4-bfa1-8236addbc589","name":"b1","status":"idle","state":"done"}"#
+
+    static func asleep(_ state: String) -> String {
+        Sample.macStopped.replacing("5af853de-38d0-483b-94c0-0f58eb87dc79", with: sid).replacing("5af853de", with: "4c86d518")
+            .replacing(#""state":"done""#, with: #""state":"\#(state)""#)
+    }
+
+    static func wake(_ state: String, after: String..., says: String = "backgrounded · 4c86d518") async throws -> (SessionError?, sent: [[String]]) {
+        let resumed = Mutex(false)
+        let (bg, runner) = sessions(.mac) { call in
+            if call.arguments.contains("agents") {
+                guard resumed.withLock({ $0 }) else { return Sample.list(asleep(state)) }
+                return CommandResult(exitCode: 0, stdout: "[" + after.joined(separator: ",") + "]")
+            }
+            if call.arguments.contains("--resume") { resumed.withLock { $0 = true } }
+            return CommandResult(exitCode: 0, stdout: says + "\n")
+        }
+        let session = try #require(BackgroundSessions.parseList("[\(asleep(state))]")?.first)
+        let problem = await bg.wake(session)
+        return (problem, runner.recorded.map { Array($0.arguments.dropFirst(6)) }.filter { $0.first != "agents" })
+    }
+
+    @Test func whoWaitedForThePersonIsWokenWithoutAWord() async throws {
+        let asking = try await Self.wake("blocked", after: Sample.winIdle)
+        #expect(asking.0 == nil)
+        #expect(asking.sent == [["--resume", Self.sid, "--bg"]])
+        let done = try await Self.wake("done", after: Sample.winIdle)
+        #expect(done.sent.first?.count == 4)
+    }
+
+    @Test(arguments: [
+        ("done", "ele não ficou de pé depois de retomar"), ("blocked", "ele não ficou de pé depois de retomar"),
+        ("failed", "o Claude Code marcou o agente como falha"),
+    ]) func comingBackNeedsAProcess(state: String, why: String) async throws {
+        #expect(try await Self.wake("blocked", after: Self.asleep(state)).0 == .failed("O agente não voltou: \(why)."))
+    }
+
+    @Test func aCopyIsStoppedOnlyWhenTheAgentIsRunning() async throws {
+        let said = "backgrounded · c9f0f45b"
+        let both = try await Self.wake("blocked", after: Sample.winIdle, Self.copy, says: said)
+        #expect(both.sent.last == ["stop", "c9f0f45b"])
+        let alone = try await Self.wake("blocked", after: Self.asleep("blocked"), Self.copy, says: said)
+        #expect(alone.0 == nil && alone.sent.count == 1)
+    }
+
+    @Test func anAgentThatRunsMeanwhileIsLeftAlone() async throws {
+        let (bg, runner) = sessions(.mac) { _ in Sample.list(Sample.winIdle) }
+        let session = try #require(BackgroundSessions.parseList("[\(Self.asleep("blocked"))]")?.first)
+        #expect(await bg.wake(session) == nil)
+        #expect(runner.recorded.count == 1)
     }
 }
 
@@ -480,7 +604,7 @@ extension SessionStart {
             .write(to: fake, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
 
-        var config = BackgroundSessionsConfig()
+        var config = BackgroundSessionsConfig.lookingOnce
         config.macClaudePath = fake.path
         let bg = BackgroundSessions(device: .mac, config: config, runner: LimitedRunner())
         let prompt = "Entre: kiwi join 'x\"$(touch /tmp/no)`ls`; rm -rf ~"

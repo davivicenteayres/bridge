@@ -347,7 +347,10 @@ public struct LiveEloSessions: EloSessions {
             switch await background().accepting(steps).start(request) {
             case .success(let started):
                 if start.project != nil { used.remember(planned.new.folder, on: .mac) }
-                let note = started.withoutReading.map { Words.LinkSessions.startedNote(name: started.name ?? started.shortID, note: $0) }
+                let name = started.name ?? started.shortID
+                let note =
+                    started.notOpened(name: name, there: SessionDevice.mac.label)
+                    ?? started.withoutReading.map { Words.LinkSessions.startedNote(name: name, note: $0) }
                 opened.remember(started, preset: planned.new.preset)
                 return .success(EloOut.SessionDone(shortID: started.shortID, name: started.name, note: note))
             case .failure(let error): return .failure(EloSessionRules.failure(error, project: start.project))

@@ -46,7 +46,7 @@ import { Modal } from "../shell/Modal.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { other } from "../shell/places.ts";
 import { NewSessionDialog } from "../sessions/NewSessionSheet.tsx";
-import { sheetTexts } from "../sessions/newSession.ts";
+import { sheetTexts, type Started } from "../sessions/newSession.ts";
 import { sendToMac } from "../sessions/message.ts";
 import { MessageBalloon } from "../sessions/MessageBalloon.tsx";
 import { closeWhenOutside } from "../shell/outside.ts";
@@ -792,9 +792,12 @@ export function LiveAgentsTab({
     };
   }, []);
   const opened = useCallback(
-    (name: string, note: string | null) => {
+    ({ name, note, shortId, seen }: Started) => {
       setNewOpen(false);
-      if (computer) announce({ text: sheetTexts.opened(name, computer, note), problem: false });
+      if (!computer) return;
+      const text = sheetTexts.opened(name, computer, note, seen);
+      if (seen === "running") announce({ text, problem: false });
+      else announce({ text, problem: seen === "failed", waits: { shortId, seen } });
     },
     [announce, computer],
   );

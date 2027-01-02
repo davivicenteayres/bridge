@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Kind, Session, SessionError, SessionList, SessionStart, Sessions, checks};
+use super::{Kind, Session, SessionError, SessionList, SessionStart, Sessions, Up, checks};
 use crate::computer::Computer;
 use crate::elo::message_problem;
 use crate::models::ModelList;
@@ -222,8 +222,8 @@ pub enum OpenOutcome {
     Started {
         name: String,
         note: Option<String>,
-        #[serde(skip)]
         short_id: String,
+        seen: Up,
     },
     NeedsPerson {
         step: PersonStep,
@@ -281,6 +281,7 @@ pub async fn open(sessions: &Sessions, ask: OpenAsk<'_>) -> OpenOutcome {
             name: started.name.unwrap_or_else(|| started.short_id.clone()),
             short_id: started.short_id,
             note: started.without_reading,
+            seen: started.seen,
         },
         Err(error) => match person_step(&error) {
             Some(step) => OpenOutcome::NeedsPerson {

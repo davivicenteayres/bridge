@@ -61,16 +61,22 @@ function card(sheet: Sheet): string {
 }
 
 test("the outcome from the core is read whole, or not at all", () => {
-  expect(parseOutcome({ outcome: "started", name: "b-side-project" })).toEqual({
-    outcome: "started",
+  const started = { outcome: "started", shortId: "7c5dcf5d", seen: "running" } as const;
+  expect(parseOutcome({ ...started, name: "b-side-project" })).toEqual({
+    ...started,
     name: "b-side-project",
     note: null,
   });
-  expect(parseOutcome({ outcome: "started", name: "b1", note: "Ele abriu sem isso." })).toEqual({
-    outcome: "started",
+  expect(parseOutcome({ ...started, name: "b1", note: "Ele abriu sem isso." })).toEqual({
+    ...started,
     name: "b1",
     note: "Ele abriu sem isso.",
   });
+  expect(parseOutcome({ ...started, name: "b1", seen: "notYet" })).toMatchObject({
+    seen: "notYet",
+  });
+  expect(parseOutcome({ ...started, name: "b1", seen: "maybe" })).toBeNull();
+  expect(parseOutcome({ ...started, name: "b1", shortId: null })).toBeNull();
   expect(parseOutcome({ outcome: "refused", why: "Escolha uma pasta." })).toEqual({
     outcome: "refused",
     why: "Escolha uma pasta.",
@@ -126,6 +132,15 @@ test("the words are the ones of the Mac sheet", () => {
   expect(sheetTexts.opened("b-1", "windows", "Ele abriu sem isso.")).toBe(
     "O agente b-1 abriu em segundo plano no Windows. Ele abriu sem isso.",
   );
+  for (const [seen, says] of [
+    ["notYet", "ainda não começou a rodar"],
+    ["failed", "marcou como falha"],
+    ["unseen", "não conseguiu confirmar na lista"],
+  ] as const) {
+    const told = sheetTexts.opened("b-1", "windows", null, seen);
+    expect(told).toContain(says);
+    expect(told).not.toContain("abriu em segundo plano");
+  }
 });
 
 test("the preset line says model, effort and window, with ⚡ when it acts alone", () => {
@@ -162,7 +177,13 @@ test("each answer moves the sheet: opened, refused or a step for the person", ()
   const refused = afterOutcome(asked, { outcome: "refused", why: "Escolha uma pasta." });
   expect(refused.ask).toBeNull();
   expect(refused.problem).toBe("Escolha uma pasta.");
-  const opened = afterOutcome(refused, { outcome: "started", name: "b1", note: null });
+  const opened = afterOutcome(refused, {
+    outcome: "started",
+    name: "b1",
+    note: null,
+    shortId: "7c5dcf5d",
+    seen: "running",
+  });
   expect(opened.problem).toBeNull();
   expect(accepted(accepted(read(), "trustFolder"), "trustFolder").accepting).toEqual([
     "trustFolder",

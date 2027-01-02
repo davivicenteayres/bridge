@@ -16,7 +16,7 @@ private let needsDisclaimer = CommandResult(
     stderr: "--bg with bypassPermissions requires accepting the disclaimer first. Run claude --dangerously-skip-permissions once interactively.")
 
 private func sessions(_ device: SessionDevice, accepting: Set<SessionLaunch.PersonStep>, runner: CallRunner) -> BackgroundSessions {
-    var config = BackgroundSessionsConfig()
+    var config = BackgroundSessionsConfig.lookingOnce
     config.macClaudePath = "/Users/dev/.local/bin/claude"
     config.accepts = accepting
     return BackgroundSessions(device: device, config: config, runner: runner)
@@ -170,7 +170,7 @@ private func runScript(
 
         #expect(started.shortID == "7c5dcf5d")
         let calls = opening.recorded
-        #expect(steps(opening) == ["/bin/zsh", "trust", "/bin/zsh"])
+        #expect(steps(opening) == ["/bin/zsh", "trust", "/bin/zsh", "/bin/zsh"])
         #expect(calls[0].arguments == calls[2].arguments)
         #expect(calls[1].stdin == nil)
         #expect(
@@ -262,7 +262,7 @@ private func runScript(
         _ = try await sessions(.windows, trusting: true, runner: runner).start(start).get()
 
         let calls = runner.recorded
-        #expect(steps(runner) == ["/usr/bin/ssh", "trust", "/usr/bin/ssh"])
+        #expect(steps(runner) == ["/usr/bin/ssh", "trust", "/usr/bin/ssh", "/usr/bin/ssh"])
         #expect(
             Array(calls[1].arguments.dropFirst(7).prefix(7)) == ["/usr/bin/ssh", "-tt", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "windows"])
         #expect(calls[1].arguments.count == 15)
@@ -308,7 +308,7 @@ private func runScript(
         let started = try await sessions(.mac, accepting: [.trustFolder, .acceptBypass], runner: runner).start(request).get()
 
         #expect(started.shortID == "7c5dcf5d")
-        #expect(steps(runner) == ["/bin/zsh", "bypass", "/bin/zsh", "trust", "/bin/zsh"])
+        #expect(steps(runner) == ["/bin/zsh", "bypass", "/bin/zsh", "trust", "/bin/zsh", "/bin/zsh"])
         let bypass = runner.recorded[1].arguments
         #expect(bypass[6] == "Yes, I accept")
         #expect(

@@ -268,6 +268,22 @@ export const sessionErrors = {
     now() === "pt"
       ? "O nome tem um caractere que não dá pra usar."
       : "The name has a character that can't be used.",
+  notBack: ({ why }: { why: string }): string =>
+    now() === "pt" ? `O agente não voltou: ${why}.` : `The agent didn't come back: ${why}.`,
+  listUnchecked: ({ why }: { why: string }): string =>
+    now() === "pt"
+      ? `não deu pra conferir na lista (${why})`
+      : `Bridge couldn't check the list (${why})`,
+  markedFailed: (): string =>
+    now() === "pt"
+      ? "o Claude Code marcou o agente como falha"
+      : "Claude Code marked the agent as failed",
+  notUp: (): string =>
+    now() === "pt" ? "ele não ficou de pé depois de retomar" : "it didn't stay up after resuming",
+  notListed: (): string =>
+    now() === "pt"
+      ? "ele não apareceu na lista depois de retomar"
+      : "it didn't show in the list after resuming",
 };
 
 export const sessionErrorsOnMac = {
@@ -289,22 +305,6 @@ export const sessionErrorsOnMac = {
 };
 
 export const sessionErrorsOnWindows = {
-  notBack: ({ why }: { why: string }): string =>
-    now() === "pt" ? `O agente não voltou: ${why}.` : `The agent didn't come back: ${why}.`,
-  listUnchecked: ({ why }: { why: string }): string =>
-    now() === "pt"
-      ? `não deu pra conferir na lista (${why})`
-      : `Bridge couldn't check the list (${why})`,
-  markedFailed: (): string =>
-    now() === "pt"
-      ? "o Claude Code marcou o agente como falha"
-      : "Claude Code marked the agent as failed",
-  notUp: (): string =>
-    now() === "pt" ? "ele não ficou de pé depois de retomar" : "it didn't stay up after resuming",
-  notListed: (): string =>
-    now() === "pt"
-      ? "ele não apareceu na lista depois de retomar"
-      : "it didn't show in the list after resuming",
   stopFirst: ({ id }: { id: string }): string =>
     now() === "pt"
       ? `O agente ${id} ainda está rodando: ele só sai da lista depois de parar.`
@@ -385,4 +385,19 @@ export const ownFailures = {
     now() === "pt"
       ? "O Mac não conseguiu responder. Atualize a Bridge no Mac e tente de novo."
       : "Your Mac couldn't answer. Update Bridge on your Mac and try again.",
+};
+
+export const afterOpening = {
+  notYet: ({ name, there }: { name: string; there: string }): string =>
+    now() === "pt"
+      ? `O agente ${name} está na lista do ${there}, mas ainda não começou a rodar. Se continuar assim, use Retomar na linha dele.`
+      : `Agent ${name} is in the list on ${there}, but it isn't running yet. If it stays that way, use Resume on its row.`,
+  failed: ({ name, there }: { name: string; there: string }): string =>
+    now() === "pt"
+      ? `O agente ${name} está na lista do ${there}, mas o Claude Code o marcou como falha. Tire-o da lista antes de abrir outro.`
+      : `Agent ${name} is in the list on ${there}, but Claude Code marked it as failed. Remove it from the list before starting another one.`,
+  unseen: ({ name, there }: { name: string; there: string }): string =>
+    now() === "pt"
+      ? `O Claude Code disse que abriu o agente ${name}, mas a Bridge não conseguiu confirmar na lista do ${there}. Veja a lista antes de abrir outro.`
+      : `Claude Code said it started agent ${name}, but Bridge couldn't confirm it in the list on ${there}. Check the list before starting another one.`,
 };

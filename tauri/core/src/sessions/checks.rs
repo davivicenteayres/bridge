@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
-use super::{Kind, Session, StartedSession, State, Status};
+use super::{Kind, Session, StartedSession, State, Status, Up};
 use crate::computer::Computer;
 use crate::words::opening::session_errors;
 
@@ -105,6 +105,7 @@ pub fn parse_started(output: &str) -> Option<StartedSession> {
                 note: None,
                 copy: false,
                 without_reading: None,
+                seen: Up::Running,
             });
         }
     }

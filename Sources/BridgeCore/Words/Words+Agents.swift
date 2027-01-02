@@ -47,11 +47,17 @@ extension Words {
         public static var working: String { Language.now == .pt ? "trabalhando" : "working" }
         public static var waiting: String { Language.now == .pt ? "esperando" : "waiting" }
         public static var needsYou: String { Language.now == .pt ? "precisa de você" : "needs you" }
+        public static var leftWaiting: String { Language.now == .pt ? "espera você" : "waiting for you" }
         public static var asleep: String { Language.now == .pt ? "dormindo" : "asleep" }
         public static var stopped: String { Language.now == .pt ? "parado" : "stopped" }
         public static var failed: String { Language.now == .pt ? "falhou" : "failed" }
         public static var unknown: String { Language.now == .pt ? "sem estado" : "no status" }
         public static var readyHint: String { Language.now == .pt ? "Aberto, esperando a primeira mensagem." : "Open, waiting for the first message." }
+        public static var leftWaitingHint: String {
+            Language.now == .pt
+                ? "Esperava uma resposta sua, e o processo dele já não está rodando. Retome para continuar a mesma conversa."
+                : "It was waiting for your answer, and its process is no longer running. Resume it to continue the same conversation."
+        }
     }
 }
 

@@ -450,6 +450,11 @@ extension Words {
         public static func started(agent: String, computer: String) -> String {
             Language.now == .pt ? "O agente \(agent) abriu em segundo plano no \(computer)." : "The agent \(agent) started in the background on \(computer)."
         }
+        public static func resumed(agent: String, computer: String) -> String {
+            Language.now == .pt
+                ? "O agente \(agent) voltou a rodar no \(computer), na mesma conversa."
+                : "Agent \(agent) is running again on \(computer), in the same conversation."
+        }
         public static var demoNothing: String { Language.now == .pt ? "Na demonstração nada abre." : "Nothing opens in the demo." }
     }
 }

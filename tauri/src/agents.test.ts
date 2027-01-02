@@ -15,6 +15,11 @@ import {
   shownValues,
   shownWords,
   shownTint,
+  stillTrue,
+  type AgentLine,
+  type AgentsView,
+  type Note,
+  type Up,
 } from "./agents.ts";
 
 const line = {
@@ -70,6 +75,7 @@ test("every state has the Mac Bridge's word and a face", () => {
     "trabalhando",
     "esperando",
     "precisa de você",
+    "espera você",
     "dormindo",
     "parado",
     "falhou",
@@ -82,6 +88,34 @@ test("every state has the Mac Bridge's word and a face", () => {
   expect(shownHint("ready")).toBe("Aberto, esperando a primeira mensagem.");
   expect(shownHint("needsYou")).toBeUndefined();
   expect(moodOf("working")).toBe("working");
+  expect(moodOf("leftWaiting")).toBe("resting");
+  expect(shownTint("leftWaiting")).toBe("orange");
+  expect(shownHint("leftWaiting")).toContain("continuar a mesma conversa");
+});
+
+const seenAs = (one: Partial<AgentLine>): AgentsView => ({
+  computer: "windows",
+  background: [{ ...(line as AgentLine), shortId: "7c5dcf5d", ...one }],
+  inTerminal: [],
+  problem: null,
+});
+const waits = (seen: Up): Note => ({
+  text: "x",
+  problem: false,
+  waits: { shortId: "7c5dcf5d", seen },
+});
+
+test("what was said of an agent not yet running goes away when the list shows it running", () => {
+  const without = seenAs({ shown: "leftWaiting", runningSinceMs: null });
+  const running = seenAs({ shown: "working", runningSinceMs: 5 });
+  const nobody: AgentsView = { ...without, background: [] };
+  for (const seen of ["notYet", "failed", "unseen"] as const) {
+    expect(stillTrue(waits(seen), without)).toEqual(waits(seen));
+    expect(stillTrue(waits(seen), running)).toBeNull();
+  }
+  expect(stillTrue(waits("notYet"), nobody)).toBeNull();
+  expect(stillTrue(waits("unseen"), nobody)).toEqual(waits("unseen"));
+  expect(stillTrue({ text: "x", problem: false }, running)).not.toBeNull();
 });
 
 test("the card header counts like the Mac: the sessions, then how many are in a terminal", () => {

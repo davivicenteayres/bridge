@@ -25,10 +25,14 @@ final class AppModel {
         guard mode == .code else { return [] }
         return (windowsSessions?.sessions ?? []).compactMap { Agent(session: $0, on: .windows) }
     }
-    private(set) var sessionNotice: String?
+    private(set) var sessionNotice: String? {
+        didSet { noticeWaits = nil }
+    }
+    private var noticeWaits: (shortID: String, seen: StartedSession.Seen, computer: Computer)?
     private(set) var models = ModelList.inCode
     private(set) var terminalNotices: [String: String] = [:]
     private(set) var goingToTerminal: Set<String> = []
+    private(set) var waking: Set<String> = []
     private var sessionsRead: [Computer: Date] = [:]
     static let sessionsEvery: TimeInterval = 60
     private(set) var history: GameHistory?
@@ -204,7 +208,8 @@ final class AppModel {
         if status.windows == .reachable, !isDemo { UserDefaults.standard.set(true, forKey: HomeWindows.answered) }
         switch status.mode {
         case .code:
-            windowsSessions = await freshSessions(on: .windows, kept: windowsSessions)
+            windowsSessions = await freshSessions(on: .windows, kept: noticeWaits?.computer == .windows ? nil : windowsSessions)
+            settleNotice()
         case .game:
             windowsSessions = nil
             sessionsRead[.windows] = nil
@@ -219,6 +224,7 @@ final class AppModel {
     private func refreshMacAgents() async {
         let fresh = await service.backgroundSessions(on: .mac)
         macSessions = fresh
+        settleNotice()
         let shown = Set(SessionGroups(fresh.sessions, on: .mac).inTerminal.map(\.id))
         terminalNotices = terminalNotices.filter { shown.contains($0.key) }
         switch service.parkedMac() {
@@ -321,15 +327,46 @@ final class AppModel {
     func send(_ text: String, to session: BackgroundSession, on computer: Computer) async -> MessageOutcome {
         if let problem = session.messageProblem { return .notDelivered(problem) }
         let sessionID = session.sessionID ?? ""
-        let hold: String?
-        switch computer {
-        case .mac: hold = messageHold(sessionID)
-        case .windows:
-            let parked = await service.parkedWindows()
-            hold = busy.messageHold(sessionID, parked: parked, by: Words.Pausing.all)
-        }
-        if let hold { return .notDelivered(hold) }
+        if let hold = await hold(sessionID, on: computer) { return .notDelivered(hold) }
         return await service.send(text, to: sessionID, on: computer)
+    }
+
+    func wake(_ session: BackgroundSession, on computer: Computer) async {
+        guard canWake(session, on: computer), let sessionID = session.sessionID, waking.insert(session.rowID).inserted else { return }
+        defer { waking.remove(session.rowID) }
+        if let hold = await hold(sessionID, on: computer) {
+            sessionNotice = hold
+            return
+        }
+        let problem = await service.wake(session, on: computer)
+        sessionNotice = problem?.description ?? Words.Frame.resumed(agent: session.label, computer: computer.name)
+        await readAgain(computer)
+    }
+
+    func canWake(_ session: BackgroundSession, on computer: Computer) -> Bool {
+        guard session.canResume, let id = session.sessionID else { return false }
+        let elsewhere = sessions(on: computer == .mac ? .windows : .mac)?.sessions ?? []
+        let isThere = elsewhere.contains { $0.isAlive && $0.sessionID == id }
+        let crossed = computer == .windows && (arrived + stuckRecords).contains { $0.agent.sessionID == id }
+        return !isThere && !crossed
+    }
+
+    static func stillTrue(_ shortID: String, _ seen: StartedSession.Seen, in list: BackgroundSessionList) -> Bool {
+        guard list.problem == nil else { return true }
+        guard let found = list.sessions.first(where: { $0.shortID == shortID }) else { return seen == .unseen }
+        return !found.isAlive && found.state != .done && found.state != .stopped
+    }
+
+    private func settleNotice() {
+        guard let (shortID, seen, computer) = noticeWaits, let list = sessions(on: computer) else { return }
+        if !Self.stillTrue(shortID, seen, in: list) { sessionNotice = nil }
+    }
+
+    private func hold(_ sessionID: String, on computer: Computer) async -> String? {
+        switch computer {
+        case .mac: messageHold(sessionID)
+        case .windows: busy.messageHold(sessionID, parked: await service.parkedWindows(), by: Words.Pausing.all)
+        }
     }
 
     func messageHold(_ sessionID: String) -> String? { busy.messageHold(sessionID, parked: service.parkedMac(), by: Words.Parking.all) }
@@ -337,6 +374,10 @@ final class AppModel {
     func endSession(_ session: BackgroundSession, on computer: Computer) async {
         let outcome = await service.endSession(session, on: computer)
         sessionNotice = SessionEnd.notice(outcome, session: session, on: computer.device)
+        await readAgain(computer)
+    }
+
+    private func readAgain(_ computer: Computer) async {
         let fresh = await service.backgroundSessions(on: computer)
         sessionsRead[computer] = Date()
         switch computer {
@@ -455,8 +496,11 @@ final class AppModel {
                 if !isDemo { OpenedPresets().remember(started, preset: new.preset) }
                 if !onStandard { service.rememberFolder(new.folder, on: computer) }
                 sessionsRead[computer] = nil
-                let opened = Words.Frame.started(agent: "\(started.name ?? started.shortID)", computer: computer.name)
+                let name = started.name ?? started.shortID
+                let notOpened = started.notOpened(name: name, there: computer.name)
+                let opened = notOpened ?? Words.Frame.started(agent: name, computer: computer.name)
                 sessionNotice = [opened, started.withoutReading].compactMap(\.self).joined(separator: " ")
+                if notOpened != nil { noticeWaits = (started.shortID, started.seen, computer) }
                 if computer == .mac { await refreshMacAgents() }
                 Task { await refresh() }
                 return .started

@@ -32,7 +32,8 @@ extension BackgroundSessions {
     }
 
     static func mayBeFresh(_ session: BackgroundSession) -> Bool {
-        session.kind == .background && session.isAlive && session.state == .blocked && session.status == .idle && session.waitingFor == nil
+        if session.kind == .background, !session.isAlive { return session.state == .blocked }
+        return session.kind == .background && session.isAlive && session.state == .blocked && session.status == .idle && session.waitingFor == nil
     }
 
     static func ids(after prefix: String, in output: String) -> Set<String> {

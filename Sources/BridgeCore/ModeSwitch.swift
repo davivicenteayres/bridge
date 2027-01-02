@@ -103,7 +103,7 @@ struct ModeRun: Sendable {
                 continue
             }
             let label = Self.label(session)
-            switch await sessions.resume(session.resume(after: Self.resumeOpening)) {
+            switch await sessions.back(session.resume(after: Self.resumeOpening)) {
             case .success(let started) where started.isCopy:
                 if let error = await sessions.stop(started.shortID) {
                     problems.append("\(label): \(started.copyNotStopped(error))")
