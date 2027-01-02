@@ -477,7 +477,7 @@ struct InTerminalBadge: View {
     var body: some View {
         Label(Words.Card.inTerminal, systemImage: "terminal")
             .scaledFont(.caption2) { $0.bold() }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.quietText)
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
             .background(.secondary.opacity(0.14), in: .capsule)
