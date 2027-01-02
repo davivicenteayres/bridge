@@ -49,6 +49,19 @@ jobs:
               $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
               $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
               $bitmap.Save("$PWD/shots/line-$language-$size.png")
+              $words = if ($language -eq "pt") { "enquanto 2 agentes" } else { "while 2 agents" }
+              $inside = [System.Windows.Automation.AutomationElement]::FromHandle($one.MainWindowHandle).FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+              $said = @($inside | Where-Object { $_.Current.Name -like "*$words*" })
+              $was = $false
+              foreach ($it in $said) {
+                $does = $null
+                if ($it.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$does)) { $does.Expand(); $was = $true; break }
+                if ($it.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$does)) { $does.Invoke(); $was = $true; break }
+              }
+              "linha ${language} ${size}: vista $($said.Count), aberta $was"
+              Start-Sleep -Seconds 1
+              $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+              $bitmap.Save("$PWD/shots/open-$language-$size.png")
               & taskkill /PID $one.Id /T /F | Out-Null
             }
           }
