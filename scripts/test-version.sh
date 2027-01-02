@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 version="$(cd "$(dirname "$0")" && pwd)/version.sh"
 box=$(mktemp -d)
-trap 'rm -rf "${box:?}"' EXIT
+trap 'rm -rf "${box:?}"; [ -n "$whole" ] || exit 1' EXIT
 fail() {
   echo "test-version: $1" >&2
   exit 1
@@ -36,3 +37,4 @@ done
 [ "$("$version" --newer-than 0.0.1439)" = 0.1.6 ] || fail "um dia mais conta mais do que os minutos"
 "$version" --newer-than 0.1 2>/dev/null && fail "aceitou uma versão mal escrita"
 echo "test-version: a versão sobe com a data de quem gravou o commit, igual em qualquer fuso."
+whole=yes

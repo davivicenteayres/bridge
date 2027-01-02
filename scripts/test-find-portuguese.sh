@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
-trap 'rm -rf "${work:?}"' EXIT
+trap 'rm -rf "${work:?}"; [ -n "$whole" ] || exit 1' EXIT
 broken=0
 filler=$'Agents\nLink\nPresets\nHistory\nSettings\nAdd folder…\n'
 check() {
@@ -39,3 +40,4 @@ said=$(python3 scripts/find-portuguese.py --phrases "$work/words" 2>&1) && said=
 [[ $said == *"o inglês 'Pasta: {folder}' tem palavras em português: pasta"* ]] || { echo "  - uma frase por traduzir nos JSON: disse '$said'" >&2; broken=$((broken + 1)); }
 [ "$broken" = 0 ] || { echo "test-find-portuguese: $broken caso(s) errado(s)." >&2; exit 1; }
 echo "test-find-portuguese: acusa português e texto cortado, e deixa passar o que é mesmo inglês."
+whole=yes

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 cd "$(dirname "$0")/.."
 format=$(sed -n 's/^        run: \(swift format lint .*\)$/\1/p' .github/workflows/ci.yml)
 if [ -z "$format" ]; then
@@ -7,7 +8,7 @@ if [ -z "$format" ]; then
   exit 1
 fi
 box=$(mktemp -d)
-trap 'rm -rf "$box"' EXIT
+trap 'rm -rf "$box"; [ -n "$whole" ] || exit 1' EXIT
 for kind in tidy messy; do
   mkdir -p "$box/$kind/Sources" "$box/$kind/Tests"
   cp .swift-format "$box/$kind/"
@@ -24,3 +25,4 @@ if (cd "$box/messy" && eval "$format") >/dev/null 2>&1; then
   exit 1
 fi
 echo "test-format-rule: '$format' aceita o arquivo certo e recusa o torto."
+whole=yes

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "quiet-mac: abre o app e põe um agente de fora na pasta dele, só corre no CI." >&2; exit 2; }
 cd "$(dirname "$0")/.."
 app="$PWD/build/app.noindex/Bridge.app"
@@ -28,6 +29,7 @@ work=$(mktemp -d)
 finish() {
   [ -z "$pid" ] || kill -9 "$pid" 2>/dev/null || true
   rm -rf "${work:?}" "${ours:?}" "$claude"
+  [ -n "$whole" ] || exit 1
 }
 trap finish EXIT
 start() {
@@ -123,3 +125,4 @@ within 60 holds || fail "com o agente outra vez de fora, o pmset não mostra a B
 quit
 ! any_hold || fail "a Bridge fechou e o Mac continua sem poder dormir"
 echo "quiet-mac: a Bridge não abre porta nenhuma, só segura o Mac enquanto há um agente de fora, e larga-o quando ele volta ou quando ela fecha."
+whole=yes

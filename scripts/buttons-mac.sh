@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "buttons-mac: põe um claude imitado na pasta da pessoa e carrega em botões, só corre no CI." >&2; exit 2; }
 cd "$(dirname "$0")/.."
 app="$PWD/build/app.noindex/Bridge.app"
@@ -27,6 +28,7 @@ finish() {
   fi
   [ -z "$pid" ] || kill -9 "$pid" 2>/dev/null || true
   rm -rf "${work:?}" "$claude"
+  [ -n "$whole" ] || exit 1
 }
 trap finish EXIT
 printf '#!/bin/sh\nKB_FAKE_CLAUDE_HOME="$HOME" exec "%s" "$@"\n' "$fake" >"$claude"
@@ -262,3 +264,4 @@ left=$(settings_left "$bundle")
 for id in $(field id); do "$claude" rm "$id" >/dev/null; done
 [ "$(count)" = 0 ] || fail "a prova deixou agentes: $(agents)"
 echo "buttons-mac: na app que vai para as pessoas, os botões de agentes, presets, Ajustes, Desligar tudo e Retomar fazem o que dizem, cancelar não muda nada, e apagar os dados não deixa nenhum."
+whole=yes

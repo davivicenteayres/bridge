@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 [ "${GITHUB_ACTIONS:-}" = true ] && [ "$(uname -s)" = Linux ] || { echo "two-computers: abre dois bridge-host na rede, só corre no CI." >&2; exit 2; }
 cd "$(dirname "$0")/../tauri"
 work=$(mktemp -d "$RUNNER_TEMP/two-computers.XXXXXX")
@@ -11,7 +12,7 @@ stop() {
   [ -z "$door" ] || kill "$door" 2>/dev/null || true
   wait || true
 }
-trap 'stop; rm -rf "${work:?}"' EXIT
+trap 'stop; rm -rf "${work:?}"; [ -n "$whole" ] || exit 1' EXIT
 fail() {
   echo "two-computers: $1" >&2
   tail -n 40 "$work"/*.log >&2 || true
@@ -55,3 +56,4 @@ for proof in two_real_computers_enter_join_and_use_each_other_until_one_forgets 
   grep -q "1 passed" "$work/said" || fail "a prova não correu: $proof"
 done
 echo "two-computers: dois programas verdadeiros entram, juntam-se, usam-se, atualizam-se, voltam atrás e esquecem-se."
+whole=yes

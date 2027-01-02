@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 cd "$(dirname "$0")/.."
 root=$(mktemp -d)
-trap 'rm -rf "$root"' EXIT
+trap 'rm -rf "$root"; [ -n "$whole" ] || exit 1' EXIT
 fail() {
     echo "prova-mac: $1" >&2
     exit 1
@@ -64,7 +65,7 @@ if [ -n "${CI:-}" ]; then
     printf '#!/bin/sh\necho "2.1.358 (Claude Code)"\n' >"$root/bin/claude"
     chmod +x "$root/bin/claude"
     crossings="$HOME/Library/Application Support/KiwiBridge/crossings"
-    trap 'rm -rf "$root" "$HOME/kb-prova-ci" "$crossings/kb-prova-ci.json"' EXIT
+    trap 'rm -rf "$root" "$HOME/kb-prova-ci" "$crossings/kb-prova-ci.json"; [ -n "$whole" ] || exit 1' EXIT
     real_stops_with() {
         local want=$1 said
         if said=$(PATH="$root/bin:$PATH" "$prova" --real --data "$HOME/kb-prova-ci" --windows 'C:\Users\dev\kb-prova'); then
@@ -79,3 +80,4 @@ if [ -n "${CI:-}" ]; then
     real_stops_with "há 1 agente(s) que a Bridge atravessou e ainda não voltaram"
 fi
 echo "prova-mac: a prova passa, e os agentes alheios ficam como estavam."
+whole=yes

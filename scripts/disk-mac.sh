@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "disk-mac: monta um disco, abre janelas e copia o app para Aplicativos, só corre no CI." >&2; exit 2; }
 cd "$(dirname "$0")/.."
 from=${1:?disk-mac.sh PASTA}
@@ -21,6 +22,7 @@ finish() {
   [ -z "$placed" ] || rm -rf "${claude:?}" "${data:?}"
   hdiutil detach -quiet -force "$disk" 2>/dev/null || true
   rm -rf "${work:?}"
+  [ -n "$whole" ] || exit 1
 }
 trap finish EXIT
 fail() {
@@ -98,3 +100,4 @@ kill "$pid"
 until_true is_gone || fail "a cópia não fechou"
 pid=
 echo "disk-mac: o .dmg abre, traz o mesmo app do .zip, e de dentro dele a Bridge pede para ir para Aplicativos. Copiada para lá, com o disco já fora, abre o primeiro agente numa máquina limpa, só com cliques."
+whole=yes
