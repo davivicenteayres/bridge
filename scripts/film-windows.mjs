@@ -35,10 +35,10 @@ wire.onmessage = ({ data }) => {
   if (said.error) wait?.no(new Error(JSON.stringify(said.error)));
   else wait?.go(said.result);
 };
-const ask = (method, params = {}) =>
+const ask = (method, params = {}, patience = 30_000) =>
   new Promise((go, no) => {
     const id = (last += 1);
-    const late = setTimeout(() => no(new Error(`${method} não respondeu em 30 s`)), 30_000);
+    const late = setTimeout(() => no(new Error(`${method} não respondeu em ${patience / 1000} s`)), patience);
     waits.set(id, {
       go: (said) => (clearTimeout(late), go(said)),
       no: (why) => (clearTimeout(late), no(why)),
@@ -74,15 +74,48 @@ const draw = () =>
     one.style.top = "${mouse.y - 2}px";
   })()`);
 
+const move = () =>
+  inPage(`(() => {
+    const known = (window.filmRuns ??= new Map());
+    for (const run of document.getAnimations()) {
+      if (!known.has(run)) {
+        run.pause();
+        known.set(run, 0);
+        run.currentTime = 0;
+        continue;
+      }
+      const at = known.get(run) + ${1000 / second};
+      known.set(run, at);
+      const end = Number(run.effect.getComputedTiming().endTime);
+      if (at < end) run.currentTime = at;
+      else {
+        known.delete(run);
+        window.filmLasted = [...(window.filmLasted ?? []), [Math.round(end), Math.round(at)]];
+        run.finish();
+      }
+    }
+  })()`);
+
+async function photo() {
+  for (let left = 3; ; left -= 1) {
+    try {
+      return (await ask("Page.captureScreenshot", { format: "jpeg", quality: 92 }, 8000)).data;
+    } catch (why) {
+      if (left === 1) throw why;
+      console.log(`film-windows: quadro ${frame}, ${why.message}; tento outra vez.`);
+    }
+  }
+}
+
 async function step() {
   await draw();
+  await move();
   const done = new Promise((go) => {
     ticked = go;
   });
   await ask("Emulation.setVirtualTimePolicy", { policy: "advance", budget: 1000 / second });
   await done;
-  const { data } = await ask("Page.captureScreenshot", { format: "jpeg", quality: 92 });
-  writeFileSync(`${folder}/${String(frame).padStart(5, "0")}.jpg`, Buffer.from(data, "base64"));
+  writeFileSync(`${folder}/${String(frame).padStart(5, "0")}.jpg`, Buffer.from(await photo(), "base64"));
   frame += 1;
 }
 const hold = async (seconds) => {
@@ -178,5 +211,7 @@ const reduces = await inPage('matchMedia("(prefers-reduced-motion: reduce)").mat
 writeFileSync(`${folder}/cenas.json`, JSON.stringify({ marks, seconds: film / 1000 }, null, 2));
 if (reduces !== (motion === "reduzido")) throw new Error(`devia gravar com movimento ${motion}`);
 if (Math.abs(lasted - film) > film * 0.01) throw new Error(`a página andou ${lasted} ms em ${film} ms de vídeo`);
+const runs = (await inPage("window.filmLasted ?? []")).map(([end, at]) => `${end}/${at}`);
+console.log(`film-windows: animações, em ms, no app e no vídeo: ${runs.join(" ")}`);
 console.log(`film-windows: ${frame} quadros, ${film / 1000} s de vídeo e ${(lasted / 1000).toFixed(2)} s de Bridge, movimento ${motion}, ${language}.`);
 process.exit(0);
