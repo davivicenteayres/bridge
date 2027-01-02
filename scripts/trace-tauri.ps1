@@ -18,6 +18,7 @@ if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 
 $motionWas = $null
+$dragWas = $null
 if ($TurnOnMotion -and $env:GITHUB_ACTIONS -ne "true") {
   throw "o -TurnOnMotion muda as animações do Windows e só roda no CI (GITHUB_ACTIONS). Rode sem ele: com menos movimento, o trace só anota."
 }
@@ -26,7 +27,10 @@ $log = $null
 Add-Type -Namespace Trace -Name Hand -MemberDefinition @'
 [StructLayout(LayoutKind.Sequential)] public struct Box { public int Left, Top, Right, Bottom; }
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Box box);
+[StructLayout(LayoutKind.Sequential)] public struct Spot { public int X, Y; }
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+[DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Spot spot);
+[DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr window, uint which);
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
 [DllImport("user32.dll")] public static extern void mouse_event(uint what, int x, int y, uint data, UIntPtr extra);
 '@
@@ -40,10 +44,15 @@ function Move-ByHand($app) {
   $y = $was.Top + 24
   $far = 0
   [void][Trace.Hand]::SetCursorPos($x, $y)
-  Start-Sleep -Milliseconds 200
+  Start-Sleep -Milliseconds 300
+  $spot = New-Object Trace.Hand+Spot
+  $spot.X = $x
+  $spot.Y = $y
+  $under = [Trace.Hand]::GetAncestor([Trace.Hand]::WindowFromPoint($spot), 2)
+  if ($under -ne $window) { throw "em $x,$y devia estar a janela da Bridge ($window), e está outra ($under)." }
   [Trace.Hand]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
   try {
-    Start-Sleep -Milliseconds 150
+    Start-Sleep -Milliseconds 400
     foreach ($step in (1..60) + (59..1)) {
       [void][Trace.Hand]::SetCursorPos($x + 2 * $step, $y + $step)
       Start-Sleep -Milliseconds 12
@@ -56,7 +65,7 @@ function Move-ByHand($app) {
   } finally {
     [Trace.Hand]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
   }
-  if ($far -lt 80) { throw "arrastei a janela pela fila das abas e ela andou $far px, e devia andar uns 120." }
+  if ($far -lt 80) { throw "arrastei a janela pela fila das abas de $x,$y, com a janela em $($was.Left),$($was.Top) a $($was.Right),$($was.Bottom), e ela andou $far px, e devia andar uns 120." }
   Write-Output "a janela andou $far px com o rato e voltou."
 }
 function Get-Tail {
@@ -79,6 +88,11 @@ public static extern bool Write(uint action, uint param, IntPtr value, uint flag
     $now = 0
     [void][Trace.Motion]::Read(0x1042, 0, [ref]$now, 0)
     if ($now -eq 0) { throw "pedi pra ligar as animações do Windows e elas continuam desligadas." }
+    $drag = 0
+    if (-not [Trace.Motion]::Read(0x26, 0, [ref]$drag, 0)) { throw "não consegui ler se o Windows mostra a janela enquanto se arrasta." }
+    $dragWas = $drag
+    if (-not [Trace.Motion]::Write(0x25, 1, [IntPtr]::Zero, 2)) { throw "não consegui ligar a janela à vista durante o arrasto." }
+    Write-Output "ao arrastar, o Windows mostrava $(if ($drag -ne 0) { 'a janela' } else { 'só o contorno' }); mostra a janela durante o trace."
     Write-Output "as animações do Windows estavam $(if ($was -ne 0) { 'ligadas' } else { 'desligadas' }); ficam ligadas durante o trace."
   }
 
@@ -133,5 +147,8 @@ public static extern bool Write(uint action, uint param, IntPtr value, uint flag
   }
   if ($null -ne $motionWas -and $motionWas -eq 0) {
     [void][Trace.Motion]::Write(0x1043, 0, [IntPtr]0, 3)
+  }
+  if ($null -ne $dragWas -and $dragWas -eq 0) {
+    [void][Trace.Motion]::Write(0x25, 0, [IntPtr]::Zero, 2)
   }
 }
