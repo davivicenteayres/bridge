@@ -412,7 +412,7 @@ struct ComputersHubTests {
     @Test("juntar cabe na janela mínima, em cada passo", arguments: DemoJoin.allCases, [1, 1.5])
     func joiningFits(demo: DemoJoin, scale: Double) async throws {
         let isDark = demo != .joinNumbers && demo != .joinWrong
-        let view = try await laidOut(JoinDemo(demo) {}.padding(.vertical, 24), scale: scale, height: 600, isDark: isDark)
+        let view = try await laidOut(JoinDemo(demo, name: Words.DemoNames.tower) {}.padding(.vertical, 24), scale: scale, height: 600, isDark: isDark)
         try save(view, "\(demo.rawValue)-\(scale)")
         let page = try #require(scrolled(in: view)?.documentView)
         #expect(page.frame.width <= KiwiBridgeApp.leastWidth && page.frame.height <= 600 - Self.bars, "\(page.frame)")

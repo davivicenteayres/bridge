@@ -330,7 +330,7 @@ struct ComputersHubDemo: View {
                 by: demo.wasForgottenByServer ? "Windows" : nil,
                 forget: { starts = false }, start: { starts = false }, close: { starts = false })
         } else if let joins {
-            JoinDemo(joins) { self.joins = nil }
+            JoinDemo(joins, name: demo.shows == .film ? Words.DemoNames.meetingRoom : Words.DemoNames.tower) { self.joins = nil }
         } else if let host {
             BridgeView(
                 hub: HubAround(
@@ -352,7 +352,7 @@ struct ComputersHubDemo: View {
             }
             .task {
                 for event in [.computers(demo.computers), .ready] + demo.news { host.hear(event) }
-                guard let shows = demo.shows, ![.stuck, .noClaude, .nobody].contains(shows), let server = demo.computers.first else { return }
+                guard let shows = demo.shows, ![.stuck, .noClaude, .nobody, .film].contains(shows), let server = demo.computers.first else { return }
                 host.ask(
                     .sendAway(to: server.machine, agent: "9", HostLanding(name: "side-project-b1", preset: "builder")),
                     HostShown(agent: "side-project-b1", there: Words.DemoNames.server))

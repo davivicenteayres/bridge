@@ -317,6 +317,7 @@ private struct JoinSteps: View {
 
 struct JoinDemo: View {
     let demo: DemoJoin
+    let name: String
     let close: () -> Void
     @State private var joining: Joining
 
@@ -325,15 +326,16 @@ struct JoinDemo: View {
         return args.firstIndex(of: "--demo-computer").flatMap { args.dropFirst($0 + 1).first }.flatMap(DemoJoin.init)
     }
 
-    init(_ demo: DemoJoin, close: @escaping () -> Void) {
+    init(_ demo: DemoJoin, name: String, close: @escaping () -> Void) {
         self.demo = demo
+        self.name = name
         self.close = close
         _joining = State(initialValue: demo.opening())
     }
 
     var body: some View {
         JoinView(
-            joining: joining, name: Words.DemoNames.tower,
+            joining: joining, name: name,
             acts: JoinActs(
                 send: { joining = joining.sending($0) }, again: { joining = .waiting }, close: close, account: close, openAgent: close, rename: { _ in }),
             place: { by in Vouching.place(by, names: by.reduce(into: [:]) { $0[$1] = Words.DemoNames.tower }, among: []) }
