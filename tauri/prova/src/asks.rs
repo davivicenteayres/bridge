@@ -14,7 +14,7 @@ use bridge_core::words::opening::{paused_agents, session_errors};
 use bridge_core::{
     ClaudeHost, Computer, GameMode, ModeEvent, ModeTarget, ModelList, OldSeats, ParkedSession,
     ParkedSessions, ParkedStore, Preset, PresetModel, PresetStore, PresetTools, ProcessRunner,
-    Stamp,
+    Stamp, TurnsRule,
 };
 use serde_json::{Value, json};
 
@@ -28,7 +28,24 @@ const READ_HOOK: &str = include_str!("../../../Tests/shared/read-hook.json");
 const NOTE: &str = "--note";
 const WAKE: &str = "--wake";
 const WAKE_ALL: &str = "--wake-all";
+const PARK_ALL: &str = "--park-all";
+const SEND: &str = "--send";
+const TO_WHO_SLEEPS: &str = "Recado 4471 para quem dorme.";
 const WAITS: &str = "espera";
+const PARKED: [Fell; 2] = [
+    Fell {
+        name: "para-pede",
+        left: "à espera de uma licença",
+        speaks: false,
+        needs: true,
+    },
+    Fell {
+        name: "para-acabou",
+        left: "sem nada a fazer",
+        speaks: true,
+        needs: false,
+    },
+];
 const FELL: [Fell; 5] = [
     Fell {
         name: "caiu-pede",
@@ -423,7 +440,7 @@ fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
         .build()
 }
 
-fn wake_all(folder: &str, claude: &str) -> Answer<()> {
+fn switch_all(target: &ModeTarget, folder: &str, claude: &str) -> Answer<()> {
     only_in_ci()?;
     let folder = Path::new(folder);
     let mode = GameMode::new(
@@ -435,8 +452,15 @@ fn wake_all(folder: &str, claude: &str) -> Answer<()> {
     );
     let emit = |event: ModeEvent| println!("{event:?}");
     let never = std::sync::atomic::AtomicBool::new(false);
-    let all_back = runtime()?.block_on(mode.switch(ModeTarget::Code, &never, &emit));
-    println!("todos de volta: {all_back}");
+    let is_whole = runtime()?.block_on(mode.switch(target.clone(), &never, &emit));
+    println!("todos: {is_whole}");
+    Ok(())
+}
+
+fn send(session: &str, claude: &str) -> Answer<()> {
+    only_in_ci()?;
+    let sent = runtime()?.block_on(real_sessions(claude).send(TO_WHO_SLEEPS, session));
+    println!("{sent:?}");
     Ok(())
 }
 
@@ -913,7 +937,7 @@ impl Proof {
             "options": [{"label": "Um", "description": "o um"}, {"label": "Dois", "description": "o dois"}],
         }]});
         let (calls, is_so): (_, IsSo) = match name {
-            "caiu-pede" => (case.act.calls(&place), waits),
+            "caiu-pede" | "para-pede" => (case.act.calls(&place), waits),
             "caiu-escolhe" => (vec![("AskUserQuestion", chooses)], waits),
             "caiu-trabalha" => (Vec::new(), |one| {
                 one["pid"].is_u64() && one["status"] == "busy"
@@ -1051,6 +1075,78 @@ impl Proof {
             );
         }
         Ok(is_right && has_spoken && kept == ["caiu-sem-pasta"])
+    }
+
+    fn who_was_parked_comes_back(&self) -> Answer<bool> {
+        let mut open = Vec::new();
+        for parked in PARKED {
+            let (place, one) = self.opens_to_fall(parked)?;
+            open.push((parked, place, one));
+        }
+        let (_, place, _) = open.first().ok_or("ninguém aberto")?;
+        let journal = self.root.join("guardados");
+        fs::create_dir_all(&journal)?;
+        let said = self.bridge(place, &[PARK_ALL, &slashed(&journal)])?;
+        println!(
+            "a Bridge estacionou:\n{}",
+            String::from_utf8_lossy(&said.stdout).trim()
+        );
+        let kept = ParkedStore::new(journal.join("parked.json")).load()?;
+        let kept = kept.map(|kept| kept.sessions).unwrap_or_default();
+        for one in &kept {
+            println!("guardado, {}: {:?}", one.label(), one.left);
+        }
+        for (parked, _, _) in &open {
+            let listed = self.listed(parked.name, place)?;
+            println!("estacionado, {}: {listed}", parked.name);
+        }
+        let said = self.bridge(place, &[WAKE_ALL, &slashed(&journal)])?;
+        let told = String::from_utf8_lossy(&said.stdout).into_owned();
+        println!("a Bridge fez voltar:\n{}", told.trim());
+        let mut is_right = kept.len() == open.len();
+        for (parked, _, one) in &open {
+            let ok = self.came_back(*parked, one, &told)?;
+            is_right = is_right && ok;
+        }
+        let heard = self.a_message_wakes_who_sleeps(place, open.last().ok_or("ninguém")?)?;
+        for (_, _, one) in &open {
+            let id = one["id"].as_str().unwrap_or_default();
+            for word in ["stop", "rm"] {
+                self.claude(place).args([word, id]).output()?;
+            }
+        }
+        Ok(is_right && heard)
+    }
+
+    fn a_message_wakes_who_sleeps(
+        &self,
+        place: &Path,
+        (agent, _, one): &(Fell, PathBuf, Value),
+    ) -> Answer<bool> {
+        let id = one["id"].as_str().ok_or("sem id")?;
+        let session = one["sessionId"].as_str().ok_or("sem conversa")?;
+        self.claude(place).args(["stop", id]).output()?;
+        let asleep = self.until(agent.name, place, |one| one["pid"].is_null())?;
+        let said = self.bridge(place, &[SEND, session])?;
+        let said = String::from_utf8_lossy(&said.stdout).trim().to_owned();
+        let now = self.listed(agent.name, place)?;
+        let until = Instant::now() + Duration::from_secs(20);
+        let has_heard = || {
+            let heard = held(&self.shared);
+            let asked = heard.asked.get(agent.name);
+            asked.is_some_and(|text| text.contains(TO_WHO_SLEEPS))
+        };
+        while !has_heard() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        let is_right = said == "Delivered"
+            && asleep["pid"].is_null()
+            && now["pid"].is_u64()
+            && now["sessionId"] == *session
+            && has_heard();
+        let word = if is_right { "  ok " } else { "FALHA" };
+        println!("{word} recado a quem dorme: {asleep}, a Bridge disse {said}, e depois {now}");
+        Ok(is_right)
     }
 
     fn came_back(&self, fell: Fell, before: &Value, told: &str) -> Answer<bool> {
@@ -1230,6 +1326,7 @@ impl Proof {
             self.wakes_up(),
             self.comes_back_without_a_word(),
             self.all_come_back_after_a_fall(),
+            self.who_was_parked_comes_back(),
         ] {
             if !is_right? {
                 wrong += 1;
@@ -1253,7 +1350,16 @@ fn prove(arguments: &[String]) -> Answer<bool> {
             }
             (WAKE_ALL, Some(folder)) => {
                 let claude = left.next().ok_or(USAGE)?;
-                return wake_all(folder, claude).map(|()| true);
+                return switch_all(&ModeTarget::Code, folder, claude).map(|()| true);
+            }
+            (PARK_ALL, Some(folder)) => {
+                let claude = left.next().ok_or(USAGE)?;
+                let now = ModeTarget::Game(TurnsRule::Now);
+                return switch_all(&now, folder, claude).map(|()| true);
+            }
+            (SEND, Some(session)) => {
+                let claude = left.next().ok_or(USAGE)?;
+                return send(session, claude).map(|()| true);
             }
             ("--claude", Some(path)) => claude = Some(PathBuf::from(path)),
             ("--on", Some(text)) => on = Some(text.clone()),
