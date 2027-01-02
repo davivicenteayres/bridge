@@ -61,8 +61,10 @@ ifconfig | grep -B4 192.168.77 || { say "o Mac não tem o endereço 192.168.77.1
 in_linux 'ip -br addr; nproc; uname -r'
 ping -c 5 192.168.77.2
 in_linux ping -c 3 192.168.77.1
+sudo route -n add -net 10.88.0.0/24 192.168.77.2
 say "as ferramentas"
-in_linux 'sudo apt-get update -qq && sudo apt-get install -y -qq conntrack iptables iperf3 >/dev/null 2>&1; command -v conntrack iperf3'
+in_linux 'command -v iptables nft conntrack python3 git openssl; true'
+in_linux 'mkdir -p /tmp/d && cd /tmp/d && for it in pool/main/c/conntrack-tools/conntrack_1.4.8-1ubuntu1_arm64.deb; do curl -fsSLO http://ports.ubuntu.com/ubuntu-ports/$it || echo "não achei $it"; done; ls; sudo dpkg -i ./*.deb 2>&1 | tail -3; command -v conntrack || sudo apt-get install -y -qq conntrack 2>&1 | tail -2; command -v conntrack'
 say "instaladas"
 in_linux 'sudo bash -s' <<'L'
 set -e
@@ -79,7 +81,6 @@ ip netns exec router sysctl -qw net.ipv4.ip_forward=1
 ip netns exec router iptables -t nat -A POSTROUTING -o wan -j MASQUERADE
 ip netns exec casa ping -c 3 192.168.77.1
 L
-sudo route -n add -net 10.88.0.0/24 192.168.77.2
 ping -c 3 10.88.0.1; ping -c 3 10.88.0.2
 if ping -c 2 -t 4 10.77.0.2; then say "o Mac chega à casa do Linux: MAL"; else say "o Mac não chega à casa do Linux"; fi
 say "a porta com que o Linux chega ao Mac, e a resposta"
@@ -93,7 +94,6 @@ sleep 1
 in_linux "sudo ip netns exec casa python3 -c 'import socket; s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.bind((\"\",45555)); s.settimeout(20); s.sendto(b\"ida\",(\"192.168.77.1\",47000)); print(s.recvfrom(9))'"
 wait "$ear"; cat heard.txt
 say "a velocidade"
-in_linux 'sudo ip netns exec casa iperf3 -s -1 -D; nohup sudo iperf3 -s -1 >/dev/null 2>&1 & sleep 1'
 in_linux 'openssl speed -seconds 2 -evp aes-256-gcm 2>/dev/null | tail -1; openssl speed -seconds 2 ecdsap256 2>/dev/null | tail -1'
 head -c 30000000 /dev/zero >zeros; time scp -q -i key -P 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null zeros ubuntu@127.0.0.1:/tmp/zeros
 say "a rede entre o Mac e o Linux deu"
