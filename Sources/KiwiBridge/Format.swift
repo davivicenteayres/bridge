@@ -39,7 +39,10 @@ enum Format {
         return date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(locale)) + " \(time)"
     }
 
-    static func span(_ from: Date, _ to: Date) -> String { running(Int(to.timeIntervalSince(from))) }
+    static func span(_ from: Date, _ to: Date) -> String {
+        let seconds = Int(to.timeIntervalSince(from))
+        return seconds < 60 ? Words.Times.underMinute : running(seconds)
+    }
 
     static func duration(_ seconds: Double) -> String {
         let s = max(0, Int(seconds.rounded()))

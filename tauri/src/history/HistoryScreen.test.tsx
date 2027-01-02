@@ -105,6 +105,10 @@ test("days and spans read like the Mac Bridge", () => {
   expect(day(at(3, 8), now)).toMatch(/^.+ 08:00$/);
   expect(day(at(3, 8), now)).not.toContain("ontem");
   expect(running(30)).toBe("agora");
+  const lasting = (ms: number): string =>
+    titleOf({ ...gaveUp, endedAt: new Date(gaveUp.startedAt.getTime() + ms) }, now);
+  expect(lasting(59_000)).toEndWith(" · menos de 1 min");
+  expect(lasting(60_000)).toEndWith(" · 1 min");
   expect(running(45 * 60)).toBe("45 min");
   expect(running(2 * 3600)).toBe("2 h");
   expect(running(26 * 3600)).toBe("1 d 2 h");

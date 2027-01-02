@@ -72,6 +72,10 @@
       "pt": "agora",
       "en": "now"
     },
+    "underMinute": {
+      "pt": "menos de 1 min",
+      "en": "less than 1 min"
+    },
     "today": {
       "pt": "hoje {time}",
       "en": "today {time}"
