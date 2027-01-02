@@ -151,11 +151,11 @@ P
 swiftc -O "$work/screen.swift" -o "$work/screen"
 cat >"$work/colors.swift" <<'P'
 import AppKit
-guard let image = NSImage(contentsOfFile: CommandLine.arguments[1])?.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)) else { exit(2) }
+guard let image = FileManager.default.contents(atPath: CommandLine.arguments[1]).flatMap(NSBitmapImageRep.init(data:)) else { exit(2) }
 var orange = 0, blue = 0
 for y in 0..<image.pixelsHigh {
     for x in 0..<image.pixelsWide {
-        guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+        guard let color = image.colorAt(x: x, y: y) else { continue }
         let (r, g, b) = (color.redComponent, color.greenComponent, color.blueComponent)
         if r > 0.9, (0.38...0.58).contains(g), b < 0.25 { orange += 1 }
         if r < 0.25, (0.25...0.45).contains(g), b > 0.9 { blue += 1 }
