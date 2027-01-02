@@ -113,6 +113,7 @@ export function Hub({
           colors={colors}
           still={0}
           at={0}
+          sign={JSON.stringify([here.drawn, seen, places, chosen, colors])}
         />
         {spokes.length === 0 ? (
           <p className="hub-here">

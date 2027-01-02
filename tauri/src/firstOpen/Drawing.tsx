@@ -42,6 +42,7 @@ export function Drawing({
   framesPerSecond = FRAMES_PER_SECOND,
   onTime,
   measured = false,
+  sign,
 }: {
   className: string;
   view: Frame;
@@ -53,14 +54,17 @@ export function Drawing({
   framesPerSecond?: number | undefined;
   onTime?: (t: number) => void;
   measured?: boolean;
+  sign?: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const shown = useRef(at ?? 0);
+  const hasSize = useRef(false);
+  const signed = useRef<string | undefined>(undefined);
   const look = useRef({ layers, colors, onTime, fonts: { text: "", mono: "" } });
   const paint = useCallback(
     (t: number) => {
       shown.current = t;
-      if (canvas.current)
+      if (canvas.current && hasSize.current)
         paintLayers(
           canvas.current,
           look.current.layers(t),
@@ -73,9 +77,12 @@ export function Drawing({
     [view],
   );
   useEffect(() => {
-    look.current = { layers, colors, onTime, fonts: fontsNow() };
-    paint(shown.current);
-  }, [layers, colors, onTime, paint]);
+    const fonts = hasSize.current ? fontsNow() : look.current.fonts;
+    look.current = { layers, colors, onTime, fonts };
+    const isSame = sign !== undefined && signed.current === sign;
+    signed.current = sign;
+    if (!isSame) paint(shown.current);
+  }, [layers, colors, onTime, paint, sign]);
   useEffect(() => {
     const element = canvas.current;
     if (!element) return undefined;
@@ -83,6 +90,8 @@ export function Drawing({
       const density = window.devicePixelRatio;
       element.width = Math.round(element.clientWidth * density);
       element.height = Math.round(element.clientHeight * density);
+      hasSize.current = true;
+      look.current.fonts = fontsNow();
       paint(shown.current);
     });
     watcher.observe(element);
