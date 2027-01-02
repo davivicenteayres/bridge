@@ -14,7 +14,7 @@ say "a máquina"
 sw_vers; sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string kern.hv_support || true
 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install -q qemu >brew.log 2>&1 || { tail -20 brew.log; exit 1; }
 say "qemu instalado: $(qemu-system-aarch64 --version | head -1)"
-qemu-system-aarch64 -netdev help | tr '\n' ' '; echo; qemu-system-aarch64 -accel help | tr '\n' ' '; echo
+qemu-system-aarch64 -M virt -netdev help 2>&1 | tr '\n' ' ' || true; echo
 curl -fsSL --retry 3 -o linux.img https://cloud-images.ubuntu.com/releases/noble/release-20261213/ubuntu-24.04-server-cloudimg-arm64.img
 echo "ea34206e23c020547e9545654f3ac9369bfd6e02b5d29e0686b143a14cbe73a7  linux.img" | shasum -a 256 -c
 qemu-img resize -q linux.img 12G
