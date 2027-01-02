@@ -369,12 +369,17 @@ async fn who_asked_from_another_computer_hears_what_the_list_says() {
 }
 
 #[test]
-fn an_earlier_bridge_that_says_no_more_than_the_name_is_understood() {
+fn an_earlier_or_a_later_bridge_is_understood() {
     let told = r#"{"opened":{"name":"b1","withoutReading":false}}"#;
     let Outcome::Opened(opened) = serde_json::from_str(told).unwrap() else {
         panic!("{told}");
     };
     assert_eq!((opened.name.as_str(), opened.seen), ("b1", Up::Running));
+    let later = r#"{"opened":{"name":"b1","seen":"somethingNew"}}"#;
+    let Outcome::Opened(opened) = serde_json::from_str(later).unwrap() else {
+        panic!("{later}");
+    };
+    assert_eq!(opened.seen, Up::Unseen);
 }
 
 #[tokio::test]

@@ -75,7 +75,7 @@ test("every state has the Mac Bridge's word and a face", () => {
     "trabalhando",
     "esperando",
     "precisa de você",
-    "espera você",
+    "precisa de você · não está rodando",
     "dormindo",
     "parado",
     "falhou",

@@ -47,7 +47,7 @@ extension Words {
         public static var working: String { Language.now == .pt ? "trabalhando" : "working" }
         public static var waiting: String { Language.now == .pt ? "esperando" : "waiting" }
         public static var needsYou: String { Language.now == .pt ? "precisa de você" : "needs you" }
-        public static var leftWaiting: String { Language.now == .pt ? "espera você" : "waiting for you" }
+        public static var leftWaiting: String { Language.now == .pt ? "precisa de você · não está rodando" : "needs you · not running" }
         public static var asleep: String { Language.now == .pt ? "dormindo" : "asleep" }
         public static var stopped: String { Language.now == .pt ? "parado" : "stopped" }
         public static var failed: String { Language.now == .pt ? "falhou" : "failed" }

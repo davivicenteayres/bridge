@@ -147,6 +147,7 @@ pub enum Up {
     Running,
     NotYet,
     Failed,
+    #[serde(other)]
     Unseen,
 }
 

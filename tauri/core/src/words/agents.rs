@@ -198,8 +198,8 @@ pub mod agent_states {
     #[must_use]
     pub fn left_waiting() -> &'static str {
         match language::now() {
-            Language::Pt => "espera você",
-            Language::En => "waiting for you",
+            Language::Pt => "precisa de você · não está rodando",
+            Language::En => "needs you · not running",
         }
     }
     #[must_use]

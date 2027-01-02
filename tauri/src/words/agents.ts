@@ -68,7 +68,8 @@ export const agentStates = {
   working: (): string => (now() === "pt" ? "trabalhando" : "working"),
   waiting: (): string => (now() === "pt" ? "esperando" : "waiting"),
   needsYou: (): string => (now() === "pt" ? "precisa de você" : "needs you"),
-  leftWaiting: (): string => (now() === "pt" ? "espera você" : "waiting for you"),
+  leftWaiting: (): string =>
+    now() === "pt" ? "precisa de você · não está rodando" : "needs you · not running",
   asleep: (): string => (now() === "pt" ? "dormindo" : "asleep"),
   stopped: (): string => (now() === "pt" ? "parado" : "stopped"),
   failed: (): string => (now() === "pt" ? "falhou" : "failed"),

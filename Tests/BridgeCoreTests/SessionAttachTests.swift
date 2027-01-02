@@ -15,7 +15,7 @@ private func session(
         (.done, 4242, .waiting, "esperando"),
         (.blocked, 4242, .needsYou, "precisa de você"),
         (.done, nil, .asleep, "dormindo"),
-        (.blocked, nil, .leftWaiting, "espera você"),
+        (.blocked, nil, .leftWaiting, "precisa de você · não está rodando"),
         (.fresh, nil, .asleep, "dormindo"),
         (.working, nil, .asleep, "dormindo"),
         (.stopped, nil, .stopped, "parado"),

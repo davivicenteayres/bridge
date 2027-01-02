@@ -117,8 +117,8 @@
       "en": "needs you"
     },
     "leftWaiting": {
-      "pt": "espera você",
-      "en": "waiting for you"
+      "pt": "precisa de você · não está rodando",
+      "en": "needs you · not running"
     },
     "asleep": {
       "pt": "dormindo",

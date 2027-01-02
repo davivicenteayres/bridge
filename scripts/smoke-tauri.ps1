@@ -986,7 +986,7 @@ if ($Demo) {
     if (-not $readyApp.HasExited) { & taskkill /PID $readyApp.Id /T /F | Out-Null }
   }
   foreach ($side in @("light", "dark")) {
-    $waits = "espera voc$([char]0xEA)"
+    $waits = "precisa de voc$([char]0xEA) $([char]0xB7) n$([char]0xE3)o est$([char]0xE1) rodando"
     $leftApp = Open-Bridge @("--demo", "--section", "agents", "--demo-left", "--demo-$side")
     try {
       $page = Wait-Page $leftApp { param($seen) ($seen -contains $waits) -and ($seen -contains "Retomar o agente side-project-b2") } "com --demo-left"

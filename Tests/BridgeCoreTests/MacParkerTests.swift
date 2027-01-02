@@ -264,6 +264,19 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         #expect(try store.load()?.sessions.compactMap(\.shortID) == ["aa11aa11"])
     }
 
+    @Test func whoHasNoProcessAfterResumingDidNotComeBack() async throws {
+        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-a"), .alive("bb22bb22", "b2-b")])
+        let store = try tempParkedStore()
+        let parker = mac.parker(store: store)
+        _ = await parker.park(await mac.agents(), .wait)
+        mac.sim.set { $0.fallsAfterResume = ["aa11aa11"] }
+
+        let failures = await parker.resume()
+
+        #expect(failures.mapValues(\.description) == ["aa11aa11-1111-4222-8333-444455556666": "O agente não voltou: ele não ficou de pé depois de retomar."])
+        #expect(try store.load()?.sessions.compactMap(\.shortID) == ["aa11aa11"])
+    }
+
     @Test func whatDidNotComeBackStaysInTheJournal() async throws {
         let mac = MacSim(sessions: [.alive("aa11aa11", "b1-a"), .alive("bb22bb22", "b2-b")])
         let store = try tempParkedStore()
