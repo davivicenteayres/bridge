@@ -116,6 +116,13 @@ function Test-Chosen([string]$name) {
   return $false
 }
 
+function Wait-Wheel([string]$name, [string]$state) {
+  Wait-Until "o botão de $name, na roda, ficar $state" {
+    $press = Find-Button $name -Starts
+    $press -is [System.Windows.Automation.TogglePattern] -and "$($press.Current.ToggleState)" -ceq $state
+  }
+}
+
 function Set-Switch([string]$name, [bool]$on) {
   if ((Test-Chosen $name) -ne $on) { Push-Button $name }
   Wait-Until "'$name' ficar $(if ($on) { 'ligado' } else { 'desligado' })" { (Test-Chosen $name) -eq $on }
@@ -143,8 +150,12 @@ function Select-Preset([string]$name, [string]$startsWith) {
     $script:list = @(Get-Elements | Where-Object { $_.Current.Name -ceq "Preset" -and $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::ComboBox })[0]
     $null -ne $script:list
   }
-  $script:list.SetFocus()
-  [System.Windows.Forms.SendKeys]::SendWait($name)
+  foreach ($try in 1..4) {
+    $script:list.SetFocus()
+    [System.Windows.Forms.SendKeys]::SendWait($name)
+    foreach ($look in 1..12) { if (Test-Says $startsWith) { return }; Start-Sleep -Milliseconds 400 }
+    Write-Host "buttons-windows: à $($try)ª vez, as teclas não escolheram o preset $name."
+  }
   Wait-Says $startsWith
 }
 
@@ -187,8 +198,8 @@ function Test-Saved([string]$name) {
   return (Test-Path -LiteralPath $file) -and [System.IO.File]::ReadAllText($file).Contains("`"$name`"")
 }
 
-function Open-Bridge {
-  $script:bridge = Start-Process -FilePath $App -PassThru
+function Open-Bridge([string[]]$with = @()) {
+  $script:bridge = if ($with.Count -gt 0) { Start-Process -FilePath $App -ArgumentList $with -PassThru } else { Start-Process -FilePath $App -PassThru }
   $null = $script:bridge.Handle
   Wait-Until "a janela abrir" { @(Get-Words | Where-Object { $_ }).Count -gt 3 }
   Clear-OtherWindows $script:bridge.Id
@@ -384,7 +395,22 @@ try {
   $open = @(Get-Process -Name bridge).Id
   if ("$open" -ne "$same") { throw "devia continuar a mesma Bridge ($same), e há: $open." }
   Stop-Bridge
-  Write-Host "buttons-windows: sem Mac nenhum, a Bridge que vai para as pessoas abre, lista, abre, escreve e para agentes do Windows; presets e Ajustes guardam, cancelar não muda nada, e o agente nasce com tudo o que o preset criado ou editado diz."
+
+  Start-Step "na demonstração, ir a outro computador pela roda, e voltar pelo do meio"
+  Open-Bridge @("--demo", "--section", "bridge", "--demo-computer", "hubFive")
+  $athome = "Só liberar o Windows"
+  Wait-Says $athome
+  Wait-Wheel "Servidor" "Off"
+  Push-Button "Servidor" -Starts
+  Wait-Wheel "Servidor" "On"
+  Wait-Gone $athome
+  Save-Window "buttons-5-wheel-away"
+  Push-Button "Windows" -Starts
+  Wait-Wheel "Servidor" "Off"
+  Wait-Says $athome
+  Save-Window "buttons-6-wheel-back"
+  Stop-Bridge
+  Write-Host "buttons-windows: sem Mac nenhum, a Bridge que vai para as pessoas abre, lista, abre, escreve e para agentes do Windows; presets e Ajustes guardam, cancelar não muda nada, e o agente nasce com tudo o que o preset criado ou editado diz. Na roda da demonstração, o computador do meio traz de volta ao Windows."
 }
 catch {
   $why = $_
