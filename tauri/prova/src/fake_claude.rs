@@ -557,9 +557,28 @@ fn spawn_apart(arguments: &[&str]) -> Result<u32, Refusal> {
     Ok(apart.spawn()?.id())
 }
 
+#[cfg(unix)]
+fn spawn_to_last(id: &str) -> Result<u32, Refusal> {
+    spawn_apart(&["--lives", id])
+}
+
+#[cfg(windows)]
+fn spawn_to_last(id: &str) -> Result<u32, Refusal> {
+    let us = std::env::current_exe()?;
+    let line = format!(
+        "(Start-Process -FilePath '{}' -ArgumentList '--lives','{id}' -WindowStyle Hidden -PassThru).Id",
+        us.display()
+    );
+    let ran = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &line])
+        .stdin(Stdio::null())
+        .output()?;
+    Ok(String::from_utf8_lossy(&ran.stdout).trim().parse()?)
+}
+
 fn process_of(id: &str) -> Result<u32, Refusal> {
     match std::env::var_os(LIVES) {
-        Some(_) => spawn_apart(&["--lives", id]),
+        Some(_) => spawn_to_last(id),
         None => Ok(std::process::id()),
     }
 }
