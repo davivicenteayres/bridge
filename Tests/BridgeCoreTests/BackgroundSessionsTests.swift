@@ -9,6 +9,7 @@ final class CallRunner: CommandRunner {
         var executable: String
         var arguments: [String]
         var stdin: Data?
+        var timeout: Duration = .zero
     }
 
     private let answer: @Sendable (Call) -> CommandResult
@@ -22,7 +23,7 @@ final class CallRunner: CommandRunner {
         _ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration,
         onLine: (@Sendable (String) -> Void)?
     ) async -> CommandResult {
-        let call = Call(executable: executable, arguments: arguments, stdin: stdin)
+        let call = Call(executable: executable, arguments: arguments, stdin: stdin, timeout: timeout)
         calls.withLock { $0.append(call) }
         return answer(call)
     }

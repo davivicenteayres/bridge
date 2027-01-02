@@ -52,7 +52,7 @@ func key(_ code: CGKeyCode, typing text: String) {
 }
 
 let arguments = CommandLine.arguments
-let usage = "uso: press PID click NOME | chosen NOME | says TEXTO | gone TEXTO | type CAMPO TEXTO | keeps CAMPO TEXTO"
+let usage = "uso: press PID click NOME | chosen NOME | says TEXTO | gone TEXTO | type CAMPO TEXTO | keeps CAMPO TEXTO | write TEXTO"
 guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" else {
     stop("carrega em botões e escreve no teclado de quem estiver aqui: só corre no CI.")
 }
@@ -134,5 +134,8 @@ case "keeps":
 case "chosen":
     let isChosen = { shown().contains { role($0) == kAXRadioButtonRole && words($0).contains(name) && read($0, kAXValueAttribute) as? Int == 1 } }
     guard wait(patience, { isChosen() ? true : nil }) != nil else { stop("'\(name)' devia estar escolhido. O que se vê:\n\(seen())") }
+case "write":
+    for letter in name { key(0, typing: String(letter)) }
+    key(36, typing: "\r")
 default: stop(usage)
 }

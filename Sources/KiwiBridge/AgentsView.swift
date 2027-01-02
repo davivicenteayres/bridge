@@ -345,6 +345,7 @@ struct AgentRow: View {
                 .buttonStyle(.glass)
                 .controlSize(.small)
                 .accessibilityLabel(Words.AgentList.goToTerminal)
+                .disabled(model.goingToTerminal.contains(agent.id))
                 .help(Words.MacAgentList.goesHelp)
             }
             if let session = model.session(of: agent, on: computer) {
