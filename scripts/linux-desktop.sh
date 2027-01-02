@@ -28,7 +28,8 @@ trap finish EXIT
 echo "== a tela: um GNOME verdadeiro, com uma pessoa nova e sem sudo"
 sudo apt-get update -q >/dev/null
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -qy --no-install-recommends gdm3 gnome-session ubuntu-session gnome-shell gnome-terminal gnome-keyring libpam-gnome-keyring policykit-1-gnome \
-  xserver-xorg-core xserver-xorg-video-dummy xserver-xorg-input-libinput dbus-user-session libpam-systemd at-spi2-core gir1.2-atspi-2.0 python3-gi xdotool imagemagick locales >/dev/null 2>&1 || fail "o GNOME não se instalou"
+  xserver-xorg-core xserver-xorg-video-dummy xserver-xorg-input-libinput dbus-user-session libpam-systemd at-spi2-core gir1.2-atspi-2.0 python3-gi xdotool x11-utils imagemagick locales >/dev/null 2>&1 || fail "o GNOME não se instalou"
+sudo apt-get purge -qy byobu >/dev/null 2>&1 || fail "o Byobu da máquina do GitHub não saiu"
 sudo locale-gen pt_BR.UTF-8 >/dev/null
 echo 'LANG=pt_BR.UTF-8' | sudo tee /etc/default/locale >/dev/null
 echo 'PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin"' | sudo tee /etc/environment >/dev/null
@@ -59,7 +60,8 @@ enters() {
   as xdotool key Escape
   sleep 2
 }
-front() { as xdotool getactivewindow getwindowclassname 2>/dev/null || true; }
+front() { as xprop -id "$(as xdotool getactivewindow 2>/dev/null)" WM_CLASS 2>/dev/null | tr '[:upper:]' '[:lower:]' || true; }
+is_the_terminal() { [[ $(front) == *gnome-terminal* ]]; }
 opens_the_terminal() {
   as xdotool key super
   sleep 2
@@ -67,7 +69,7 @@ opens_the_terminal() {
   sleep 2
   as xdotool key Return
   for _ in {1..60}; do
-    [ "$(front | tr '[:upper:]' '[:lower:]')" != gnome-terminal ] || { sleep 2; return 0; }
+    if is_the_terminal; then sleep 2; return 0; fi
     sleep 0.5
   done
   return 1
@@ -105,7 +107,7 @@ does() {
   case "$what" in
     terminal) opens_the_terminal || { picture no-terminal; echo "FAILED o Terminal não abriu, à frente está $(front)"; } ;;
     types)
-      [ "$(front | tr '[:upper:]' '[:lower:]')" = gnome-terminal ] || { picture not-in-front; echo "FAILED à frente está $(front)"; return 0; }
+      is_the_terminal || { picture not-in-front; echo "FAILED à frente está $(front)"; return 0; }
       as xdotool type --delay 30 -- "$rest"
       as xdotool key Return
       ;;

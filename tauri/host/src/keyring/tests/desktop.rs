@@ -55,6 +55,25 @@ impl Desk {
         }
     }
 
+    fn runs(&self, line: &str) -> String {
+        self.clears();
+        self.types(&format!("{line}; echo saiu:$?"));
+        let ended = |said: &str| {
+            let (_, code) = said.rsplit_once("saiu:")?;
+            code.starts_with(|it: char| it.is_ascii_digit())
+                .then_some(())
+        };
+        let until = Instant::now() + A_PERSON_IS_SLOW;
+        loop {
+            let said = self.does("reads");
+            if ended(&said).is_some() {
+                return said;
+            }
+            assert!(Instant::now() < until, "{line} never ended: {said}");
+            std::thread::sleep(LOOKS_EVERY);
+        }
+    }
+
     fn picture(&self, name: &str) {
         self.does(&format!("picture {name}"));
     }
@@ -135,16 +154,11 @@ fn a_person_joins_by_the_terminal_of_a_desktop_and_it_stays_after_they_leave() {
     step(&format!("a tela no fim:\n{}", desk.does("reads")));
 
     step("o nome bridge-host, no mesmo terminal");
-    desk.clears();
-    desk.types("bridge-host status; echo saiu:$?");
-    desk.shows("saiu:");
-    step(&format!("pelo nome:\n{}", desk.does("reads")));
+    let by_name = desk.runs("bridge-host status");
+    step(&format!("pelo nome:\n{by_name}"));
     desk.picture("6-by-name");
-    desk.clears();
-    desk.types(&format!(
-        "~/.local/bin/bridge-host folder add ~/{PROJECT}; echo saiu:$?"
-    ));
-    desk.shows("saiu:0");
+    let added = desk.runs(&format!("~/.local/bin/bridge-host folder add ~/{PROJECT}"));
+    assert!(added.contains("saiu:0"), "{added}");
 
     step("o outro abre um agente aqui");
     let opening = json!({"kind": "claude", "preset": home.place.preset, "project": PROJECT, "name": "docs-1", "message": "olá"});
@@ -173,12 +187,11 @@ fn a_person_joins_by_the_terminal_of_a_desktop_and_it_stays_after_they_leave() {
     assert_eq!(desk.does("service"), service);
     assert!(is_listed(&home.reaches(&on), &agent));
     desk.does("terminal");
-    desk.types("bridge-host status; echo saiu:$?");
-    desk.shows("saiu:");
+    let by_name = desk.runs("bridge-host status");
     step(&format!(
-        "pelo nome, depois de entrar outra vez:\n{}",
-        desk.does("reads")
+        "pelo nome, depois de entrar outra vez:\n{by_name}"
     ));
+    assert!(by_name.contains("saiu:0"), "{by_name}");
     desk.picture("8-again");
 
     step("contraprova: sem ficar depois de sair, sair corta o outro");
