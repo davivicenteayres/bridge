@@ -1,4 +1,5 @@
 {
+  "demo": { "en": "Demo", "pt": "Demonstração" },
   "ponte": { "en": ["One place for every agent"], "pt": ["Um lugar só pra todos os agentes"] },
   "mover": {
     "en": ["Move a running agent here,", "with its conversation and its code"],

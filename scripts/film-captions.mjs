@@ -11,7 +11,7 @@ const [width, height] = execFileSync("ffprobe", ["-v", "error", "-select_streams
 const band = Math.round(height * 0.15);
 const work = mkdtempSync(join(tmpdir(), "film-captions-"));
 const clean = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-const page = (lines) => `<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#15111d}body{width:${width}px;height:${band}px;display:grid;place-content:center;text-align:center;color:#fff;font:600 ${Math.round(band * 0.29)}px/1.3 system-ui}</style>${lines.map((line) => `<div>${clean(line)}</div>`).join("")}`;
+const page = (lines) => `<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#15111d}body{width:${width}px;height:${band}px;display:grid;place-content:center;text-align:center;color:#fff;font:600 ${Math.round(band * 0.29)}px/1.3 system-ui}i{position:fixed;left:${Math.round(band * 0.3)}px;top:50%;translate:0 -50%;padding:0 ${Math.round(band * 0.1)}px;border:3px solid;border-radius:999px;color:#ffb340;font-style:normal;font-size:${Math.round(band * 0.17)}px}</style><i>${clean(said.demo[language])}</i>${lines.map((line) => `<div>${clean(line)}</div>`).join("")}`;
 const shoot = (name, lines) =>
   new Promise((go, no) => {
     const [html, png] = [join(work, `${name}.html`), join(work, `${name}.png`)];
