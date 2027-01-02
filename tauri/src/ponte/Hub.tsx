@@ -2,7 +2,7 @@ import { Drawing, useColors } from "../firstOpen/Drawing.tsx";
 import type { Machine } from "../firstOpen/shapes.ts";
 import { MiddleName } from "../shell/MiddleName.tsx";
 import { hubLayers, PLACES, VIEW } from "./drawing.ts";
-import { around, type Spoke } from "./hub.ts";
+import { around, HOME, type Spoke } from "./hub.ts";
 import { card } from "../words/computers.ts";
 
 const sides = [
@@ -54,6 +54,23 @@ export function Hub({
   const { seen, rest, places } = around(spokes);
   const isFull = places === seen.length;
   const layers = () => hubLayers(here.drawn, seen, places, chosen, 0, true);
+  const isHere = chosen === HOME && !spokes.some(({ key }) => key === HOME);
+  const own = (
+    <>
+      <MiddleName name={here.name} />
+      <span className="secondary">{here.line}</span>
+    </>
+  );
+  const ownButton = (className: string) => (
+    <button
+      type="button"
+      className={className}
+      aria-pressed={isHere}
+      onClick={() => onChoose(HOME)}
+    >
+      {own}
+    </button>
+  );
   const press = (spoke: Spoke) => (spoke.opens === "join" ? onJoin() : onChoose(spoke.key));
   const button = (spoke: Spoke, className: string) => (
     <button
@@ -78,10 +95,7 @@ export function Hub({
           still={0}
           at={0}
         />
-        <p className="hub-here">
-          <MiddleName name={here.name} />
-          <span className="secondary">{here.line}</span>
-        </p>
+        {spokes.length === 0 ? <p className="hub-here">{own}</p> : ownButton("hub-here")}
         {PLACES.slice(0, places).map((_, at) => {
           const spoke = seen[at];
           const side = sides[at] ?? "";
@@ -95,6 +109,7 @@ export function Hub({
       </div>
       {isFull || hasNotices ? (
         <div className={isFull ? "hub-rest" : "hub-rest only-low"}>
+          {hasNotices && spokes.length > 0 ? ownButton("spoke in-row only-low") : null}
           {hasNotices ? seen.map((spoke) => button(spoke, "spoke in-row only-low")) : null}
           {rest.map((spoke) => button(spoke, "spoke in-row"))}
           <button type="button" className="spoke in-row" onClick={onJoin}>

@@ -479,6 +479,15 @@ test("the panel shows the agents of the demo, and the move ends in a shorter lis
   await settled();
   expect(drawn()).toContain("3 agentes");
   expect(drawn()).toContain("chegou aqui e já está ligado");
+  expect(drawn()).not.toContain("Ver aqui");
+  const leading = () =>
+    renderToStaticMarkup(
+      <HostPanel computer={computer} store={store} here={here} onHere={() => undefined} />,
+    );
+  expect(leading().split(">Ver aqui<").length).toBe(2);
+  await store.ask({ kind: "stop", on, agent: "1" }, shown);
+  await settled();
+  expect(leading().split(">Ver aqui<").length).toBe(2);
   stop();
 });
 

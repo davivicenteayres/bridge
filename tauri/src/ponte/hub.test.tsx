@@ -210,7 +210,7 @@ const noticed = (hasNotices: boolean) =>
   );
 
 test("with a notice the computers are also a list, which only a low window shows", async () => {
-  expect(noticed(true).split("spoke in-row only-low").length).toBe(3);
+  expect(noticed(true).split("spoke in-row only-low").length).toBe(4);
   expect(noticed(false)).not.toContain("only-low");
   const css = await Bun.file(new URL("../style.css", import.meta.url)).text();
   expect(css).toMatch(/\.hub \.only-low \{\s*display: none;/);
@@ -242,6 +242,32 @@ test("the labels borrow no class from the rest of the app", async () => {
     );
     expect({ name, others }).toEqual({ name, others: [] });
   }
+});
+
+const center = (spokes: readonly Spoke[], chosen: string) =>
+  /<(button|p)[^>]*class="hub-here"[^>]*>/
+    .exec(
+      renderToStaticMarkup(
+        <Hub
+          here={{ name: "Windows", line: "você está aqui", drawn: "desk" }}
+          spokes={spokes}
+          chosen={chosen}
+          onChoose={() => undefined}
+          onJoin={() => undefined}
+        />,
+      ),
+    )
+    ?.at(0);
+
+test("this computer is a button that brings its own card back, lit only while that card shows", () => {
+  const far = spokesFor(2);
+  expect(center(far, HOME)).toBe('<button type="button" class="hub-here" aria-pressed="true">');
+  expect(center(far, one(0).machine)).toBe(
+    '<button type="button" class="hub-here" aria-pressed="false">',
+  );
+  const withHome = spokesOf(home, { ...quiet, computers: [one(1)] });
+  expect(center(withHome, HOME)).toContain('aria-pressed="false"');
+  expect(center([], HOME)).toBe('<p class="hub-here">');
 });
 
 const twin = one(1).machine;

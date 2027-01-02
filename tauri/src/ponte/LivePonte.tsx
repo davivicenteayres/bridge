@@ -294,6 +294,10 @@ export function LivePonte({
               cut={cut}
               stopped={picked.stopped ?? null}
               leaves={leaves(picked)}
+              onHere={() => {
+                letGo();
+                setChosen(HOME);
+              }}
             />
           ) : null
         }

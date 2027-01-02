@@ -2588,6 +2588,21 @@ dialog > .window-buttons {
   font-size: var(--text-callout);
 }
 
+button.hub-here {
+  bottom: -6px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--corner-item);
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+button.hub-here:hover,
+button.hub-here[aria-pressed="true"] {
+  background: var(--fill);
+}
+
 .hub-rest {
   display: flex;
   flex-wrap: wrap;

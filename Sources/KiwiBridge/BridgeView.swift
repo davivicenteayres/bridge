@@ -84,7 +84,7 @@ struct BridgeView: View {
                     entered: ComputerHub.entered(ComputerHub.name(of: other), since: ComputerHub.since(hub.account)[other.machine]),
                     home: farewell(other),
                     asksToForget: hub.asksToForget, cut: hub.cut, leaves: hub.leaves(other),
-                    opensUse: hub.opensUse
+                    opensUse: hub.opensUse, seeHere: { (isHeld, hub.chosen) = (false, ComputerHub.home) }
                 )
                 .id(other.id)
                 if isAway || staysOpen {

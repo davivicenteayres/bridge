@@ -388,6 +388,7 @@ export function DemoHub({
               stopped={picked.stopped ?? null}
               showsUse={word === "hubUsed"}
               onForget={() => setForgets(true)}
+              onHere={() => setChosen(HOME)}
             />
           ) : null
         }

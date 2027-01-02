@@ -22,6 +22,7 @@ struct HostPanel: View {
     var cut: String?
     var leaves: [String] = []
     var opensUse = false
+    var seeHere: (() -> Void)?
     @State private var form: HostForm?
     @State private var isForgetting = false
 
@@ -41,7 +42,7 @@ struct HostPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ForEach(model.errands(with: computer.machine), id: \.number) { HostErrandRow(errand: $0, model: model) }
+            ForEach(model.errands(with: computer.machine), id: \.number) { HostErrandRow(errand: $0, model: model, seeHere: seeHere) }
             VStack(alignment: .leading, spacing: 0) {
                 header
                 ThemeLine()
@@ -416,6 +417,7 @@ struct HostErrandRow: View {
     @Environment(\.palette) private var palette
     let errand: HostErrand
     let model: HostModel
+    var seeHere: (() -> Void)?
     @State private var isReading = false
 
     private var left: [String] {
@@ -445,6 +447,11 @@ struct HostErrandRow: View {
             Spacer(minLength: 0)
             CopyCommand(model.line(errand)).controlSize(.small)
             if errand.isOver {
+                if let seeHere, errand.isGood, case .bringHere = errand.request {
+                    GrowingButton(Words.Panel.seeHere) {
+                        model.dismiss(errand); seeHere()
+                    }.buttonStyle(.glassProminent).controlSize(.small)
+                }
                 if errand.mayTryAgain {
                     GrowingButton(Words.Buttons.again) { model.tryAgain(errand) }.buttonStyle(.glassProminent).controlSize(.small)
                 }

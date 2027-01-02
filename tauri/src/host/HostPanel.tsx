@@ -78,10 +78,12 @@ function ErrandCard({
   errand,
   store,
   startsReading,
+  onHere,
 }: {
   errand: Errand;
   store: HostStore;
   startsReading: boolean;
+  onHere?: (() => void) | undefined;
 }) {
   const over = isOver(errand);
   const { step } = errand;
@@ -111,6 +113,18 @@ function ErrandCard({
             onClick={() => store.goesOn(errand.number)}
           >
             {buttons.goOn()}
+          </button>
+        ) : null}
+        {onHere && isGood(errand) && errand.request.kind === "bringHere" ? (
+          <button
+            type="button"
+            className="capsule primary"
+            onClick={() => {
+              store.dismiss(errand.number);
+              onHere();
+            }}
+          >
+            {panel.seeHere()}
           </button>
         ) : null}
         {mayTryAgain(errand) ? (
@@ -654,6 +668,7 @@ type PanelProps = {
   stopped?: Stopped | null;
   leaves?: readonly string[];
   showsUse?: boolean;
+  onHere?: () => void;
 };
 
 export function nobodyLine(isListed: boolean, answers: boolean): string {
@@ -698,6 +713,7 @@ function OnePanel({
   stopped = null,
   leaves,
   showsUse = false,
+  onHere,
 }: PanelProps) {
   const [isForgetting, setForgetting] = useState(asksToForget);
   const view = useHost(store);
@@ -733,6 +749,7 @@ function OnePanel({
             errand={errand}
             store={store}
             startsReading={startsReading}
+            onHere={onHere}
           />
         ))}
       <Glass label={there}>

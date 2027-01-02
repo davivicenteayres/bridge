@@ -1166,6 +1166,10 @@
       "pt": "Abrir",
       "en": "Start"
     },
+    "seeHere": {
+      "pt": "Ver aqui",
+      "en": "See it here"
+    },
     "bringGo": {
       "pt": "Trazer",
       "en": "Move here"
