@@ -228,11 +228,11 @@ export const settingsWindows = {
   logNotMade: (): string =>
     now() === "pt"
       ? "Não deu para criar a pasta do log. Veja se há espaço no disco e tente de novo."
-      : "The log folder couldn't be created. Make sure the disk has free space and try again.",
+      : "Bridge couldn't create the log folder. Make sure the disk has free space and try again.",
   logNotOpened: (): string =>
     now() === "pt"
       ? "Não deu para abrir a pasta do log. Abra-a pelo Explorador de Arquivos: o caminho está aqui em cima."
-      : "The log folder couldn't be opened. Open it in File Explorer: the path is right above.",
+      : "Bridge couldn't open the log folder. Open it in File Explorer: the path is shown above.",
 };
 
 export const settingsFolders = {

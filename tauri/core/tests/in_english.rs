@@ -12,7 +12,7 @@ async fn what_goes_wrong_is_told_in_english_and_says_what_to_do() {
     assert_eq!(
         opened,
         Err(
-            "The log folder couldn't be opened. Open it in File Explorer: the path is right above."
+            "Bridge couldn't open the log folder. Open it in File Explorer: the path is shown above."
                 .to_owned()
         )
     );
