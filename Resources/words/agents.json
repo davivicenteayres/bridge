@@ -116,6 +116,10 @@
       "pt": "precisa de você",
       "en": "needs you"
     },
+    "leftWaiting": {
+      "pt": "precisa de você · não está rodando",
+      "en": "needs you · not running"
+    },
     "asleep": {
       "pt": "dormindo",
       "en": "asleep"
@@ -135,6 +139,10 @@
     "readyHint": {
       "pt": "Aberto, esperando a primeira mensagem.",
       "en": "Open, waiting for the first message."
+    },
+    "leftWaitingHint": {
+      "pt": "Esperava uma resposta sua, e o processo dele já não está rodando. Retome para continuar a mesma conversa.",
+      "en": "It was waiting for your answer, and its process is no longer running. Resume it to continue the same conversation."
     }
   },
   "macAgentStates": {

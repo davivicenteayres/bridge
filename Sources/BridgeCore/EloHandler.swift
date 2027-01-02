@@ -59,6 +59,7 @@ public enum EloOut {
                 case .working: "working"
                 case .waiting: "waiting"
                 case .needsYou: "needsYou"
+                case .leftWaiting: "leftWaiting"
                 case .asleep: "asleep"
                 case .stopped: "stopped"
                 case .failed: "failed"

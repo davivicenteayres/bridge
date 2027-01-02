@@ -1274,7 +1274,8 @@
     "done": {
      "opened": {
       "name": "b1",
-      "withoutReading": true
+      "withoutReading": true,
+      "seen": "running"
      }
     }
    }
@@ -1290,7 +1291,8 @@
     "done": {
      "opened": {
       "name": "b1",
-      "withoutReading": true
+      "withoutReading": true,
+      "seen": "running"
      }
     }
    }
@@ -1306,7 +1308,8 @@
     "done": {
      "opened": {
       "name": "b1",
-      "withoutReading": true
+      "withoutReading": true,
+      "seen": "running"
      }
     }
    }
@@ -1322,13 +1325,218 @@
     "done": {
      "opened": {
       "name": "b1",
-      "withoutReading": true
+      "withoutReading": true,
+      "seen": "running"
      }
     }
    }
   },
   "says": [
    "“b1” abriu em Servidor. Não consegui ler o que apareceu ao abrir: veja se ele espera alguma resposta."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "done": {
+     "opened": {
+      "name": "b1",
+      "withoutReading": false,
+      "seen": "notYet"
+     }
+    }
+   }
+  },
+  "says": [
+   "“b1” está na lista de Servidor, mas ainda não começou a rodar. Veja a lista antes de abrir outro."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "done": {
+     "opened": {
+      "name": "b1",
+      "withoutReading": false,
+      "seen": "notYet"
+     }
+    }
+   }
+  },
+  "says": [
+   "“b1” está na lista de Servidor, mas ainda não começou a rodar. Veja a lista antes de abrir outro."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "done": {
+     "opened": {
+      "name": "b1",
+      "withoutReading": false,
+      "seen": "notYet"
+     }
+    }
+   }
+  },
+  "says": [
+   "“b1” está na lista de Servidor, mas ainda não começou a rodar. Veja a lista antes de abrir outro."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "done": {
+     "opened": {
+      "name": "b1",
+      "withoutReading": false,
+      "seen": "notYet"
+     }
+    }
+   }
+  },
+  "says": [
+   "“b1” está na lista de Servidor, mas ainda não começou a rodar. Veja a lista antes de abrir outro."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "done": {
+     "opened": {
+      "name": "b1",
+      "withoutReading": false,
+      "seen": "failed"
+     }
+    }
+   }
+  },
+  "says": [
+   "“b1” está na lista de Servidor, mas o Claude Code o marcou como falha. Tire-o da lista nesse computador antes de abrir outro."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "done": {
+     "opened": {
+      "name": "b1",
+      "withoutReading": false,
+      "seen": "failed"
+     }
+    }
+   }
+  },
+  "says": [
+   "“b1” está na lista de Servidor, mas o Claude Code o marcou como falha. Tire-o da lista nesse computador antes de abrir outro."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "done": {
+     "opened": {
+      "name": "b1",
+      "withoutReading": false,
+      "seen": "failed"
+     }
+    }
+   }
+  },
+  "says": [
+   "“b1” está na lista de Servidor, mas o Claude Code o marcou como falha. Tire-o da lista nesse computador antes de abrir outro."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "done": {
+     "opened": {
+      "name": "b1",
+      "withoutReading": false,
+      "seen": "failed"
+     }
+    }
+   }
+  },
+  "says": [
+   "“b1” está na lista de Servidor, mas o Claude Code o marcou como falha. Tire-o da lista nesse computador antes de abrir outro."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "done": {
+     "opened": {
+      "name": "b1",
+      "withoutReading": false,
+      "seen": "unseen"
+     }
+    }
+   }
+  },
+  "says": [
+   "O Claude Code disse que abriu “b1”, mas a Bridge não conseguiu confirmar na lista de Servidor. Veja a lista antes de abrir outro."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "done": {
+     "opened": {
+      "name": "b1",
+      "withoutReading": false,
+      "seen": "unseen"
+     }
+    }
+   }
+  },
+  "says": [
+   "O Claude Code disse que abriu “b1”, mas a Bridge não conseguiu confirmar na lista de Servidor. Veja a lista antes de abrir outro."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "done": {
+     "opened": {
+      "name": "b1",
+      "withoutReading": false,
+      "seen": "unseen"
+     }
+    }
+   }
+  },
+  "says": [
+   "O Claude Code disse que abriu “b1”, mas a Bridge não conseguiu confirmar na lista de Servidor. Veja a lista antes de abrir outro."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "done": {
+     "opened": {
+      "name": "b1",
+      "withoutReading": false,
+      "seen": "unseen"
+     }
+    }
+   }
+  },
+  "says": [
+   "O Claude Code disse que abriu “b1”, mas a Bridge não conseguiu confirmar na lista de Servidor. Veja a lista antes de abrir outro."
   ]
  },
  {

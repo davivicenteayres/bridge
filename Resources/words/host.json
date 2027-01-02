@@ -396,6 +396,18 @@
       "pt": "“{agent}” abriu em {there}. Não consegui ler o que apareceu ao abrir: veja se ele espera alguma resposta.",
       "en": "“{agent}” started on {there}. Bridge couldn't read what it showed when it started: check if it is waiting for an answer."
     },
+    "openedNotYet": {
+      "pt": "“{agent}” está na lista de {there}, mas ainda não começou a rodar. Veja a lista antes de abrir outro.",
+      "en": "“{agent}” is in the list on {there}, but it isn't running yet. Check the list before starting another one."
+    },
+    "openedFailed": {
+      "pt": "“{agent}” está na lista de {there}, mas o Claude Code o marcou como falha. Tire-o da lista nesse computador antes de abrir outro.",
+      "en": "“{agent}” is in the list on {there}, but Claude Code marked it as failed. Remove it from the list on that computer before starting another one."
+    },
+    "openedUnseen": {
+      "pt": "O Claude Code disse que abriu “{agent}”, mas a Bridge não conseguiu confirmar na lista de {there}. Veja a lista antes de abrir outro.",
+      "en": "Claude Code said it started “{agent}”, but Bridge couldn't confirm it in the list on {there}. Check the list before starting another one."
+    },
     "delivered": {
       "pt": "Mensagem entregue a “{agent}”.",
       "en": "Message delivered to “{agent}”."
