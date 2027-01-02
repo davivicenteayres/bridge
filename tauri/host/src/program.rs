@@ -706,6 +706,7 @@ mod terminal {
     use crate::door::{Door, NoAnswer, NoPlace, place};
     use crate::erasing::here::{self, Real};
     use crate::erasing::{Erased, Ground, Stays};
+    use crate::free_sudo::has_free_sudo;
     use crate::installing::{Installer, forgets_the_copy, may_leave, may_set_aside};
     use crate::keyring::{list_or_new, why_it_never_opens};
     use crate::launch::{Command, Mode, Verdict, is_privileged};
@@ -719,7 +720,8 @@ mod terminal {
     };
     use crate::updating::{self, Done, Refused};
     use bridge_core::words::linux::{
-        linux_install, linux_not, linux_program, linux_start_over, linux_status, linux_uninstall,
+        linux_account, linux_install, linux_not, linux_program, linux_start_over, linux_status,
+        linux_uninstall,
     };
 
     use super::{ACCOUNTS, ask_the_logins, by_the_bridge, list_folder, now, open, say};
@@ -817,6 +819,12 @@ mod terminal {
             let _ = find_claude(true);
         }
         let screen = Terminal::open();
+        if cfg!(target_os = "linux")
+            && command == Command::Join
+            && runtime.block_on(has_free_sudo())
+        {
+            screen.say(linux_account::free_sudo());
+        }
         let is_over = matches!(command, Command::StartOver { .. });
         let asks_first = command == (Command::StartOver { anyway: false });
         if asks_first && !runtime.block_on(agrees_to_start_over(&screen)) {

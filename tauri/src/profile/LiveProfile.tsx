@@ -17,11 +17,13 @@ import { Profile, SwitchAsk } from "./Profile.tsx";
 import { standingLine } from "../ponte/hub.ts";
 import { offeredUntold, useLogins } from "../host/logins.ts";
 import { closedLine, loginLines, providerName, refusalLine } from "./profile.ts";
-import { profilePage } from "../words/profile.ts";
+import { profileAsks, profilePage } from "../words/profile.ts";
 import { buttons, tabs } from "../words/shared.ts";
 
 export const useAccount = (store: AccountStore): AccountView =>
   useSyncExternalStore(store.subscribe, store.read, store.read);
+
+const presenceIsMissing = () => invoke<boolean>("presence_is_missing");
 
 const run = (command: string, what?: Record<string, unknown>) => {
   invoke(command, what).catch(() => {});
@@ -223,11 +225,13 @@ export function LiveProfile({
       here={here}
       problem={refused ?? (failed ? loginLines(failed.failure, failed.with).join(" ") : standing)}
       busy={
-        view.isInBrowser
-          ? profilePage.inBrowser()
-          : view.doing === null
-            ? null
-            : profilePage.talking()
+        view.isConfirming
+          ? profileAsks.waits()
+          : view.isInBrowser
+            ? profilePage.inBrowser()
+            : view.doing === null
+              ? null
+              : profilePage.talking()
       }
       hasRemoved={view.done?.kind === "removed"}
       onSeen={() => store.dismiss()}
@@ -237,6 +241,7 @@ export function LiveProfile({
         onSwitch: () => store.do({ kind: "switchAccount" }),
         onRemove: (number) => store.do({ kind: "wasNotMe", number }),
         onDelete: (provider) => store.do({ kind: "deleteAccount", with: provider }),
+        asksPresence: presenceIsMissing,
         onKeep: () => store.do({ kind: "cancelDeletion" }),
         onOpenProvider: (provider) => run("open_provider", { with: provider }),
         photo: {

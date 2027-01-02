@@ -5,17 +5,26 @@ import { coreDesk, demoDesk, demoList } from "./desk.ts";
 import { HostNotices, HostPanel, type HostForm, type HostHere } from "./HostPanel.tsx";
 import { HostStore, type HostComputer } from "./store.ts";
 import { shownAs } from "./words.ts";
-import { AccountStore } from "./accountStore.ts";
+import { AccountStore, type Present } from "./accountStore.ts";
 import { openOfAccount } from "../profile/photo.ts";
 import { homeRoad } from "./homeRoad.ts";
 import { panel } from "../words/joining.ts";
+import { profileAsks } from "../words/profile.ts";
 import { tabs } from "../words/shared.ts";
 import { demoNames } from "../words/demo.ts";
 
 export const hostStore = new HostStore(coreDesk);
-export const accountStore = new AccountStore(coreDesk, "windows", Date.now, openOfAccount, () => {
-  void invoke("come_to_front").catch(() => {});
-});
+export const accountStore = new AccountStore(
+  coreDesk,
+  "windows",
+  Date.now,
+  openOfAccount,
+  () => {
+    void invoke("come_to_front").catch(() => {});
+  },
+  undefined,
+  () => invoke<Present>("confirm_presence", { reason: profileAsks.reasonWindows() }),
+);
 hostStore.alsoTell((event) => accountStore.hear(event));
 hostStore.alsoTell((event) => homeRoad.hear(event, accountStore.read().names));
 

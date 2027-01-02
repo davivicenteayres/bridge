@@ -24,6 +24,8 @@ pub mod door;
 pub mod erasing;
 pub mod errands;
 pub mod forgetting;
+#[cfg(unix)]
+pub mod free_sudo;
 #[cfg(test)]
 mod frozen;
 pub mod hands;

@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Synchronization
 import Testing
 
 @testable import BridgeCore
@@ -41,6 +42,21 @@ private actor AskedDesk: HostDesk {
     func goesOn(_ errand: UInt64) {}
     func watch(_ isWatched: Bool) {}
     func openedPhoto(_ number: UInt64, _ pixels: HostPhoto?) { opened[number] = .some(pixels) }
+}
+
+private final class Someone: OwnerCheck {
+    private let answer: OwnerAnswer
+    private let said = Mutex<[String]>([])
+
+    init(_ answer: OwnerAnswer) { self.answer = answer }
+
+    var reasons: [String] { said.withLock { $0 } }
+    var canAsk: Bool { answer != .unavailable }
+
+    func confirm(reason: String) async -> OwnerAnswer {
+        said.withLock { $0.append(reason) }
+        return answer
+    }
 }
 
 @MainActor @Suite("A conta, o login e o juntar, com o anfitrião")
@@ -111,6 +127,44 @@ struct AccountModelTests {
         try await asked(desk, 2)
         #expect(await desk.cancelled == [1])
         #expect(await desk.asked.last == .account)
+    }
+
+    @Test("só um sim, ou um Mac sem senha, pede para apagar a conta", arguments: [OwnerAnswer.approved, .unavailable, .cancelled, .failed])
+    func deletingAsksWhoIsThere(answer: OwnerAnswer) async throws {
+        let desk = AskedDesk()
+        let model = model(desk)
+        let someone = Someone(answer)
+        model.presence = someone
+        model.act(.deleteAccount(with: .github))
+        #expect(model.isConfirming && model.doing == .deleteAccount(with: .github))
+        #expect(await desk.asked.isEmpty)
+        let goes = answer == .approved || answer == .unavailable
+        try await asked(desk, goes ? 1 : 0)
+        for _ in 0..<400 where model.isConfirming { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(await desk.asked == (goes ? [.deleteAccount(with: .github)] : []))
+        #expect(someone.reasons == ["apagar a sua conta da Bridge"])
+        #expect(!model.isConfirming && (model.doing != nil) == goes)
+        #expect(model.problem?.line == (answer == .failed ? "Não deu para confirmar que é você. Nada foi apagado." : nil))
+    }
+
+    @Test("desistir de apagar, sair e trocar de conta não perguntam quem está ali", arguments: [HostRequest.cancelDeletion, .logout, .switchAccount])
+    func nothingElseAsksWhoIsThere(request: HostRequest) async throws {
+        let desk = AskedDesk()
+        let model = model(desk)
+        let someone = Someone(.cancelled)
+        model.presence = someone
+        model.act(request)
+        try await asked(desk, 1)
+        #expect(await desk.asked == [request] && someone.reasons.isEmpty)
+    }
+
+    @Test("a folha diz quem confirma, e quando este Mac não tem como")
+    func whoConfirmsTheDeletion() {
+        let model = model(AskedDesk())
+        model.presence = Someone(.approved)
+        #expect(model.deleteProof == "Antes, este Mac confirma que é você, com o Touch ID ou a senha dele.")
+        model.presence = Someone(.unavailable)
+        #expect(model.deleteProof == "Este Mac não tem senha nem Touch ID. Só entrar de novo na conta confirma que é você.")
     }
 
     @Test("sem lista de computadores ninguém entrou, e um servidor calado não muda nada")

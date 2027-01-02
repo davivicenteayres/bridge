@@ -12,12 +12,14 @@ import Observation
     enum Problem: Equatable {
         case refused(HostAccountWhy)
         case noAccountPhoto
+        case notPresent
         case unsure
 
         var line: String {
             switch self {
             case .refused(let why): AccountProfile.refusal(why)
             case .noAccountPhoto: AccountProfile.noAccountPhoto
+            case .notPresent: Words.ProfileAsks.notPresent
             case .unsure: AccountProfile.unsure
             }
         }
@@ -47,6 +49,7 @@ import Observation
     private(set) var joining: Joining?
     private(set) var doing: HostRequest?
     private(set) var isInBrowser = false
+    private(set) var isConfirming = false
     private(set) var hasRemoved = false
     private(set) var problem: Problem?
     private(set) var forgotten: [HostForgotten] = []
@@ -80,6 +83,7 @@ import Observation
     @ObservationIgnored var asksLogins: () -> AsyncStream<[HostProvider]> = { AsyncStream { $0.finish() } }
     @ObservationIgnored var openPage: (URL) -> Bool = { _ in false }
     @ObservationIgnored var comeToFront: () -> Void = {}
+    @ObservationIgnored var presence: any OwnerCheck = NoOwnerCheck()
 
     init(desk: any HostDesk, now: @escaping () -> Date, patience: Duration = .seconds(5)) {
         self.desk = desk
@@ -122,8 +126,20 @@ import Observation
         guard doing == nil else { return }
         doing = request
         dismiss()
-        ask(request)
+        guard case .deleteAccount = request else { return ask(request) }
+        isConfirming = true
+        Task {
+            let answer = await presence.confirm(reason: Words.ProfileAsks.reasonMac)
+            isConfirming = false
+            switch answer {
+            case .approved, .unavailable: ask(request)
+            case .cancelled: doing = nil
+            case .failed: (doing, problem) = (nil, .notPresent)
+            }
+        }
     }
+
+    var deleteProof: String { presence.canAsk ? Words.ProfileAsks.confirmsMac : Words.ProfileAsks.noLockMac }
 
     func type(_ number: String) {
         guard let joining, let errand = going.first(where: { $0.value == .join })?.key else { return }

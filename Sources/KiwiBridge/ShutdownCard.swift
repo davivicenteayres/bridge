@@ -113,6 +113,14 @@ enum PausesHere: Equatable {
     }
 }
 
+private struct Weight: ViewModifier {
+    let isQuiet: Bool
+
+    func body(content: Content) -> some View {
+        if isQuiet { content.buttonStyle(.glass) } else { content.buttonStyle(.glassProminent).tint(Tone.alert) }
+    }
+}
+
 struct ShutdownCard: View {
     var pauses = PausesHere.both
     @Environment(AppModel.self) private var model
@@ -142,8 +150,7 @@ struct ShutdownCard: View {
                 } label: {
                     Label(pauses.button, systemImage: "moon.zzz.fill")
                 }
-                .buttonStyle(.glassProminent)
-                .tint(Tone.alert)
+                .modifier(Weight(isQuiet: pauses == .alone(hasOthers: false)))
                 .disabled(running == 0)
             }
             .controlSize(.large)

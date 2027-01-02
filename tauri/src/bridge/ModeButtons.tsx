@@ -176,6 +176,7 @@ export function closeFreeMenu(
 
 function FreeMenu({
   prominent,
+  isAlone,
   counting,
   open,
   onMenu,
@@ -183,6 +184,7 @@ function FreeMenu({
   onAsk,
 }: {
   prominent: boolean;
+  isAlone: boolean;
   counting: boolean;
   open: boolean;
   onMenu: () => void;
@@ -213,7 +215,7 @@ function FreeMenu({
         onClick={onMenu}
       >
         <PauseCircle className="button-icon" />
-        {prominent ? pausing.all() : pausing.only()}
+        {prominent || isAlone ? pausing.all() : pausing.only()}
         <MenuArrow />
       </button>
       {open ? (
@@ -235,6 +237,7 @@ export function ModeControls({
   view,
   agents,
   prominent,
+  isAlone = false,
   progress,
   running,
   asking,
@@ -251,6 +254,7 @@ export function ModeControls({
   view: ModeView;
   agents: AgentCount;
   prominent: boolean;
+  isAlone?: boolean;
   progress: Progress | null;
   running: boolean;
   asking: "free" | "freeNow" | null;
@@ -289,6 +293,7 @@ export function ModeControls({
       ) : (
         <FreeMenu
           prominent={prominent}
+          isAlone={isAlone}
           counting={agents === "counting"}
           open={menuOpen}
           onMenu={onMenu}

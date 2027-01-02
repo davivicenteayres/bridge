@@ -42,7 +42,7 @@ This is the job of `bridge-host`. It only starts when a computer has been joined
 - Switching accounts gives this computer a new identity, and the others aren't told: forget the old one there.
 - **Starting over doesn't pass in the middle of a move.** An agent whose move advanced in the last 10 minutes always refuses it. For one that left and was never confirmed, the terminal asks, naming the agent. With a yes, the agent may be opened here again; Bridge doesn't open it, and can't tell whether it is also open on the other computer.
 - **The computer that receives doesn't tell you when an order arrives,** and has no record of orders you can look at. Refused orders are only counted, by reason.
-- **On Linux, an agent can do whatever your user can.** If your user has `sudo` without a password, common on rented machines, that is everything, and Bridge doesn't warn you when you join it.
+- **On Linux, an agent can do whatever your user can.** If your user has `sudo` without a password, common on rented machines, that is everything. `bridge-host join` says so before the numbers when it finds that rule, and joins anyway. It only looks when your user is in an administrators' group, and stays quiet when it can't tell.
 - A message to an agent sits for a moment on the `claude` command line, where other users of that computer may read it, and then in the conversation.
 
 ## The account, the server and the relay
@@ -63,7 +63,7 @@ The accounts server only exists so your computers can find each other. The relay
 - **The relay slows down:** past 200 GB in a month, the account drops to 256 KB/s per computer. It is never cut off.
 - **Whoever gets into your GitHub or Google account gets into your Bridge account.** They don't gain a bridge. They show up in the list, with "This wasn't me".
 - **A sign-in code sent to you by someone else puts their computer in your account.** Only type a code that appeared on a computer of yours.
-- **Any computer in the account can ask to delete it.** That needs a new sign-in with GitHub or Google, and no Touch ID or Windows Hello. It goes 7 days later: the others are told, and the oldest ones can cancel. Only an account that never had a second computer is deleted right away.
+- **Any computer in the account can ask to delete it.** Bridge first asks for Touch ID or the password on a Mac, or Windows Hello on Windows, and then for a new sign-in with GitHub or Google. On a computer with neither set up, only the sign-in is left, and the screen says so. The app is what asks for the confirmation: a program already running as you can go around it, and then the sign-in is what protects the account. It goes 7 days later: the others are told, and the oldest ones can cancel. Only an account that never had a second computer is deleted right away.
 - **A computer that only receives has no say in the account.** It can't cancel a deletion or take anyone out, and if it forgets another computer, only the bridge between them ends. To join again, it starts over as a new computer. This also holds for one that joined by code and later signed in with the browser.
 - If one that only receives joined the account before your Mac or Windows, a computer that came in between them is older than yours, and yours can't take it out. Check the list when you join.
 - Whoever controls the server knows which computers have a bridge to each other, can hide one from another, or can stop answering.

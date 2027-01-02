@@ -16,6 +16,7 @@ mod log_place;
 mod mac_moves;
 mod mac_view;
 mod notice;
+mod presence;
 mod presets;
 mod settings;
 mod snap;
@@ -484,6 +485,8 @@ fn main() -> ExitCode {
             host::come_to_front,
             host::power_here,
             host::open_provider,
+            presence::presence_is_missing,
+            presence::confirm_presence,
             first_open,
             first_open_passage,
             agents::list_agents,

@@ -205,6 +205,11 @@ export function LivePonte({
     ...forgetNotices(people),
     ...pontesLines(people.standing, view.reach, view.computers, people.since),
   ];
+  const join = () => {
+    if (by !== undefined) setAsking(true);
+    else if (isIn) accounts.join();
+    else onProfile();
+  };
   return (
     <>
       {demo || hereComputer(here) !== "windows" ? null : (
@@ -223,6 +228,7 @@ export function LivePonte({
         isAway={showsAway}
         isHomeClosed={road.isClosed || isAlone}
         isAlone={isAlone}
+        onJoin={join}
         keepsMine={isSame}
         awake={awake}
         others={otherPlaces(spokes(null), view.lists, twin)}
@@ -253,11 +259,7 @@ export function LivePonte({
                 letGo();
                 setChosen(key);
               }}
-              onJoin={() => {
-                if (by !== undefined) setAsking(true);
-                else if (isIn) accounts.join();
-                else onProfile();
-              }}
+              onJoin={join}
             />
           </>
         )}
