@@ -382,6 +382,10 @@ jobs:
         if: ${{ !cancelled() && steps.english.outcome != 'skipped' }}
         timeout-minutes: 10
         run: scripts/home-buttons-mac.sh build/to-print/kb-prova build/to-print/fake-claude waits
+      - name: signing in with the browser, and joining up to the macOS box, by the buttons
+        if: ${{ !cancelled() && steps.english.outcome != 'skipped' }}
+        timeout-minutes: 8
+        run: scripts/join-mac.sh
       - name: deleting the account opens the macOS box, and cancelling it asks the server nothing
         if: ${{ !cancelled() && steps.english.outcome != 'skipped' }}
         timeout-minutes: 4

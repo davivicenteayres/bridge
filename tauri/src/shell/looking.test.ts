@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { lookWhileShown, type Page, type Timers } from "./looking.ts";
+import { atMost, lookWhileShown, type Page, type Timers } from "./looking.ts";
 
 function fakePage(hidden: boolean) {
   let listener: (() => void) | null = null;
@@ -98,4 +98,20 @@ test("stopping leaves no timer and no listener behind", () => {
   stop();
   expect(timers.running()).toBe(0);
   expect(page.listening()).toBe(false);
+});
+
+test("with a server that never catches up, it asks a few times and stops, also after hiding and showing", () => {
+  const page = fakePage(false);
+  const timers = fakeTimers();
+  let looks = 0;
+  const look = atMost(8, () => looks++);
+  lookWhileShown(look, page, 15_000, timers);
+  timers.flush();
+  for (let n = 0; n < 20; n += 1) timers.tick();
+  expect(looks).toBe(8);
+  page.set(true);
+  page.set(false);
+  timers.flush();
+  timers.tick();
+  expect(looks).toBe(8);
 });
