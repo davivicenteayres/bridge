@@ -28,6 +28,7 @@ final class AppModel {
     private(set) var sessionNotice: String?
     private(set) var models = ModelList.inCode
     private(set) var terminalNotices: [String: String] = [:]
+    private(set) var goingToTerminal: Set<String> = []
     private var sessionsRead: [Computer: Date] = [:]
     static let sessionsEvery: TimeInterval = 60
     private(set) var history: GameHistory?
@@ -409,7 +410,14 @@ final class AppModel {
             terminalNotices[agent.id] = Words.Frame.demoFocus
             return
         }
-        terminalNotices[agent.id] = await service.focusTerminal(pid: agent.pid).says
+        await goToTerminal(agent) { await service.focusTerminal(pid: $0) }
+    }
+
+    func goToTerminal(_ agent: Agent, _ focus: (Int) async -> TerminalFocus.Outcome) async {
+        guard goingToTerminal.insert(agent.id).inserted else { return }
+        defer { goingToTerminal.remove(agent.id) }
+        terminalNotices[agent.id] = nil
+        terminalNotices[agent.id] = await focus(agent.pid).says
     }
 
     enum SessionStartOutcome: Equatable {
