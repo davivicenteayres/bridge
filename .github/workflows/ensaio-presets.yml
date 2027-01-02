@@ -1,0 +1,43 @@
+name: ensaio-presets
+on:
+  push:
+    branches: [ensaio-presets]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  presets:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        which: [buttons-old, buttons-windows]
+        time: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tauri-windows-app-b93598fbc602ea8c649c21d0349d387779fdad53
+          path: tauri/target/release
+          run-id: 53271191949
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tauri-windows-fake-claude-b93598fbc602ea8c649c21d0349d387779fdad53
+          path: tauri/target/fake
+          run-id: 53271191949
+          github-token: ${{ github.token }}
+      - name: cinco vezes
+        shell: pwsh
+        run: |
+          $fell = 0
+          foreach ($n in 1..5) {
+            try { ./scripts/${{ matrix.which }}.ps1 -App tauri/target/release/bridge.exe -Fake tauri/target/fake/fake-claude.exe -Shots tauri/target/buttons; "VEZ ${n}: passou" }
+            catch { $fell++; "VEZ ${n}: caiu: $_" }
+          }
+          "TOTAL ${{ matrix.which }}: caiu $fell de 5"
+          if ($fell -gt 0) { exit 1 }
