@@ -630,6 +630,10 @@
       "pt": "O programa ficou em {program}: pode apagar o que baixou.",
       "en": "The program is now at {program}: you can delete the one you downloaded."
     },
+    "notByName": {
+      "pt": "Neste terminal, escreva o caminho inteiro: {program}. O nome sozinho, bridge-host, costuma funcionar depois de sair da sua conta no sistema e entrar de novo.",
+      "en": "In this terminal, type the whole path: {program}. The name alone, bridge-host, usually works after you log out of this system and back in."
+    },
     "toRemove": {
       "pt": "Para a tirar: bridge-host uninstall",
       "en": "To remove it: bridge-host uninstall"

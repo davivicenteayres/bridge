@@ -161,11 +161,14 @@ fn a_person_joins_by_the_terminal_of_a_desktop_and_it_stays_after_they_leave() {
     desk.shows("A Bridge fica aberta neste computador.");
     std::thread::sleep(Duration::from_secs(3));
     desk.picture("5-joined");
-    step(&format!("a tela no fim:\n{}", desk.does("reads")));
+    let in_the_end = desk.does("reads");
+    step(&format!("a tela no fim:\n{in_the_end}"));
 
     step("o nome bridge-host, no mesmo terminal");
     let by_name = desk.runs("bridge-host status");
     step(&format!("pelo nome:\n{by_name}"));
+    let warned = plain(&in_the_end).contains(&plain("Neste terminal, escreva o caminho inteiro"));
+    assert_eq!(warned, !by_name.contains("saiu:0"), "{in_the_end}");
     desk.picture("6-by-name");
     let added = desk.runs(&format!("~/.local/bin/bridge-host folder add ~/{PROJECT}"));
     assert!(added.contains("saiu:0"), "{added}");

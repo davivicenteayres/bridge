@@ -1338,6 +1338,17 @@ pub mod linux_install {
         }
     }
     #[must_use]
+    pub fn not_by_name(program: &str) -> String {
+        match language::now() {
+            Language::Pt => format!(
+                "Neste terminal, escreva o caminho inteiro: {program}. O nome sozinho, bridge-host, costuma funcionar depois de sair da sua conta no sistema e entrar de novo."
+            ),
+            Language::En => format!(
+                "In this terminal, type the whole path: {program}. The name alone, bridge-host, usually works after you log out of this system and back in."
+            ),
+        }
+    }
+    #[must_use]
     pub fn to_remove() -> &'static str {
         match language::now() {
             Language::Pt => "Para a tirar: bridge-host uninstall",

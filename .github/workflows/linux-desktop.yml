@@ -10,7 +10,9 @@ on:
       - tauri/host/src/installing.rs
       - tauri/host/src/keyring/tests/desktop.rs
       - tauri/host/src/service.rs
+      - tauri/host/src/program.rs
       - tauri/host/src/terminal.rs
+      - tauri/host/src/terminal/**
 
 concurrency:
   group: linux-desktop-${{ github.event.pull_request.number || github.ref }}

@@ -1,3 +1,5 @@
+use std::env::split_paths;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -35,6 +37,11 @@ fn numbers(version: &str) -> Option<Vec<u64>> {
         .split('.')
         .map(|it| it.parse().ok())
         .collect()
+}
+
+pub fn goes_by_name(program: &Path, paths: Option<&OsStr>) -> bool {
+    let folder = program.parent();
+    paths.is_some_and(|paths| split_paths(paths).any(|it| Some(it.as_path()) == folder))
 }
 
 pub fn is_older(new: &str, here: &str) -> bool {
