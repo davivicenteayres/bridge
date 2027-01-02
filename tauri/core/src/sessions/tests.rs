@@ -65,6 +65,7 @@ fn looking_once() -> SessionsConfig {
     SessionsConfig {
         came_back_wait: std::time::Duration::from_millis(1),
         seen_within: std::time::Duration::ZERO,
+        settles_within: std::time::Duration::ZERO,
         ..SessionsConfig::default()
     }
 }
@@ -624,6 +625,7 @@ async fn a_copy_is_told_by_the_id_and_brings_the_new_id_from_the_list() {
 async fn a_resume_that_exits_well_counts_only_if_the_session_stays_up() {
     let quick = SessionsConfig {
         came_back_wait: std::time::Duration::ZERO,
+        settles_within: std::time::Duration::ZERO,
         ..SessionsConfig::default()
     };
     let (sessions, _) = windows(resuming(&[WIN_ASLEEP], &[WIN_FAILED], WOKE));
@@ -835,6 +837,40 @@ async fn whoever_fell_comes_back_without_a_word_unless_it_surely_was_not_asking(
     }
 }
 
+const KILLED: &str = r#"{"id":"4c86d518","cwd":"C:\\Users\\dev\\code\\side-project","kind":"background","startedAt":1797256610638,"sessionId":"4c86d518-b982-4015-a022-6f47f914e501","name":"side-project-rev","state":"blocked"}"#;
+
+#[tokio::test]
+async fn resuming_right_after_the_fall_waits_for_the_list_to_say_it() {
+    let asked_after = async |settles_within: u64, lists: Vec<&'static str>| {
+        let looks = AtomicUsize::new(0);
+        let (sessions, runner) = windows(move |call| {
+            let look = looks.fetch_add(1, Ordering::SeqCst);
+            if is_list(call) {
+                list_of(&[lists[look.min(lists.len() - 1)]])
+            } else {
+                CommandResult::success(WOKE)
+            }
+        });
+        let sessions = sessions.with_config(SessionsConfig {
+            settles_within: std::time::Duration::from_millis(settles_within),
+            ..looking_once()
+        });
+        if settles_within == 30 {
+            sessions.list().await;
+            std::thread::sleep(std::time::Duration::from_millis(40));
+        }
+        let _ = sessions.wake_by_hand(WIN_SESSION).await;
+        let calls = runner.calls();
+        calls.iter().position(|call| !is_list(call)).unwrap()
+    };
+    let falls = vec![KILLED, KILLED, KILLED, WIN_FAILED];
+    assert_eq!(asked_after(60_000, falls.clone()).await, 4);
+    assert_eq!(asked_after(0, falls).await, 1);
+    assert_eq!(asked_after(60_000, vec![WIN_STOPPED]).await, 1);
+    assert!(asked_after(20, vec![KILLED]).await > 1);
+    assert_eq!(asked_after(30, vec![KILLED]).await, 2);
+}
+
 const ASKED: &str = r#"{"state":"working","tempo":"blocked","needs":"answer: Qual?","detail":"Qual?","updatedAt":"2027-01-02T07:33:57.696Z"}"#;
 const WORKED: &str = r#"{"state":"working","tempo":"active","detail":"Lendo","updatedAt":"2027-01-02T07:33:58.271Z"}"#;
 
@@ -998,6 +1034,7 @@ async fn a_session_that_shows_up_a_moment_later_still_counts() {
     });
     let sessions = sessions.with_config(SessionsConfig {
         came_back_wait: std::time::Duration::ZERO,
+        settles_within: std::time::Duration::ZERO,
         ..SessionsConfig::default()
     });
     let started = sessions

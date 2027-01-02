@@ -209,7 +209,7 @@ public struct MacParker: Sendable {
         var needs: [String: String] = [:]
         var back: [ParkedSession] = []
         var left: [ParkedSession] = []
-        let listed = await sessions.list().sessions
+        let listed = await sessions.listOnceSettled(journal.sessions.map(\.sessionID)).sessions
         for session in journal.sessions {
             switch await sessions.back(session.resume(after: Self.resumeOpening)) {
             case .success(let started) where started.isCopy:

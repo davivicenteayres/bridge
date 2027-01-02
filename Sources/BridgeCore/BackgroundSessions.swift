@@ -202,6 +202,7 @@ public struct BackgroundSessionsConfig: Sendable {
     public var lookWait: Duration = .seconds(1)
     public var seenWithin: Duration = .seconds(10)
     public var backWithin: Duration = .seconds(5)
+    public var settlesWithin: Duration = .seconds(10)
     public var accepts: Set<SessionLaunch.PersonStep> = AutoAccept.steps()
     public var falls = Falls.shared
     public var instructions: @Sendable () -> [String] = { ((try? PresetStore().load()) ?? []).map(\.extraInstructions) }
@@ -253,6 +254,7 @@ public struct BackgroundSessions: Sendable {
             return BackgroundSessionList(device: device, problem: Words.SessionSteps.strangeList(there: device.label))
         }
         await rememberFalls(among: sessions)
+        config.falls.watch(sessions, on: device)
         return BackgroundSessionList(device: device, sessions: corrected(sessions, output: result.stdout))
     }
 
@@ -357,7 +359,7 @@ public struct BackgroundSessions: Sendable {
         if let problem = request.message.flatMap(Self.promptProblem) ?? Self.optionsProblem(request.options) ?? request.name.flatMap(Self.keptNameProblem) {
             return .failure(.invalid(problem))
         }
-        let listed = await list()
+        let listed = await listOnceSettled([request.sessionID])
         if let problem = listed.problem { return .failure(.failed(problem)) }
         let known = listed.sessions.first { $0.sessionID == request.sessionID }
         if known?.isAlive == true { return .failure(.stillRunning(request.sessionID)) }

@@ -77,7 +77,7 @@ struct ModeRun: Sendable {
     var config: BridgeConfig { bridge.config }
     var sessions: BackgroundSessions {
         var claude = BackgroundSessionsConfig()
-        claude.backWithin = config.backWithin
+        (claude.backWithin, claude.settlesWithin) = (config.backWithin, config.settlesWithin)
         return BackgroundSessions(device: .windows, config: claude, bridge: config, runner: bridge.runner)
     }
 
@@ -100,7 +100,7 @@ struct ModeRun: Sendable {
         var back: [ParkedSession] = []
         var left: [ParkedSession] = []
         var problems: [String] = []
-        let listed = await sessions.list().sessions
+        let listed = await sessions.listOnceSettled(parked.sessions.map(\.sessionID)).sessions
         for session in parked.sessions {
             if Task.isCancelled {
                 left.append(session)

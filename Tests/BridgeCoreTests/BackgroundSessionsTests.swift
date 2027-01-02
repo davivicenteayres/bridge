@@ -75,7 +75,7 @@ extension BackgroundSessionsConfig {
     static var lookingOnce: Self {
         var config = Self()
         (config.lookWait, config.seenWithin, config.backWithin) = (.milliseconds(1), .zero, .zero)
-        config.falls = Falls()
+        (config.settlesWithin, config.falls) = (.zero, Falls())
         return config
     }
 }
@@ -595,6 +595,42 @@ extension SessionStart {
 
     static func moment(_ state: String, _ tempo: String, _ detail: String, needs: String = "", at time: String = "07:33:57") -> Data {
         Data(#"{"state":"\#(state)","tempo":"\#(tempo)","needs":"\#(needs)","detail":"\#(detail)","updatedAt":"2027-01-02T\#(time).696Z"}"#.utf8)
+    }
+
+    static func asksAfter(_ device: SessionDevice, _ within: Duration, lists: [String], seenBefore: Bool = false) async throws -> Int {
+        let looks = Mutex(0)
+        let runner = CallRunner { call in
+            let argv = argv(call, device)
+            guard argv.first == "agents" else {
+                return CommandResult(exitCode: 0, stdout: argv.first == "--resume" ? "backgrounded · 4c86d518\n" : "")
+            }
+            return Sample.list(
+                lists[
+                    looks.withLock { look in
+                        defer { look += 1 }; return min(look, lists.count - 1)
+                    }])
+        }
+        var config = BackgroundSessionsConfig.lookingOnce
+        config.settlesWithin = within
+        let sessions = BackgroundSessions(device: device, config: config, runner: runner)
+        if seenBefore {
+            _ = await sessions.list()
+            try await Task.sleep(for: within)
+        }
+        _ = await sessions.wake(try #require(BackgroundSessions.parseList("[\(lists[0])]")?.first))
+        let listsAndResumes = runner.recorded.map { argv($0, device).first }.filter { $0 == "agents" || $0 == "--resume" }
+        return try #require(listsAndResumes.firstIndex(of: "--resume"))
+    }
+
+    @Test(arguments: [SessionDevice.mac, .windows])
+    func resumingRightAfterTheFallWaitsForTheListToSayIt(device: SessionDevice) async throws {
+        let (killed, failed) = (Self.asleep("blocked"), Self.asleep("failed"))
+        let falls = [killed, killed, killed, failed]
+        #expect(try await Self.asksAfter(device, .seconds(60), lists: falls) == 4)
+        #expect(try await Self.asksAfter(device, .zero, lists: falls) == 1)
+        #expect(try await Self.asksAfter(device, .seconds(60), lists: [Self.asleep("stopped")]) == 1)
+        #expect(try await Self.asksAfter(device, .milliseconds(200), lists: [killed]) > 1)
+        #expect(try await Self.asksAfter(device, .milliseconds(200), lists: [killed], seenBefore: true) == 2)
     }
 
     static let asked = moment("working", "blocked", "Qual?", needs: "answer: Qual?")

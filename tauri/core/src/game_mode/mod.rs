@@ -633,7 +633,12 @@ impl GameMode {
         let mut back_ids = Vec::new();
         let mut left = Vec::new();
         let mut problems = Vec::new();
-        let listed = self.sessions.list().await.sessions;
+        let ids: Vec<&str> = parked
+            .sessions
+            .iter()
+            .map(|session| session.session_id.as_str())
+            .collect();
+        let listed = self.sessions.list_once_settled(&ids).await.sessions;
         for session in &parked.sessions {
             if cancel.load(Ordering::SeqCst) {
                 left.push(session.clone());

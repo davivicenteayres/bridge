@@ -44,6 +44,7 @@ struct Fallen: Sendable, Equatable {
 public final class Falls: Sendable {
     public static let shared = Falls()
     private let seen = Mutex<[String: LastMoment?]>([:])
+    private let gone = Mutex<[String: ContinuousClock.Instant]>([:])
 
     public init() {}
 
@@ -52,7 +53,8 @@ public final class Falls: Sendable {
             var new: [String] = []
             for session in sessions {
                 guard let id = session.shortID else { continue }
-                if session.state != .failed || session.isAlive {
+                let hasFallen = session.state == .failed && !session.isAlive
+                if !hasFallen, !Self.mayBeFalling(session) {
                     seen["\(device) \(id)"] = nil
                 } else if SessionAttach.isShortID(id), seen["\(device) \(id)"] == nil {
                     new.append(id)
@@ -60,6 +62,25 @@ public final class Falls: Sendable {
             }
             return new
         }
+    }
+
+    private static func mayBeFalling(_ session: BackgroundSession) -> Bool {
+        session.kind == .background && !session.isAlive && (session.state == .blocked || session.state == .working)
+    }
+
+    func watch(_ sessions: [BackgroundSession], on device: SessionDevice) {
+        let now = ContinuousClock.now
+        gone.withLock { gone in
+            for session in sessions {
+                guard let id = session.sessionID else { continue }
+                gone["\(device) \(id)"] = Self.mayBeFalling(session) ? gone["\(device) \(id)"] ?? now : nil
+            }
+        }
+    }
+
+    func isSettling(_ session: BackgroundSession, within: Duration, on device: SessionDevice) -> Bool {
+        guard let id = session.sessionID, let since = gone.withLock({ $0["\(device) \(id)"] }) else { return false }
+        return ContinuousClock.now - since < within
     }
 
     func remember(_ found: [String: LastMoment?], on device: SessionDevice) {
@@ -76,6 +97,18 @@ public final class Falls: Sendable {
 }
 
 extension BackgroundSessions {
+    func listOnceSettled(_ sessionIDs: [String]) async -> BackgroundSessionList {
+        let end = ContinuousClock.now + config.settlesWithin
+        while true {
+            let listed = await list()
+            let isSettling = listed.sessions.contains {
+                $0.sessionID.map(sessionIDs.contains) == true && config.falls.isSettling($0, within: config.settlesWithin, on: device)
+            }
+            if !isSettling || ContinuousClock.now >= end || Task.isCancelled { return listed }
+            try? await Task.sleep(for: config.lookWait)
+        }
+    }
+
     func rememberFalls(among sessions: [BackgroundSession]) async {
         let new = config.falls.new(among: sessions, on: device)
         guard !new.isEmpty else { return }

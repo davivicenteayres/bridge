@@ -262,6 +262,7 @@ pub struct SessionsConfig {
     pub stop_all_timeout: Duration,
     pub came_back_wait: Duration,
     pub seen_within: Duration,
+    pub settles_within: Duration,
     pub accepts: HashSet<PersonStep>,
 }
 
@@ -274,6 +275,7 @@ impl Default for SessionsConfig {
             stop_all_timeout: Duration::from_secs(60),
             came_back_wait: Duration::from_secs(1),
             seen_within: Duration::from_secs(10),
+            settles_within: Duration::from_secs(10),
             accepts: HashSet::new(),
         }
     }
@@ -350,6 +352,23 @@ impl Sessions {
         }
     }
 
+    pub async fn list_once_settled(&self, session_ids: &[&str]) -> SessionList {
+        let began = Instant::now();
+        let within = self.config.settles_within;
+        loop {
+            let listed = self.list().await;
+            let is_settling = listed.sessions.iter().any(|session| {
+                let id = session.session_id.as_deref();
+                id.is_some_and(|id| session_ids.contains(&id))
+                    && self.falls.is_settling(session, within)
+            });
+            if !is_settling || began.elapsed() >= within {
+                return listed;
+            }
+            tokio::time::sleep(self.config.came_back_wait).await;
+        }
+    }
+
     pub async fn listed(&self) -> Result<Vec<Session>, SessionError> {
         let result = self
             .claude(
@@ -368,6 +387,7 @@ impl Sessions {
         let home = self.host.home.as_deref();
         self.falls
             .remember(home.map(std::path::Path::new), &sessions);
+        self.falls.watch(&sessions);
         Ok(fresh::marked(sessions, home))
     }
 
@@ -461,7 +481,7 @@ impl Sessions {
         if let Some(problem) = problem {
             return Err(SessionError::Invalid(problem));
         }
-        let listed = self.list().await;
+        let listed = self.list_once_settled(&[&request.session_id]).await;
         if let Some(problem) = listed.problem {
             return Err(SessionError::Failed(problem));
         }
