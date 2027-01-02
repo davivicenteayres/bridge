@@ -88,6 +88,13 @@ pub mod to_terminal_on_mac {
             Language::En => format!("Bridge couldn't save the file that opens the terminal: {why}"),
         }
     }
+    #[must_use]
+    pub fn allow() -> &'static str {
+        match language::now() {
+            Language::Pt => "Pra levar você até a aba do terminal onde um agente roda.",
+            Language::En => "To take you to the terminal tab where an agent is running.",
+        }
+    }
 }
 
 pub mod to_terminal_on_windows {

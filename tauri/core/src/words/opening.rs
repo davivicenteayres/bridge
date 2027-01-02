@@ -743,6 +743,27 @@ pub mod session_errors {
             }
         }
     }
+    #[must_use]
+    pub fn name_dash() -> &'static str {
+        match language::now() {
+            Language::Pt => "O nome não pode começar com “-”.",
+            Language::En => "The name can't start with “-”.",
+        }
+    }
+    #[must_use]
+    pub fn name_long() -> &'static str {
+        match language::now() {
+            Language::Pt => "O nome pode ter até 80 caracteres.",
+            Language::En => "The name can have up to 80 characters.",
+        }
+    }
+    #[must_use]
+    pub fn name_control() -> &'static str {
+        match language::now() {
+            Language::Pt => "O nome tem um caractere que não dá pra usar.",
+            Language::En => "The name has a character that can't be used.",
+        }
+    }
 }
 
 pub mod session_errors_on_mac {
@@ -778,6 +799,20 @@ pub mod session_errors_on_mac {
         match language::now() {
             Language::Pt => "não consegui montar o pedido pro Windows",
             Language::En => "Bridge couldn't build the request for Windows",
+        }
+    }
+    #[must_use]
+    pub fn in_time() -> &'static str {
+        match language::now() {
+            Language::Pt => "sem resposta em tempo",
+            Language::En => "no answer in time",
+        }
+    }
+    #[must_use]
+    pub fn power_shell(code: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("O PowerShell do Windows saiu com erro {code}"),
+            Language::En => format!("PowerShell on Windows ended with error {code}"),
         }
     }
 }

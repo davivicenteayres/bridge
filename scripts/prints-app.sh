@@ -73,6 +73,17 @@ counterproof() {
   fi
   echo "prints-app: a frase em português posta de propósito foi apanhada, e cortada também."
 }
+system_speaks() {
+  open -n "$app" --args --demo --section agents --demo-light --demo-language pt
+  pid=
+  for ((i = 0; i < 100; i++)); do
+    pid=$(pgrep -n -f "$bin.*--demo-language pt$" || true)
+    [ -n "$pid" ] && "$tools/read-window" "$pid" >"$shots/system-pt.txt" 2>/dev/null && break
+    sleep 0.2
+  done
+  grep -q "ampliar ou reduzir a janela" "$shots/system-pt.txt" || wrong+="com a Bridge em português, o macOS em inglês não lhe deu os textos dele em português."$'\n'
+  [ -z "$pid" ] || kill "$pid"
+}
 shoot() {
   section=$1
   theme=$2
@@ -253,6 +264,7 @@ for word in joinNumbers joinConfirm joinDone; do
 done
 shoot agents dark "bridge-mac-first-welcome-dark-maximo-$sha.png" --demo-narrow --demo-text-size maximo --demo-first-open film --demo-first-open-at 24
 [ -z "$only_names" ] || exit 0
+[ "$language" = pt ] || system_speaks
 if [ -n "$wrong" ]; then
   printf '%s' "$wrong" >&2
   echo "prints-app: em inglês, a demonstração do Mac ainda mostra português ou texto cortado nas telas acima, ou a contraprova falhou." >&2

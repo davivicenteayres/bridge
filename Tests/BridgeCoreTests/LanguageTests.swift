@@ -57,6 +57,30 @@ import Testing
         for odd in [["--demo"], ["--demo-language"], ["--demo-language", "fr"]] { #expect(LanguageChoice.demo(odd) == .pt) }
     }
 
+    @Test func theTextsOfTheMacItselfComeInTheLanguageOfTheBridge() {
+        #expect(Language.first(.pt, of: ["en-GB", "pt-PT", "fr"]) == ["pt-PT", "en-GB", "fr"])
+        #expect(Language.first(.en, of: ["en-GB", "pt-BR"]) == ["en-GB", "pt-BR"])
+        #expect(Language.first(.pt, of: ["en"]) == ["pt-BR", "en"])
+        #expect(Language.first(.en, of: []) == ["en"])
+    }
+
+    @Test func whatGoesWrongIsToldInEnglishToo() throws {
+        try Language.saying(in: .en) {
+            let (here, there) = (
+                ProjectFolder(place: "Mac") { _ in CommandResult(exitCode: 1) }, ProjectFolder(place: "Windows") { _ in CommandResult(exitCode: 1) }
+            )
+            #expect(here.stayed("docs-b1").hasPrefix("The project folder on your Mac changed during the move"))
+            #expect(there.committed(over: "0123456789abcdef").hasSuffix("on top of Bridge's own commit (0123456789)."))
+            #expect(HostLanding.nameProblem("-x") == "The name can't start with “-”.")
+            #expect(HostLanding.nameProblem(String(repeating: "x", count: 81)) == "The name can have up to 80 characters.")
+            #expect(HostLanding.nameProblem("a\u{7}") == "The name has a character that can't be used.")
+            let silent = WindowsBridge.parseWindows(CommandResult(exitCode: 255, timedOut: true))
+            #expect(silent.problems == ["Bridge couldn't reach Windows. Is it on and on the same network? (no answer in time)"])
+            let untold = try #require(ReadOutsideGate.problem(nil, on: .mac))
+            #expect(untold.hasPrefix("Bridge couldn't tell the version of Claude Code on your Mac"))
+        }
+    }
+
     @Test func anAnswerToAnotherComputerCanBeInItsLanguage() async {
         func said() -> String { Words.WhereAgentsAre.many(count: 3) }
         #expect(said() == "Seus agentes estão em 3 computadores")

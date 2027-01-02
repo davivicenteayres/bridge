@@ -287,7 +287,7 @@ struct StatusFooter: View {
             }
             if showsWindows { Text(line).scaledFont(.caption).foregroundStyle(.secondary) }
             if showsWindows, let status = model.status {
-                Text("· visto \(Format.ago(status.checkedAt))").scaledFont(.caption).foregroundStyle(.tertiary)
+                Text("· \(Words.Card.seen(when: Format.ago(status.checkedAt)))").scaledFont(.caption).foregroundStyle(.tertiary)
             }
             Spacer(minLength: 0)
         }

@@ -257,6 +257,11 @@ extension Words {
                 ? "ele trabalha num worktree do Claude, e tirá-lo da lista podia apagar o que está lá"
                 : "it works in a Claude Code worktree, and removing it from the list could delete what is there"
         }
+        public static var nameDash: String { Language.now == .pt ? "O nome não pode começar com “-”." : "The name can't start with “-”." }
+        public static var nameLong: String { Language.now == .pt ? "O nome pode ter até 80 caracteres." : "The name can have up to 80 characters." }
+        public static var nameControl: String {
+            Language.now == .pt ? "O nome tem um caractere que não dá pra usar." : "The name has a character that can't be used."
+        }
     }
 }
 
@@ -274,6 +279,10 @@ extension Words {
         public static var tokenOnlyForKiwi: String { Language.now == .pt ? "o token do assento só vai pro kiwi" : "the token only goes to kiwi" }
         public static var noWindowsJob: String {
             Language.now == .pt ? "não consegui montar o pedido pro Windows" : "Bridge couldn't build the request for Windows"
+        }
+        public static var inTime: String { Language.now == .pt ? "sem resposta em tempo" : "no answer in time" }
+        public static func powerShell(code: String) -> String {
+            Language.now == .pt ? "O PowerShell do Windows saiu com erro \(code)" : "PowerShell on Windows ended with error \(code)"
         }
     }
 }

@@ -108,8 +108,8 @@ public struct WindowsBridge: Sendable {
 
     static func parseWindows(_ result: CommandResult) -> BridgeStatus {
         if result.timedOut || result.exitCode == sshConnectionFailed {
-            var problem = "Não alcancei o Windows. Ele está ligado e na mesma rede de casa?"
-            if let detail = firstLine(result.stderr) { problem += " (\(detail))" } else if result.timedOut { problem += " (sem resposta em tempo)" }
+            var problem = Words.SessionErrorsOnMac.unreachable
+            if let detail = firstLine(result.stderr) ?? (result.timedOut ? Words.SessionErrorsOnMac.inTime : nil) { problem += " (\(detail))" }
             return BridgeStatus(windows: .unreachable, problems: [problem])
         }
 
@@ -117,7 +117,7 @@ public struct WindowsBridge: Sendable {
         let values = PowerShell.keyValues(result.stdout)
 
         if result.exitCode != 0 {
-            var problem = "O PowerShell do Windows saiu com erro \(result.exitCode)"
+            var problem = Words.SessionErrorsOnMac.powerShell(code: "\(result.exitCode)")
             if let detail = firstLine(result.stderr) { problem += ": \(detail)" }
             status.problems.append(problem)
         }

@@ -33,6 +33,7 @@ struct KiwiBridgeApp: App {
 
     init() {
         Language.speak(Self.speaks())
+        Language.now.speaksForTheMac()
         let (model, host) = (AppModel(demo: Self.isDemo), Self.isDemo ? nil : HostModel.here())
         _model = State(initialValue: model)
         _host = State(initialValue: host)

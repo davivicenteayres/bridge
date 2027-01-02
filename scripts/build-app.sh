@@ -29,6 +29,12 @@ cp Resources/words/host.json "$APP/Contents/Resources/words/"
 [ -s "$APP/Contents/Resources/text-sizes.json" ] || { echo "build-app: os tamanhos do texto não entraram no .app" >&2; exit 1; }
 [ -s "$APP/Contents/Resources/words/host.json" ] || { echo "build-app: as frases dos outros computadores não entraram no .app" >&2; exit 1; }
 [ -s "$APP/Contents/Resources/first-open.json" ] || { echo "build-app: as cores da primeira abertura não entraram no .app" >&2; exit 1; }
+allow() { plutil -extract "toTerminalOnMac.allow.$1" raw -o - Resources/words/terminal.json; }
+for spoken in en:en pt:pt-BR; do
+  mkdir "$APP/Contents/Resources/${spoken#*:}.lproj"
+  printf '"NSAppleEventsUsageDescription" = "%s";\n' "$(allow "${spoken%%:*}")" >"$APP/Contents/Resources/${spoken#*:}.lproj/InfoPlist.strings"
+  plutil -lint "$APP/Contents/Resources/${spoken#*:}.lproj/InfoPlist.strings" >/dev/null
+done
 ACCOUNTS=${KIWIBRIDGE_ACCOUNTS:-}
 case $ACCOUNTS in *[!a-z0-9.:/-]*) echo "build-app: KIWIBRIDGE_ACCOUNTS tem de ser https://servidor" >&2; exit 1 ;; esac
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -44,13 +50,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$KB_VERSION</string>
   <key>CFBundleVersion</key><string>${KB_VERSION#0.}</string>
-  <key>CFBundleDevelopmentRegion</key><string>pt-BR</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleIconName</key><string>AppIcon</string>
-  <key>NSAppleEventsUsageDescription</key><string>Pra levar você até a aba do terminal onde um agente roda.</string>
+  <key>NSAppleEventsUsageDescription</key><string>$(allow en)</string>
 </dict>
 </plist>
 PLIST

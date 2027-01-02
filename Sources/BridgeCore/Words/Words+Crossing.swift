@@ -725,3 +725,24 @@ extension Words {
         }
     }
 }
+
+extension Words {
+    public enum ProjectFolder {
+        public static func stayed(place: String, agent: String) -> String {
+            Language.now == .pt
+                ? "A pasta do projeto no \(place) mudou durante a travessia, e a Bridge não apagou nada lá: as mudanças do \(agent) e as novas continuam na pasta, sem commit. Antes de mudar ele de computador outra vez, guarde ou descarte o que está lá."
+                : "The project folder on \(place) changed during the move, and Bridge deleted nothing there: \(agent)'s changes and the new ones are still in the folder, not committed. Before you move this agent again, save or discard what is there."
+        }
+        public static func committed(place: String, commit: String) -> String {
+            Language.now == .pt
+                ? "Entrou um commit na pasta do projeto no \(place) durante a travessia. A Bridge não apagou nada: ele continua lá, por cima do commit dela (\(commit))."
+                : "A commit was added to the project folder on \(place) during the move. Bridge deleted nothing: it is still there, on top of Bridge's own commit (\(commit))."
+        }
+        public static func kept(place: String, commit: String) -> String {
+            Language.now == .pt
+                ? "A pasta do projeto no \(place) mudou durante a travessia. Antes de desfazer, a Bridge guardou tudo o que estava nela: pra ver, rode `git show \(commit)` nessa pasta."
+                : "The project folder on \(place) changed during the move. Before undoing, Bridge saved everything in it: to see it, run `git show \(commit)` in that folder."
+        }
+        public static var oddGit: String { Language.now == .pt ? "saída inesperada do git" : "unexpected output from git" }
+    }
+}
