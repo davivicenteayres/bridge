@@ -32,6 +32,7 @@ const good: Report = {
   warmUps: {
     presets: { fromMs: 1210, commitMs: 1227, toMs: 1245, step: null },
     sheet: { fromMs: 1260, commitMs: 1275, toMs: 1290, step: null },
+    ponte: { fromMs: 1300, commitMs: 1315, toMs: 1330, step: null },
     routeFromMs: 1500,
     routeToMs: 9800,
     firstFrameMs: 1100,
@@ -173,7 +174,7 @@ test("the summary says each number in words", () => {
     "parada por 5 s: 0 requestAnimationFrame e 0 animações rodando.",
     "as animações rodaram: nem o sistema nem o Movimento da Bridge pediram menos movimento.",
     "vidro da janela: Nenhum, com o desfoque dos cartões em CSS (o caso mais caro).",
-    "aquecimento, em ms desde a abertura: o 1º quadro da página foi aos 1100 ms; a Presets de 1210 a 1245 ms (35 ms: 17 até o commit e 18 dele aos 2 quadros), fora do roteiro; a folha Novo agente de 1260 a 1290 ms (30 ms: 15 até o commit e 15 dele aos 2 quadros), fora do roteiro; o roteiro foi de 1500 a 9800 ms.",
+    "aquecimento, em ms desde a abertura: o 1º quadro da página foi aos 1100 ms; a Presets de 1210 a 1245 ms (35 ms: 17 até o commit e 18 dele aos 2 quadros), fora do roteiro; a folha Novo agente de 1260 a 1290 ms (30 ms: 15 até o commit e 15 dele aos 2 quadros), fora do roteiro; a Ponte de 1300 a 1330 ms (30 ms: 15 até o commit e 15 dele aos 2 quadros), fora do roteiro; o roteiro foi de 1500 a 9800 ms.",
   ]);
 });
 
@@ -223,7 +224,7 @@ test("each glass is judged against the glass the script asked for", () => {
 
 test("the warm-ups are read whole and said in words, inside or outside the route", () => {
   expect(summary(good)).toContain(
-    "aquecimento, em ms desde a abertura: o 1º quadro da página foi aos 1100 ms; a Presets de 1210 a 1245 ms (35 ms: 17 até o commit e 18 dele aos 2 quadros), fora do roteiro; a folha Novo agente de 1260 a 1290 ms (30 ms: 15 até o commit e 15 dele aos 2 quadros), fora do roteiro; o roteiro foi de 1500 a 9800 ms.",
+    "aquecimento, em ms desde a abertura: o 1º quadro da página foi aos 1100 ms; a Presets de 1210 a 1245 ms (35 ms: 17 até o commit e 18 dele aos 2 quadros), fora do roteiro; a folha Novo agente de 1260 a 1290 ms (30 ms: 15 até o commit e 15 dele aos 2 quadros), fora do roteiro; a Ponte de 1300 a 1330 ms (30 ms: 15 até o commit e 15 dele aos 2 quadros), fora do roteiro; o roteiro foi de 1500 a 9800 ms.",
   );
   const late = {
     ...good.warmUps,
@@ -250,11 +251,12 @@ test("the warm-ups are read whole and said in words, inside or outside the route
   });
 });
 
-test("the warm-ups must both be done within 3 s of the page's first frame, or the trace fails", () => {
+test("the warm-ups must all be done within 3 s of the page's first frame, or the trace fails", () => {
   expect(judge(good)).toEqual([]);
   const lateButQuick = {
     presets: { fromMs: 3122, commitMs: 3143, toMs: 3164, step: null },
     sheet: { fromMs: 3222, commitMs: 3250, toMs: 3279, step: null },
+    ponte: { fromMs: 3240, commitMs: 3260, toMs: 3279, step: null },
     routeFromMs: 3279,
     routeToMs: 7452,
     firstFrameMs: 3000,
@@ -277,6 +279,10 @@ test("the warm-ups must both be done within 3 s of the page's first frame, or th
   expect(judge({ ...good, warmUps: { ...good.warmUps, presets: null } })).toEqual([
     "a Presets não aqueceu.",
   ]);
+  expect(judge({ ...good, warmUps: { ...good.warmUps, ponte: null } })).toEqual([
+    "a Ponte não aqueceu.",
+  ]);
+  expect(parseReport({ ...good, warmUps: { ...good.warmUps, ponte: undefined } })).toBeNull();
 });
 
 test("a long task is placed where it fell: a step, a warm-up, before the route, between steps or in the idle check", () => {
@@ -286,6 +292,7 @@ test("a long task is placed where it fell: a step, a warm-up, before the route, 
   expect(at(1600, "aba Ponte")).toBe("no passo aba Ponte");
   expect(at(1200)).toBe("no aquecimento da Presets");
   expect(at(1250)).toBe("no aquecimento da folha Novo agente");
+  expect(at(1295)).toBe("no aquecimento da Ponte");
   expect(at(800)).toBe("antes do 1º quadro da página");
   expect(at(1350)).toBe("antes do roteiro");
   expect(at(5000)).toBe("no roteiro, entre passos");

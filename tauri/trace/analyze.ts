@@ -27,6 +27,7 @@ export type WarmMark = {
 export type WarmUps = {
   presets: WarmMark | null;
   sheet: WarmMark | null;
+  ponte: WarmMark | null;
   routeFromMs: number;
   routeToMs: number;
   firstFrameMs: number | null;
@@ -198,14 +199,15 @@ function warmUps(value: unknown): WarmUps | null {
   if (!isRecord(value)) return null;
   const presets = warmMark(value["presets"]);
   const sheet = warmMark(value["sheet"]);
+  const ponte = warmMark(value["ponte"]);
   const routeFromMs = count(value["routeFromMs"]);
   const routeToMs = count(value["routeToMs"]);
-  if (presets === undefined || sheet === undefined) return null;
+  if (presets === undefined || sheet === undefined || ponte === undefined) return null;
   if (routeFromMs === null || routeToMs === null || routeToMs < routeFromMs) return null;
   const firstFrame = value["firstFrameMs"];
   const firstFrameMs = firstFrame === null ? null : count(firstFrame);
   if (firstFrame !== null && firstFrameMs === null) return null;
-  return { presets, sheet, routeFromMs, routeToMs, firstFrameMs };
+  return { presets, sheet, ponte, routeFromMs, routeToMs, firstFrameMs };
 }
 
 export function parseReport(value: unknown): Report | null {
@@ -276,7 +278,13 @@ export function reportFromLog(text: string): Report | null {
   }
 }
 
-const WARM_NAMES = { presets: "a Presets", sheet: "a folha Novo agente" } as const;
+const WARM_NAMES = {
+  presets: "a Presets",
+  sheet: "a folha Novo agente",
+  ponte: "a Ponte",
+} as const;
+
+const WARM = ["presets", "sheet", "ponte"] as const;
 
 function warmWords(name: keyof typeof WARM_NAMES, mark: WarmMark | null, warm: WarmUps): string {
   if (mark === null) return `${WARM_NAMES[name]} não aqueceu`;
@@ -295,7 +303,7 @@ export function warmLine(warm: WarmUps): string {
     warm.firstFrameMs === null
       ? "a página não disse quando fez o 1º quadro"
       : `o 1º quadro da página foi aos ${warm.firstFrameMs} ms`;
-  return `aquecimento, em ms desde a abertura: ${firstFrame}; ${warmWords("presets", warm.presets, warm)}; ${warmWords("sheet", warm.sheet, warm)}; o roteiro foi de ${warm.routeFromMs} a ${warm.routeToMs} ms.`;
+  return `aquecimento, em ms desde a abertura: ${firstFrame}; ${WARM.map((name) => warmWords(name, warm[name], warm)).join("; ")}; o roteiro foi de ${warm.routeFromMs} a ${warm.routeToMs} ms.`;
 }
 
 function within(task: LongTask, mark: WarmMark | null): boolean {
@@ -304,8 +312,8 @@ function within(task: LongTask, mark: WarmMark | null): boolean {
 
 export function taskPlace(task: LongTask, warm: WarmUps): string {
   if (task.step !== null) return `no passo ${task.step}`;
-  if (within(task, warm.presets)) return "no aquecimento da Presets";
-  if (within(task, warm.sheet)) return "no aquecimento da folha Novo agente";
+  const warming = WARM.find((name) => within(task, warm[name]));
+  if (warming) return `no aquecimento d${WARM_NAMES[warming]}`;
   if (warm.firstFrameMs !== null && task.startMs < warm.firstFrameMs)
     return "antes do 1º quadro da página";
   if (task.startMs < warm.routeFromMs) return "antes do roteiro";
@@ -379,8 +387,7 @@ export function judge(
         `${each.step} levou ${each.settledMs} ms do clique ao fim da animação, o teto é ${limits.settledMs} ms.`,
       );
   }
-  const warming = (task: LongTask) =>
-    within(task, report.warmUps.presets) || within(task, report.warmUps.sheet);
+  const warming = (task: LongTask) => WARM.some((name) => within(task, report.warmUps[name]));
   const counted = report.longTasks.filter((task) => !warming(task));
   if (counted.length > limits.longTasks)
     problems.push(
@@ -410,7 +417,7 @@ export function judge(
     problems.push(
       `parada, ${report.idleAnimations} animações seguiam rodando, o teto é ${limits.idleAnimations}.`,
     );
-  for (const name of ["presets", "sheet"] as const) {
+  for (const name of WARM) {
     const mark = report.warmUps[name];
     if (mark === null) problems.push(`${WARM_NAMES[name]} não aqueceu.`);
     else if (mark.toMs - (report.warmUps.firstFrameMs ?? 0) > limits.warmReadyMs)

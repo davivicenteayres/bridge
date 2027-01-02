@@ -47,7 +47,7 @@ test("the report carries numbers only, rounded, with the idle count apart", () =
     },
     false,
     "nenhum",
-    { presets: null, sheet: null, routeFromMs: 0, routeToMs: 0, firstFrameMs: null },
+    { presets: null, sheet: null, ponte: null, routeFromMs: 0, routeToMs: 0, firstFrameMs: null },
   );
   expect(report).toEqual({
     steps: [{ step: "aba Ponte", ms: 24, scriptMs: 8, settledMs: 300, droppedFrames: 0 }],
@@ -63,7 +63,14 @@ test("the report carries numbers only, rounded, with the idle count apart", () =
     idleAnimations: 0,
     reducedMotion: false,
     windowGlass: "nenhum",
-    warmUps: { presets: null, sheet: null, routeFromMs: 0, routeToMs: 0, firstFrameMs: null },
+    warmUps: {
+      presets: null,
+      sheet: null,
+      ponte: null,
+      routeFromMs: 0,
+      routeToMs: 0,
+      firstFrameMs: null,
+    },
   });
 });
 
@@ -85,12 +92,18 @@ test("a warm-up is marked with the step it overlapped, and the route runs from t
   expect(warmMark({ fromMs: 1470, commitMs: 1485, toMs: 1501 }, windows)?.step).toBe("aba Ponte");
   expect(
     warmUps(
-      { presets: null, sheet: { fromMs: 2200, commitMs: 2215, toMs: 2230 }, firstFrameMs: 900 },
+      {
+        presets: null,
+        sheet: { fromMs: 2200, commitMs: 2215, toMs: 2230 },
+        ponte: null,
+        firstFrameMs: 900,
+      },
       windows,
     ),
   ).toEqual({
     presets: null,
     sheet: { fromMs: 2200, commitMs: 2215, toMs: 2230, step: "aba Ajustes" },
+    ponte: null,
     routeFromMs: 1500,
     routeToMs: 2481,
     firstFrameMs: 900,
@@ -276,6 +289,7 @@ test("the route waits for the warm-ups, at most 5 s, and a warm-up that never en
   const spans = {
     presets: { fromMs: 300, commitMs: 330, toMs: 360 },
     sheet: { fromMs: 360, commitMs: 380, toMs: 400 },
+    ponte: { fromMs: 400, commitMs: 420, toMs: 440 },
     firstFrameMs: 250,
   };
   const waited: number[] = [];
@@ -319,4 +333,10 @@ test("a drag goes from the first place to the last, and a window that barely mov
   expect(dragOf([still])).toBeNull();
   expect(handRests(places, last + 299)).toBe(false);
   expect(handRests(places, last + 300)).toBe(true);
+});
+
+test("o núcleo conhece cada aquecimento que a página mede, ou recusaria o relatório inteiro", () => {
+  const core = readFileSync(new URL("../../core/src/trace.rs", import.meta.url), "utf8");
+  for (const name of Object.keys(NO_WARM).filter((key) => key !== "firstFrameMs"))
+    expect(core).toContain(`pub ${name}: Option<WarmMark>,`);
 });

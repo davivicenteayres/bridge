@@ -263,5 +263,24 @@ left=$(settings_left "$bundle")
 [ "$(awake)" = 2 ] || fail "apagar os dados da Bridge mexeu nos agentes: $(agents)"
 for id in $(field id); do "$claude" rm "$id" >/dev/null; done
 [ "$(count)" = 0 ] || fail "a prova deixou agentes: $(agents)"
+
+step="na demonstração, ir a outro computador pela roda, e voltar pelo do meio"
+open -n --env BRIDGE_LANGUAGE=pt "$app" --args --demo --section bridge --demo-computer hubFive
+for _ in {1..50}; do
+  pid=$(pgrep -n -f "Contents/MacOS/KiwiBridge --demo --section bridge" || true)
+  [ -z "$pid" ] || break
+  sleep 0.1
+done
+[ -n "$pid" ] || fail "a demonstração não abriu"
+athome="Trazer 3 pra cá"
+press says "$athome"
+press click "Servidor*"
+press gone "$athome"
+screencapture -x "$shots/bridge-mac-wheel-away.png" || true
+press click "Mac, você está aqui*"
+press says "$athome"
+screencapture -x "$shots/bridge-mac-wheel-back.png" || true
+quit
+
 echo "buttons-mac: na app que vai para as pessoas, os botões de agentes, presets, Ajustes, Desligar tudo e Retomar fazem o que dizem, cancelar não muda nada, e apagar os dados não deixa nenhum."
 whole=yes
