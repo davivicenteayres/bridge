@@ -1,5 +1,7 @@
 name: mac-and-linux
 on:
+  push:
+    branches: [ensaio-mac-linux-2]
   workflow_dispatch:
     inputs:
       breaks:
@@ -72,6 +74,17 @@ jobs:
     needs: linux
     runs-on: macos-26
     timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - {breaks: "", time: a}
+          - {breaks: direct, time: d}
+          - {breaks: "", time: b}
+          - {breaks: "", time: c}
+          - {breaks: relay, time: e}
+          - {breaks: open, time: f}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -89,5 +102,5 @@ jobs:
       - name: two real programs, in two networks
         timeout-minutes: 50
         env:
-          BREAKS: ${{ inputs.breaks }}
+          BREAKS: ${{ matrix.breaks }}
         run: ./scripts/mac-and-linux.sh tauri/target/debug linux "$BREAKS"
