@@ -90,6 +90,10 @@ try {
 catch {
   $why = $_
   try { (Save-Window "real-list-failed").Dispose() } catch { Write-Host "sem imagem da falha: $($_.Exception.Message)" }
+  foreach ($file in Get-ChildItem (Join-Path $env:USERPROFILE ".claude\jobs") -Recurse -Filter state.json) {
+    $j = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+    Write-Host "ESTADO $($file.Directory.Name) $($j | Select-Object state, tempo, inFlight, children, needs, detail | ConvertTo-Json -Compress -Depth 5) chaves: $($j.PSObject.Properties.Name -join ',')"
+  }
   Write-Host "Claude Code:`n$script:real`nJanela:`n$script:shown"
   if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Encoding UTF8 -Tail 40 | Write-Host }
   throw $why
