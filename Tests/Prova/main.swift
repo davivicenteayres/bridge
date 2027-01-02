@@ -211,6 +211,9 @@ func walk(_ world: World, _ crossing: CrossingProof, _ lines: Lines) async {
     _ = await step("Parar e Tirar da lista num worktree do Claude: o .env, o commit e o arquivo solto ficam") {
         for line in try await WorktreeProof(world, name: crossing.name).run() { lines.note(line) }
     }
+    _ = await step("trocar a pasta padrão em Ajustes: o agente seguinte abre na nova; se ela sumir, a Bridge diz; repor volta à de fábrica") {
+        try await changesDefaultFolder(world)
+    }
     let prepared = await step("preparar o mesmo repositório nos dois") { try await crossing.prepare() }
     _ = await step("abrir vazio no Windows, a partir do Mac; mensagem acordado, a trabalhar e a dormir; parar", when: prepared) {
         try await opens(world, in: crossing.windowsFolder, on: .windows)
@@ -224,6 +227,14 @@ func walk(_ world: World, _ crossing: CrossingProof, _ lines: Lines) async {
     var going = await step("abrir no Windows o agente que vai atravessar", when: prepared) {
         id = try await crossing.opensThere("KB-INICIO")
     }
+    going = await step("projeto marcado \"nunca sai daqui\": o agente não sai do Windows, e nada muda", when: going) {
+        try await crossing.staysWhenMarked(id, on: .windows)
+    }
+    if !world.isReal {
+        going = await step("o Mac não consegue abrir o agente: volta tudo ao Windows, e nada fica no GitHub", when: going) {
+            try await crossing.comesBackWhenTheMacFails(id)
+        }
+    }
     for round in 1...2 {
         going = await step("volta \(round): trabalhar no Windows, com subagente e resultado grande", when: going) {
             try await crossing.work(round, id, on: .windows)
@@ -235,6 +246,11 @@ func walk(_ world: World, _ crossing: CrossingProof, _ lines: Lines) async {
         going = await step("volta \(round): trabalhar no Mac, com subagente e resultado grande", when: going) {
             try await crossing.work(round, id, on: .mac)
         }
+        if round == 1 {
+            going = await step("projeto marcado \"nunca sai daqui\": o agente não sai do Mac, e nada muda", when: going) {
+                try await crossing.staysWhenMarked(id, on: .mac)
+            }
+        }
         going = await step("volta \(round): voltar pro Windows com git por enviar", when: going) { try await crossing.toWindows(id, round: round) }
         going = await step("volta \(round): a primeira resposta no Windows cita a tarefa e o último passo", when: going) {
             try await crossing.remembers(round, id, cameFrom: .mac, on: .windows)
@@ -242,6 +258,13 @@ func walk(_ world: World, _ crossing: CrossingProof, _ lines: Lines) async {
     }
     _ = await step("trazer 3 de uma vez do Windows, cada um com git por enviar") { try await bringsThree(world, name: crossing.name) }
     await lines.step("as mensagens não estão no log") { try logIsClean(world) }
+    if world.isReal {
+        lines.note("liberar e religar o Windows: só com o Windows simulado, porque para todos os agentes de lá")
+    } else {
+        await lines.step("liberar e religar o Windows: quem veio pro Mac não reabre lá; depois de voltar, reabre") {
+            try await freesAndReturns(world, name: crossing.name)
+        }
+    }
 }
 
 func prove(_ world: World) async -> Bool {
