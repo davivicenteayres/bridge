@@ -4,16 +4,130 @@ on:
     branches: [ensaio-T22543-junta]
 permissions:
   contents: read
+env:
+  BRIDGE_LANGUAGE: pt
 jobs:
-  rapido:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
+  static:
+    name: repo / static
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: action pins
+        run: scripts/check-action-pins.sh
+      - name: forbidden
+        run: scripts/check-forbidden.sh
+      - name: conflict markers
+        run: scripts/check-conflict-markers.sh
+      - name: ci rules
+        run: scripts/test-ci-rules.sh
+      - name: no compiled Python and no path of a real account
+        run: scripts/test-check-private-paths.sh && scripts/check-private-paths.sh
+      - name: the reader of the English screens catches Portuguese
+        run: scripts/test-find-portuguese.sh
+      - name: version
+        run: scripts/test-version.sh
+      - name: page waits
+        run: scripts/check-page-waits.sh
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: the words, in both languages and in one place
+        run: cd tauri && bun test src/words
+      - name: agent trailer
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: scripts/check-agent-trailer.sh "$BASE" "$HEAD_SHA"
+
+
+  host:
+    name: host / linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      BRIDGE_LANGUAGE: pt
+    defaults:
+      run:
+        shell: bash
+        working-directory: tauri
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - working-directory: tauri
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            tauri/target
+          key: host-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tauri/rust-toolchain.toml', 'tauri/Cargo.lock') }}
+      - name: toolchain
         run: |
-          cargo fmt --all --check
-          cargo clippy --locked -p bridge-host --all-targets -- -D warnings
-          cargo test --locked -p bridge-host --lib terminal
+          rustup toolchain install
+          rustc --version
+      - name: clippy
+        run: cargo clippy -p bridge-host -p fake-accounts --all-targets --locked -- -D warnings
+      - name: test
+        run: cargo test -p bridge-host -p fake-accounts --locked
+      - name: the code that arrives, checked with the git of Ubuntu 24.04
+        run: ../scripts/test-old-git.sh
+      - name: the test order key never builds in release
+        run: ../scripts/check-test-key.sh
+      - name: without a bridge it opens nothing, and it never opens as root
+        run: |
+          cargo build -p bridge-host --bin bridge-host --locked
+          ./target/debug/bridge-host 2>&1 >/dev/null | grep -q "sem ponte"
+          [ -z "$(./target/debug/bridge-host 2>/dev/null)" ]
+          code=0
+          sudo ./target/debug/bridge-host || code=$?
+          [ "$code" = 3 ]
+      - name: the real program, opened and closed by the keeper of the Bridge
+        run: ../scripts/real-host.sh
+      - name: opened to join, with no list, it waits for the Bridge, asks the server nothing and closes with it
+        run: |
+          export XDG_DATA_HOME="$RUNNER_TEMP/empty"
+          KIWIBRIDGE_ACCOUNTS=https://127.0.0.1:9 cargo build -p bridge-host --bin bridge-host --locked
+          cp target/debug/bridge-host "$RUNNER_TEMP/joins"
+          cargo build -p bridge-host --bin bridge-host --locked
+          mkfifo "$RUNNER_TEMP/bridge"
+          timeout 60 "$RUNNER_TEMP/joins" --join <"$RUNNER_TEMP/bridge" >said.txt 2>told.txt &
+          host=$!
+          exec 3>"$RUNNER_TEMP/bridge"
+          sleep 8
+          kill -0 "$host"
+          exec 3>&-
+          code=0
+          wait "$host" || code=$?
+          cat said.txt told.txt
+          [ "$code" = 0 ]
+          grep -q '"ready"' said.txt
+          grep -q "aberto" told.txt
+          if grep "servidor" told.txt; then exit 1; fi
+          [ ! -e "$XDG_DATA_HOME/KiwiBridge/computers/computers.json" ]
+          rm said.txt told.txt
+      - name: as a service, with a bridge and no input, it stays open
+        run: |
+          export XDG_DATA_HOME="$RUNNER_TEMP/data"
+          KB_LIST_TO="$XDG_DATA_HOME/KiwiBridge/computers" cargo test -p bridge-host --lib --locked -- --ignored --exact keyring::tests::leaves_a_list_for_the_service
+          [ -f "$XDG_DATA_HOME/KiwiBridge/computers/computers.json" ]
+          code=0
+          timeout 10 ./target/debug/bridge-host </dev/null >said.txt 2>told.txt || code=$?
+          cat told.txt
+          [ "$code" = 124 ]
+          [ ! -s said.txt ]
+          grep -q "aberto" told.txt
+      - name: its commands at the terminal, asked of a real user service
+        run: ../scripts/test-host-terminal.sh
+      - name: the test role never ships
+        run: |
+          cargo build -p bridge-host --bin bridge-host --release --locked
+          ../scripts/check-test-role.sh linux
+      - name: two real programs enter, join, use each other and forget
+        run: ../scripts/two-computers.sh
+
