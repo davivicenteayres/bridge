@@ -40,11 +40,7 @@ export const firstLanguage = (from: object): Language => {
 export const locale = (): string => (spoken === "pt" ? "pt-BR" : "en-US");
 
 export const clock = (at: Date): string =>
-  new Intl.DateTimeFormat("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(at);
+  [at.getHours(), at.getMinutes()].map((part) => String(part).padStart(2, "0")).join(":");
 
 export const day = (at: Date, timeZone?: string): string =>
   new Intl.DateTimeFormat(locale(), {
