@@ -516,16 +516,6 @@ fn falls_service_first(ours: &[u32]) -> Answer<()> {
     falls(ours)
 }
 
-fn removed_when_let_go(folder: &Path) -> Answer<()> {
-    let until = Instant::now() + Duration::from_secs(10);
-    loop {
-        match fs::remove_dir_all(folder) {
-            Err(_) if Instant::now() < until => std::thread::sleep(Duration::from_millis(100)),
-            ended => return Ok(ended?),
-        }
-    }
-}
-
 fn gone(ours: &[u32]) -> Answer<bool> {
     if !cfg!(windows) {
         return Ok(false);
@@ -824,7 +814,7 @@ impl Proof {
             .args(["--resume", session, "--bg"])
             .output()?;
         let woken = self.until(name, &place, |one| {
-            one["pid"].is_u64() && one["status"].is_string()
+            one["pid"].is_u64() && one["status"] == "idle"
         })?;
         for word in ["stop", "rm"] {
             self.claude(&place).args([word, id]).output()?;
@@ -988,9 +978,11 @@ impl Proof {
                 "caiu {}: state {}, tempo {}, needs {}",
                 fell.left, saved["state"], saved["tempo"], saved["needs"]
             );
-            let inside = place.join("dentro");
-            if !fell.comes_back() {
-                removed_when_let_go(&inside)?;
+            let mut inside = place.join("dentro");
+            if !fell.comes_back() && self.is_at_once {
+                inside = place.join("apagada");
+            } else if !fell.comes_back() {
+                fs::remove_dir_all(&inside)?;
             }
             parked.push(ParkedSession {
                 session_id: one["sessionId"].as_str().ok_or("sem conversa")?.to_owned(),
