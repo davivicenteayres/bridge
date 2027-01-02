@@ -192,14 +192,19 @@ export type Note = {
   waits?: { shortId: string; seen: Up; stays: string | null };
 };
 
+const upStates: readonly Shown[] = ["ready", "working", "waiting", "needsYou", "stopped"];
+
+function cameUp(line: AgentLine): boolean {
+  return upStates.includes(line.shown) || line.runningSinceMs !== null;
+}
+
 export function stillTrue(note: Note | null, view: AgentsView): Note | null {
   if (!note?.waits || view.problem !== null) return note;
   const { shortId, seen, stays } = note.waits;
   const after = stays === null ? null : { text: stays, problem: false };
   const line = view.background.find((one) => one.shortId === shortId);
   if (!line) return seen === "unseen" ? note : after;
-  const isUp = line.runningSinceMs !== null || ["waiting", "stopped"].includes(line.shown);
-  return isUp ? after : note;
+  return cameUp(line) ? after : note;
 }
 
 export function resumedNote(answer: unknown): Note {

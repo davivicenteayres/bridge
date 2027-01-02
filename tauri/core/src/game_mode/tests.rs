@@ -13,9 +13,10 @@ use crate::command::{CommandResult, Secret};
 use crate::computer::Computer;
 use crate::fake::{Call, FakeRunner};
 use crate::history::{HistoryStore, ReturnState};
-use crate::parked::{ParkedSessions, ParkedStore};
+use crate::parked::{ParkedSession, ParkedSessions, ParkedStore};
 use crate::presets::PresetStore;
 use crate::sessions::Sessions;
+use crate::stamp::Stamp;
 
 const CLAUDE: &str = r"C:\bin\claude.exe";
 const KIWI: &str = r"C:\Users\dev\.kiwi\bin\kiwi.exe";
@@ -32,6 +33,7 @@ struct Live {
     cwd: &'static str,
     alive: bool,
     failed: bool,
+    left: Option<&'static str>,
     busy_lists: usize,
     flags: &'static [&'static str],
 }
@@ -70,6 +72,7 @@ impl World {
             cwd: r"C:\Users\dev\code\side-project",
             alive: true,
             failed: false,
+            left: None,
             busy_lists: 0,
             flags: &["--name", "x", "--model", "haiku"],
         }
@@ -83,6 +86,7 @@ impl World {
             cwd: r"C:\Users\dev\code\work\web-server",
             alive: false,
             failed: false,
+            left: None,
             busy_lists: 0,
             flags: &["--name", "x", "--model", "haiku"],
         }
@@ -194,11 +198,8 @@ impl World {
                 let Some(live) = self.sessions.iter_mut().find(|l| l.session_id == *id) else {
                     return CommandResult::failure(1, "agente desconhecido");
                 };
-                if dies {
-                    live.failed = true;
-                } else {
-                    live.alive = true;
-                }
+                live.alive = !dies;
+                live.failed = dies;
                 let (short_id, name) = (live.short_id, live.name);
                 if copies {
                     let copy = Live {
@@ -296,8 +297,13 @@ fn build(world: World, kiwi: bool) -> Setup {
     {
         let job = home.join(".claude").join("jobs").join(live.short_id);
         fs::create_dir_all(&job).unwrap();
-        let state =
+        let mut state =
             serde_json::json!({ "respawnFlags": live.flags, "providerEnv": {"KEY": "never-read"} });
+        if let Some(left) = live.left {
+            let left: serde_json::Map<String, serde_json::Value> =
+                serde_json::from_str(left).unwrap();
+            state.as_object_mut().unwrap().extend(left);
+        }
         fs::write(job.join("state.json"), state.to_string()).unwrap();
     }
     let mut host =
@@ -676,6 +682,82 @@ async fn a_resume_that_exits_well_but_leaves_the_session_failed_does_not_count()
             .count(),
         1
     );
+}
+
+fn fell(session_id: &'static str, name: &'static str, left: Option<&'static str>) -> Live {
+    Live {
+        session_id,
+        short_id: &session_id[..8],
+        name,
+        alive: false,
+        failed: true,
+        left,
+        ..World::builder_working()
+    }
+}
+
+#[tokio::test]
+async fn after_a_crash_everyone_parked_comes_back_and_only_who_may_have_asked_needs_the_person() {
+    const GONE: &str = "3c2b1a0f-4d3c-4e5f-8a6b-7c8d9e0f1a2b";
+    const ASKED: &str = "5d4c3b2a-4d3c-4e5f-8a6b-7c8d9e0f1a2b";
+    const BROKEN: &str = "7e6d5c4b-4d3c-4e5f-8a6b-7c8d9e0f1a2b";
+    let asking = r#"{"state":"working","tempo":"blocked","needs":"approve Read: a.txt"}"#;
+    let busy = r#"{"state":"working","tempo":"active"}"#;
+    let world = World {
+        sessions: vec![
+            fell(BUILDER, "b1", Some(busy)),
+            fell(GONE, "b2", Some(busy)),
+            fell(ASKED, "b3", Some(asking)),
+            fell(BROKEN, "b4", None),
+        ],
+        resume_fails: vec![GONE],
+        ..World::default()
+    };
+    let setup = build(world, true);
+    let parked = [(BUILDER, "b1"), (GONE, "b2"), (ASKED, "b3"), (BROKEN, "b4")];
+    let parked = parked.map(|(id, name)| ParkedSession {
+        session_id: id.to_owned(),
+        short_id: None,
+        name: Some(name.to_owned()),
+        cwd: r"C:\Users\dev\code\side-project".to_owned(),
+        seat: None,
+        options: None,
+    });
+    let parked = ParkedSessions::new(Stamp::now(), parked.to_vec());
+    setup.store.save(&parked).unwrap();
+
+    let (ok, events) = run(&setup, ModeTarget::Code).await;
+    assert!(!ok);
+    let Some(StepState::Warning(said)) = last_state(&events, ModeStep::ResumeSessions) else {
+        panic!("{events:?}")
+    };
+    assert!(said.starts_with("3 de 4 retomados"), "{said}");
+    for (agent, times) in [("b1", 0), ("b2", 1), ("b3", 1), ("b4", 1)] {
+        assert_eq!(said.matches(agent).count(), times, "{agent}: {said}");
+    }
+    assert!(said.contains("O agente b3 voltou a rodar, mas o Claude Code não repete a pergunta."));
+    assert!(
+        said.contains("O agente b4 voltou a rodar. Não deu pra saber se ele tinha uma pergunta")
+    );
+
+    let resumes: Vec<Vec<String>> = setup
+        .runner
+        .calls()
+        .into_iter()
+        .map(|call| call.arguments)
+        .filter(|words| words[0] == "--resume")
+        .collect();
+    let spoken: Vec<(&str, usize)> = resumes
+        .iter()
+        .map(|words| (words[1].as_str(), words.len()))
+        .collect();
+    assert_eq!(spoken, [(BUILDER, 4), (GONE, 4), (ASKED, 3), (BROKEN, 3)]);
+    let world = setup.world.lock().unwrap();
+    assert_eq!(world.sessions.len(), 4);
+    assert_eq!(world.sessions.iter().filter(|one| one.alive).count(), 3);
+    let left = setup.store.load().unwrap().unwrap().sessions;
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].session_id, GONE);
 }
 
 #[tokio::test]

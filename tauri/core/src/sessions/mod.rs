@@ -1,5 +1,6 @@
 mod accept;
 pub(crate) mod checks;
+mod falls;
 mod fresh;
 mod kept;
 mod launch;
@@ -13,23 +14,27 @@ use std::collections::HashSet;
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::agents::said_on_resuming;
 use crate::claude::{
     CLAUDE_MISSING, ClaudeHost, FOLDER_MISSING, MAX_WINDOWS_COMMAND_LINE, windows_command_line,
 };
 use crate::command::{CommandResult, CommandRunner};
 use crate::computer::Computer;
 use crate::models::{self, ModelList};
-use crate::words::opening::{session_errors, session_errors_on_windows, session_steps};
+use crate::words::opening::{
+    paused_agents, session_errors, session_errors_on_windows, session_steps,
+};
 
 pub use accept::{Marked, Outcome, PromptTerminal, Timing, answer_prompt, look};
 pub use checks::{folder_problem, is_valid_short_id};
+use falls::Falls;
+use kept::LastMoment;
+pub use kept::Left;
 pub use launch::{
     NewSession, OpenAsk, OpenOutcome, OpenRequest, PersonStep, Refusal, explain, home_folder_text,
     is_home_folder, live_names, needs_bypass_accept, needs_trust, open, options, person_step,
@@ -179,7 +184,7 @@ pub enum Woken {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WokenByHand {
     pub woken: Woken,
-    pub was_asking: bool,
+    pub left: Left,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -285,6 +290,7 @@ pub struct Sessions {
     accepter: Arc<dyn WarningAccepter>,
     typer: Arc<dyn MessageTyper>,
     config: SessionsConfig,
+    falls: Falls,
 }
 
 impl Sessions {
@@ -295,6 +301,7 @@ impl Sessions {
             accepter: Arc::new(NoAccepter),
             typer: Arc::new(PtyTyper),
             config: SessionsConfig::default(),
+            falls: Falls::default(),
         }
     }
 
@@ -358,7 +365,10 @@ impl Sessions {
         let sessions = checks::parse_list(&result.stdout).ok_or_else(|| {
             SessionError::Failed(session_steps::strange_list(self.computer().name()))
         })?;
-        Ok(fresh::marked(sessions, self.host.home.as_deref()))
+        let home = self.host.home.as_deref();
+        self.falls
+            .remember(home.map(std::path::Path::new), &sessions);
+        Ok(fresh::marked(sessions, home))
     }
 
     pub(crate) async fn models(&self, timeout: Duration) -> Option<ModelList> {
@@ -485,6 +495,7 @@ impl Sessions {
             arguments.extend(request.options.iter().cloned());
         }
         arguments.extend(says(known));
+        let before = known.map(|session| self.last_moment(session));
         let id = request.session_id.clone();
         let started = self
             .launch(
@@ -496,14 +507,28 @@ impl Sessions {
                 },
             )
             .await?;
-        self.came_back(&request.session_id, started).await
+        self.came_back(&request.session_id, started, before).await
     }
 
     pub async fn wake(&self, request: &SessionResume) -> Result<Woken, SessionError> {
-        match self.resume(request).await {
+        let resumed = self.resume(request).await;
+        self.settled(resumed, &request.session_id).await
+    }
+
+    pub async fn wake_parked(&self, request: &SessionResume) -> Result<WokenByHand, SessionError> {
+        let (resumed, left) = self.resume_unless_asking(request).await;
+        let woken = self.settled(resumed, &request.session_id).await?;
+        Ok(WokenByHand { woken, left })
+    }
+
+    async fn settled(
+        &self,
+        resumed: Result<StartedSession, SessionError>,
+        session_id: &str,
+    ) -> Result<Woken, SessionError> {
+        match resumed {
             Ok(started)
-                if started.is_copy()
-                    && self.is_running(&request.session_id).await.unwrap_or(false) =>
+                if started.is_copy() && self.is_running(session_id).await.unwrap_or(false) =>
             {
                 Ok(self.without_the_copy(started).await)
             }
@@ -517,17 +542,12 @@ impl Sessions {
         let request = SessionResume {
             session_id: session_id.to_owned(),
             folder: None,
-            message: None,
+            message: Some(paused_agents::resume_message().to_owned()),
             options: Vec::new(),
             name: None,
         };
-        let was_asking = AtomicBool::new(false);
-        let says = |known: Option<&Session>| {
-            let asks = known.is_some_and(|session| session.state == Some(State::Blocked));
-            was_asking.store(asks, Ordering::Relaxed);
-            known.and_then(said_on_resuming)
-        };
-        let woken = match self.resume_saying(&request, &says).await {
+        let (resumed, left) = self.resume_unless_asking(&request).await;
+        let woken = match resumed {
             Ok(started) if started.is_copy() => match self.is_running(session_id).await {
                 Ok(true) => self.without_the_copy(started).await,
                 Ok(false) => Woken::Back(started),
@@ -541,10 +561,48 @@ impl Sessions {
             Err(SessionError::StillRunning(_)) => Woken::AlreadyRunning(None),
             Err(error) => return Err(error),
         };
-        Ok(WokenByHand {
-            woken,
-            was_asking: was_asking.into_inner(),
-        })
+        Ok(WokenByHand { woken, left })
+    }
+
+    async fn resume_unless_asking(
+        &self,
+        request: &SessionResume,
+    ) -> (Result<StartedSession, SessionError>, Left) {
+        let found = Mutex::new(Left::Going);
+        let says = |known: Option<&Session>| {
+            let left = known.map_or(Left::Going, |session| self.what_it_left(session));
+            *found.lock().unwrap_or_else(PoisonError::into_inner) = left;
+            request.message.clone().filter(|_| left == Left::Going)
+        };
+        let resumed = self.resume_saying(request, &says).await;
+        let left = *found.lock().unwrap_or_else(PoisonError::into_inner);
+        (resumed, left)
+    }
+
+    fn what_it_left(&self, session: &Session) -> Left {
+        match session.state {
+            Some(State::Blocked) => Left::Asking,
+            Some(State::Fresh) => Left::New,
+            Some(State::Failed) => self
+                .saved_state(session)
+                .map_or(Left::Unsure, |(home, id)| self.falls.left(home, id)),
+            Some(State::Working | State::Done | State::Stopped) => Left::Going,
+            Some(State::Other(_)) | None => Left::Unsure,
+        }
+    }
+
+    fn last_moment(&self, session: &Session) -> Option<LastMoment> {
+        let (home, short_id) = self.saved_state(session)?;
+        LastMoment::read(home, short_id)
+    }
+
+    fn saved_state<'a>(&'a self, session: &'a Session) -> Option<(&'a std::path::Path, &'a str)> {
+        let home = self.host.home.as_deref().map(std::path::Path::new)?;
+        let short_id = session
+            .short_id
+            .as_deref()
+            .filter(|id| crate::agents::is_attach_id(id))?;
+        Some((home, short_id))
     }
 
     async fn without_the_copy(&self, copy: StartedSession) -> Woken {
@@ -566,6 +624,7 @@ impl Sessions {
         &self,
         asked: &str,
         started: StartedSession,
+        before: Option<Option<LastMoment>>,
     ) -> Result<StartedSession, SessionError> {
         let same = asked.starts_with(started.short_id.as_str());
         let mut looks = 0;
@@ -585,17 +644,23 @@ impl Sessions {
                 }
             });
             let why = match opened {
-                Some(session) if session.state == Some(State::Failed) => {
-                    return Err(SessionError::NotBack(
-                        session_errors::marked_failed().to_owned(),
-                    ));
-                }
                 Some(session) if session.is_alive() => {
                     return Ok(StartedSession {
                         session_id: session.session_id,
                         copy: !same,
                         ..started
                     });
+                }
+                Some(session) if session.state == Some(State::Failed) => {
+                    let why = session_errors::marked_failed();
+                    let fell_now = |before: &Option<LastMoment>| {
+                        let now = self.last_moment(&session);
+                        now.is_some_and(|now| now.fell_since(before.as_ref()))
+                    };
+                    if !same || before.as_ref().is_none_or(fell_now) {
+                        return Err(SessionError::NotBack(why.to_owned()));
+                    }
+                    why
                 }
                 Some(_) => session_errors::not_up(),
                 None => session_errors::not_listed(),
@@ -623,11 +688,7 @@ impl Sessions {
     }
 
     pub fn kept_options(&self, session: &Session, instructions: &[String]) -> Option<Vec<String>> {
-        let home = self.host.home.as_deref().map(std::path::Path::new)?;
-        let short_id = session
-            .short_id
-            .as_deref()
-            .filter(|id| crate::agents::is_attach_id(id))?;
+        let (home, short_id) = self.saved_state(session)?;
         kept::read(home, short_id, &session.cwd, instructions)
     }
 

@@ -1,0 +1,17 @@
+[
+  {"name": "it was asking for permission", "left": "asking", "job": {"state": "working", "tempo": "blocked", "needs": "approve Read: /Users/dev/code/side-project/a.txt", "detail": "Reading ~/code/side-project/a.txt"}},
+  {"name": "it had a question, and the time it kept is another", "left": "asking", "job": {"state": "working", "tempo": "idle", "needs": "Qual pasta?"}},
+  {"name": "it was asking, and crashed on its own", "left": "asking", "job": {"state": "crashed", "tempo": "blocked", "needs": "approve Read: a.txt", "detail": "exit 1; respawning"}},
+  {"name": "it was asking, and the file does not say what", "left": "asking", "job": {"state": "working", "tempo": "blocked"}},
+  {"name": "it was in the middle of its turn", "left": "going", "job": {"state": "working", "tempo": "active", "detail": "starting…"}},
+  {"name": "its turn was over", "left": "going", "job": {"state": "working", "tempo": "idle", "detail": "fim"}},
+  {"name": "its turn was over, and nothing is needed", "left": "going", "job": {"state": "working", "tempo": "idle", "needs": ""}},
+  {"name": "nobody had sent it a word", "left": "new", "job": {"state": "working", "tempo": "blocked", "needs": "send a prompt to start"}},
+  {"name": "it crashed on its own, and the question may be lost", "left": "unsure", "job": {"state": "crashed", "tempo": "idle", "detail": "exit 1; respawning"}},
+  {"name": "it had come back without a word, and fell again", "left": "unsure", "job": {"state": "running", "tempo": "idle", "detail": ""}},
+  {"name": "it fell while coming back", "left": "unsure", "job": {"state": "starting", "tempo": "idle", "detail": ""}},
+  {"name": "the service marked it when another one came back, and the question is gone", "left": "unsure", "job": {"state": "failed", "tempo": "idle", "detail": "Qual?"}},
+  {"name": "a time nobody knows", "left": "unsure", "job": {"state": "working", "tempo": "paused"}},
+  {"name": "another shape", "left": "unsure", "job": {"state": "working", "tempo": 3}},
+  {"name": "it says nothing", "left": "unsure", "job": {}}
+]

@@ -19,7 +19,7 @@ enum KeptOptions {
           if (-not (Test-Path -LiteralPath (Join-Path $env:USERPROFILE ".claude\\jobs\\$id\\state.json"))) { [Console]::Out.Write('\(prefix)' + $id + " none`n"); continue }
           try { $j = Get-Content -LiteralPath (Join-Path $env:USERPROFILE ".claude\\jobs\\$id\\state.json") -Raw -Encoding UTF8 | ConvertFrom-Json } catch { continue }
           $o = [ordered]@{ respawnFlags = $j.respawnFlags }
-          foreach ($n in $j.PSObject.Properties) { if ($n.Name -like '*worktree*') { $o[$n.Name] = $n.Value } }
+          foreach ($n in $j.PSObject.Properties) { if ($n.Name -like '*worktree*' -or $n.Name -cin 'state', 'tempo', 'needs', 'detail', 'updatedAt') { $o[$n.Name] = $n.Value } }
           $t = ConvertTo-Json -InputObject $o -Compress -Depth 4
           [Console]::Out.Write('\(prefix)' + $id + ' ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($t)) + "`n")
         }
@@ -168,7 +168,7 @@ extension BackgroundSessions {
         return KeptOptions.hasWorktree(await states(of: [id])[id] ?? .unread, cwd: session.cwd)
     }
 
-    private func states(of ids: [String]) async -> [String: KeptOptions.State] {
+    func states(of ids: [String]) async -> [String: KeptOptions.State] {
         switch device {
         case .mac: return Dictionary(ids.map { ($0, savedHere($0)) }, uniquingKeysWith: { first, _ in first })
         case .windows:

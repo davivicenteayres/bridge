@@ -48,14 +48,18 @@ try {
   Save-State "bbbbbbbb" '{"respawnFlags":["--dangerously-skip-permissions"],"worktreePath":"C:\\x","worktreeBranch":null}'
   Save-State "cccccccc" '{"respawnFlags":[]}'
   Save-State "dddddddd" '{'
-  $said = Invoke-Script $kept "aaaaaaaa,bbbbbbbb,cccccccc,dddddddd,eeeeeeee,../aaaaa"
+  Save-State "ffffffff" '{"state":"working","tempo":"blocked","needs":"approve Read: a.txt","updatedAt":"2027-01-02T05:40:40.636Z","detail":"lendo","output":"never-read","respawnFlags":[]}'
+  $said = Invoke-Script $kept "aaaaaaaa,bbbbbbbb,cccccccc,dddddddd,eeeeeeee,ffffffff,../aaaaa"
   Test-Case "acaba bem mesmo com um arquivo estragado" ($said.Code -eq 0) $said
   Test-Case "as opções chegam inteiras, com acento" ((Get-Kept $said "aaaaaaaa") -ceq "{`"respawnFlags`":[`"--model`",`"haiku`",`"--append-system-prompt`",`"$accent`"]}") (Get-Kept $said "aaaaaaaa")
   Test-Case "uma opção só continua uma lista, e o worktree aparece" ((Get-Kept $said "bbbbbbbb") -ceq '{"respawnFlags":["--dangerously-skip-permissions"],"worktreePath":"C:\\x","worktreeBranch":null}') (Get-Kept $said "bbbbbbbb")
   Test-Case "nenhuma opção continua uma lista vazia" ((Get-Kept $said "cccccccc") -ceq '{"respawnFlags":[]}') (Get-Kept $said "cccccccc")
+  $last = Get-Kept $said "ffffffff"
+  Test-Case "de quem caiu, vem o último momento, e nada mais" (($last -like '*"tempo":"blocked"*') -and ($last -like '*"needs":"approve Read: a.txt"*') -and ($last -like '*"state":"working"*') -and ($last -like '*"detail":"lendo"*') -and ($last -notlike '*never-read*')) $last
+  Test-Case "a hora chega como foi escrita" ($last -like '*"updatedAt":"2027-01-02T05:40:40.636Z"*') $last
   Test-Case "o que não se lê não é dito" ($null -eq (Get-Kept $said "dddddddd")) $said
   Test-Case "sem arquivo, diz que não há" ((Get-Kept $said "eeeeeeee") -ceq "none") $said
-  Test-Case "um id estranho não é procurado, e sobram quatro respostas" ($said.Lines.Count -eq 4) $said
+  Test-Case "um id estranho não é procurado, e sobram cinco respostas" ($said.Lines.Count -eq 5) $said
 
   $commands = Get-Script "WindowsCommands.swift" ('static let script = """' + "`n")
   $repo = Join-Path $home1 "repo"

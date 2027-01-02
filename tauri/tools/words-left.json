@@ -475,6 +475,9 @@
     "Sources/BridgeCore/EloProtocol.swift": ["elo"],
     "Sources/BridgeCore/Erasing.swift": ["KiwiBridge.apagando-"],
     "Sources/BridgeCore/HostDesk.swift": ["\"Bash(make test)\""],
+    "Sources/BridgeCore/KeptOptions.swift": [
+      "$ErrorActionPreference = 'Stop' $ids = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(["
+    ],
     "Sources/BridgeCore/Language.swift": ["pt-BR", "pt_BR"],
     "Sources/BridgeCore/MacCrossingSide+Return.swift": ["refs/kiwibridge/travessia/"],
     "Sources/BridgeCore/NativeCrossingOps+Results.swift": ["pro-mac", "pro-windows"],

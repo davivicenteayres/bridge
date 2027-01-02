@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::fresh::FIRST_NEED;
 use crate::presets::{PresetTools, READ_HOOK};
 
 const ALONE: [&str; 2] = ["--dangerously-skip-permissions", "--strict-mcp-config"];
@@ -14,6 +15,55 @@ struct Job {
     flags: Option<Vec<String>>,
     #[serde(flatten)]
     rest: serde_json::Map<String, Value>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Left {
+    Going,
+    Asking,
+    New,
+    Unsure,
+}
+
+#[derive(Deserialize)]
+pub(super) struct LastMoment {
+    state: Option<String>,
+    tempo: Option<String>,
+    needs: Option<String>,
+    detail: Option<String>,
+    #[serde(rename = "updatedAt")]
+    updated_at: Option<String>,
+}
+
+impl LastMoment {
+    pub(super) fn read(home: &Path, short_id: &str) -> Option<Self> {
+        let text = std::fs::read(state_of(home, short_id)).ok()?;
+        serde_json::from_slice(&text).ok()
+    }
+
+    pub(super) fn left(&self) -> Left {
+        let needs = self.needs.as_deref().map(str::trim).unwrap_or_default();
+        match self.tempo.as_deref() {
+            _ if needs == FIRST_NEED => Left::New,
+            Some("blocked") => Left::Asking,
+            _ if !needs.is_empty() => Left::Asking,
+            Some("active" | "idle") if self.state.as_deref() == Some("working") => Left::Going,
+            _ => Left::Unsure,
+        }
+    }
+
+    pub(super) fn was_marked_after(&self, before: &Self) -> bool {
+        let is_marked = self.state.as_deref() == Some("failed");
+        is_marked && self.detail.is_some() && self.detail == before.detail
+    }
+
+    pub(super) fn fell_since(&self, before: Option<&Self>) -> bool {
+        let is_coming = matches!(self.state.as_deref(), Some("starting" | "running"));
+        let was = before.and_then(|before| before.updated_at.as_ref());
+        let is_new = self.updated_at.is_some() && was.is_some() && was != self.updated_at.as_ref();
+        is_new && !is_coming && !before.is_some_and(|before| self.was_marked_after(before))
+    }
 }
 
 pub(super) fn read(

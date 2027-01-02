@@ -6,8 +6,8 @@ use bridge_core::demo;
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::session_end::{self, Confirmation, EndNotice};
 use bridge_core::sessions::{
-    self, CopyStop, MessageAnswer, MessageOutcome, OpenAsk, OpenOutcome, OpenRequest, PtyAccepter,
-    Session, Sessions, Woken,
+    self, CopyStop, Left, MessageAnswer, MessageOutcome, OpenAsk, OpenOutcome, OpenRequest,
+    PtyAccepter, Session, Sessions, Woken,
 };
 use bridge_core::terminal::{
     self, NewConsole, NoTerminal, OpenTerminals, TerminalAsk, TerminalLauncher,
@@ -17,7 +17,7 @@ use bridge_core::words::opening::{session_errors, session_errors_on_windows};
 use bridge_core::{ClaudeHost, ClaudeModels, CommandRunner, Computer, ProcessRunner};
 use bridge_core::{
     DefaultFolder, DefaultFolderView, FolderChoices, FolderChosen, OpenedFolders, OpenedPresets,
-    ProjectFolders, ProjectFoldersView,
+    ProjectFolders, ProjectFoldersView, needs_a_message,
 };
 use tauri::State;
 
@@ -221,7 +221,7 @@ pub async fn resume_agent(
 ) -> Result<Option<String>, String> {
     refuse_parked(&game, Some(&session_id))?;
     let by_hand = agents.sessions.wake_by_hand(&session_id).await;
-    let was_asking = by_hand.as_ref().is_ok_and(|by_hand| by_hand.was_asking);
+    let left = by_hand.as_ref().map_or(Left::Going, |by_hand| by_hand.left);
     match by_hand.map(|by_hand| by_hand.woken) {
         Ok(Woken::AlreadyRunning(Some(CopyStop {
             short_id,
@@ -234,9 +234,9 @@ pub async fn resume_agent(
             let agent = agents.label_of(&session_id).await.unwrap_or(session_id);
             Ok(Some(session_errors::copy_opened(&agent, &copy.short_id)))
         }
-        Ok(Woken::Back(_)) if was_asking => {
+        Ok(Woken::Back(_)) if matches!(left, Left::Asking | Left::Unsure) => {
             let agent = agents.label_of(&session_id).await.unwrap_or(session_id);
-            Ok(Some(session_errors::back_unasked(&agent)))
+            Ok(needs_a_message(left, &agent))
         }
         Ok(_) => Ok(None),
         Err(error) => Err(error.to_string()),

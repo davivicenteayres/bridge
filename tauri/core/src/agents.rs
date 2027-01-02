@@ -101,11 +101,6 @@ pub struct AgentsView {
     pub problem: Option<String>,
 }
 
-pub fn said_on_resuming(session: &Session) -> Option<String> {
-    let waits_for_the_person = matches!(session.state, Some(State::Blocked | State::Fresh));
-    (!waits_for_the_person).then(|| paused_agents::resume_message().to_owned())
-}
-
 pub fn is_attach_id(id: &str) -> bool {
     id.len() == 8
         && id
@@ -165,10 +160,7 @@ fn line(session: &Session, computer: Computer) -> AgentLine {
         session_id: session.session_id.clone(),
         shown,
         in_terminal,
-        can_resume: !in_terminal
-            && !session.is_alive()
-            && session.session_id.is_some()
-            && shown != Shown::Failed,
+        can_resume: !in_terminal && !session.is_alive() && session.session_id.is_some(),
         end_action: session_end::can_end(session).then(|| session_end::action(session)),
         attach_command: attach_id.and_then(attach_command),
         resume_command: session.session_id.as_deref().and_then(resume_command),
@@ -242,8 +234,7 @@ pub fn view(list: &SessionList) -> AgentsView {
 #[cfg(test)]
 mod tests {
     use super::{
-        AgentRole, AgentsView, Shown, attach_command, mark_parked, resume_command,
-        said_on_resuming, shown, view,
+        AgentRole, AgentsView, Shown, attach_command, mark_parked, resume_command, shown, view,
     };
     use crate::computer::Computer;
     use crate::session_end::EndAction;
@@ -262,20 +253,6 @@ mod tests {
             status: None,
             waiting_for: None,
             started_at_ms: Some(1.0),
-        }
-    }
-
-    #[test]
-    fn an_agent_that_waits_for_the_person_is_resumed_without_a_word() {
-        for (state, speaks) in [
-            (State::Blocked, false),
-            (State::Fresh, false),
-            (State::Working, true),
-            (State::Done, true),
-            (State::Stopped, true),
-        ] {
-            let one = session(Kind::Background, Some(state), None);
-            assert_eq!(said_on_resuming(&one).is_some(), speaks);
         }
     }
 
@@ -355,7 +332,7 @@ mod tests {
         let asleep = view_of(session(Kind::Background, Some(State::Working), None));
         assert!(asleep.background[0].can_resume);
         let failed = view_of(session(Kind::Background, Some(State::Failed), None));
-        assert!(!failed.background[0].can_resume);
+        assert!(failed.background[0].can_resume);
         let terminal = view_of(session(Kind::Interactive, Some(State::Working), Some(9)));
         let line = &terminal.in_terminal[0];
         assert!(!line.can_resume && line.attach_command.is_none());

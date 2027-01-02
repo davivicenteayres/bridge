@@ -13,6 +13,7 @@ struct ParkRunState: Equatable {
         case parked
         case parkedButMayWake
         case resumed
+        case resumedButNeeds(String)
         case problem(String)
     }
 
@@ -48,9 +49,10 @@ struct ParkRunState: Equatable {
 
     mutating func finish() { finished = true }
 
-    mutating func finishResume(failures: [String: String]) {
+    mutating func finishResume(_ back: MacReturn) {
         for i in rows.indices {
-            rows[i].state = failures[rows[i].id].map(RowState.problem) ?? .resumed
+            let id = rows[i].id
+            rows[i].state = back.failures[id].map(RowState.problem) ?? back.needs[id].map(RowState.resumedButNeeds) ?? .resumed
         }
         finished = true
     }
@@ -62,7 +64,7 @@ struct ParkRunState: Equatable {
     var note: String? { kind == .resume || !finished ? nil : MacParker.leftOpenNote(leftOpen) }
 
     var summary: String {
-        let done = rows.filter { [.parked, .parkedButMayWake, .resumed].contains($0.state) }.count
+        let done = rows.filter(\.isDone).count
         let left = rows.filter { if case .problem = $0.state { true } else { false } }.count
         switch kind {
         case .park:
@@ -275,7 +277,7 @@ struct ParkRunPanel: View {
                     icon(row.state).frame(width: 18)
                     Text(row.tab).bold().frame(width: 70, alignment: .leading)
                     Text(row.project).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).frame(width: 150, alignment: .leading)
-                    Text(label(row.state)).scaledFont(.callout).foregroundStyle(row.isProblem ? AnyShapeStyle(.decideText) : AnyShapeStyle(.secondary))
+                    Text(label(row.state)).scaledFont(.callout).foregroundStyle(row.needsThePerson ? AnyShapeStyle(.decideText) : AnyShapeStyle(.secondary))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -289,6 +291,7 @@ struct ParkRunPanel: View {
         case .working: ProgressView().controlSize(.mini)
         case .parked, .parkedButMayWake: Image(systemName: "parkingsign.circle.fill").foregroundStyle(.blue)
         case .resumed: Image(systemName: "checkmark.circle.fill").foregroundStyle(.live)
+        case .resumedButNeeds: Image(systemName: "questionmark.circle.fill").foregroundStyle(.decide)
         case .problem: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.decide)
         }
     }
@@ -300,11 +303,24 @@ struct ParkRunPanel: View {
         case .parked: Words.Parking.parked
         case .parkedButMayWake: Words.Parking.mayWake
         case .resumed: Words.Parking.isBack
+        case .resumedButNeeds(let needed): needed
         case .problem(let why): why
         }
     }
 }
 
 private extension ParkRunState.Row {
-    var isProblem: Bool { if case .problem = state { true } else { false } }
+    var needsThePerson: Bool {
+        switch state {
+        case .problem, .resumedButNeeds: true
+        case .waiting, .working, .parked, .parkedButMayWake, .resumed: false
+        }
+    }
+
+    var isDone: Bool {
+        switch state {
+        case .parked, .parkedButMayWake, .resumed, .resumedButNeeds: true
+        case .waiting, .working, .problem: false
+        }
+    }
 }

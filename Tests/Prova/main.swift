@@ -158,8 +158,8 @@ func turnsOffAndResumes(_ world: World) async throws {
     let kept = try bridge().parked()
     try check(Set(kept.map(\.sessionID)) == Set(both.compactMap(\.sessionID)), "a Bridge que abriu depois não sabe quem parou")
     try check(kept.allSatisfy { $0.options?.contains("--model") == true }, "perderam-se as opções de quem parou")
-    let failures = await bridge().resume()
-    try check(failures.isEmpty, "Retomar falhou: \(failures)")
+    let back = await bridge().resume()
+    try check(back == MacReturn(), "Retomar falhou, ou pediu a pessoa: \(back)")
     try check(!FileManager.default.fileExists(atPath: journal.path), "voltaram todos, e o registro de quem parou ficou")
     for one in both { try await rests(one, "voltar e acabar a resposta") }
     for (one, word) in zip(both, ["KB-QUIETO", "KB-OCUPADO"]) {

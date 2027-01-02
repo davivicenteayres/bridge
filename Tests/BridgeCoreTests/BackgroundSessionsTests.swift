@@ -75,6 +75,7 @@ extension BackgroundSessionsConfig {
     static var lookingOnce: Self {
         var config = Self()
         (config.lookWait, config.seenWithin, config.backWithin) = (.milliseconds(1), .zero, .zero)
+        config.falls = Falls()
         return config
     }
 }
@@ -486,6 +487,159 @@ extension SessionStart {
         #expect(try await Self.wake("blocked", after: Self.asleep(state)).0 == .notBack(.failed("O agente não voltou: \(why).")))
     }
 
+    enum Kept: Codable {
+        case text(String)
+        case number(Int)
+
+        init(from decoder: any Decoder) throws {
+            let value = try decoder.singleValueContainer()
+            if let number = try? value.decode(Int.self) { self = .number(number) } else { self = .text(try value.decode(String.self)) }
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var value = encoder.singleValueContainer()
+            switch self {
+            case .text(let text): try value.encode(text)
+            case .number(let number): try value.encode(number)
+            }
+        }
+    }
+
+    struct Case: Decodable {
+        var name: String
+        var left: LeftAt
+        var job: [String: Kept]
+    }
+
+    static func job(_ state: String, _ tempo: String, at time: String) -> Data {
+        Data(#"{"state":"\#(state)","tempo":"\#(tempo)","updatedAt":"\#(time)"}"#.utf8)
+    }
+
+    static let fell = job("working", "active", at: "2027-01-02T05:40:40.636Z")
+    static let coming = job("starting", "idle", at: "2027-01-02T05:41:18.441Z")
+    static let fellAgain = job("crashed", "idle", at: "2027-01-02T05:41:20.002Z")
+
+    static func argv(_ call: CallRunner.Call, _ device: SessionDevice) -> [String] {
+        if device == .mac { return Array(call.arguments.dropFirst(6)) }
+        guard call.arguments.last == BackgroundSessions.windowsCommand, let job = try? windowsJob(call) else { return [] }
+        return windowsArgv(job.cmdline)
+    }
+
+    static func wakeFallen(
+        _ device: SessionDevice, kept: Data?, after: [String], rewritten: Data? = coming, marked: Data? = nil, before: String = "failed",
+        within: Duration = .seconds(60)
+    ) async throws -> (woken: BackgroundSessions.Woken, sent: [String], looks: Int) {
+        let jobs = FileManager.default.temporaryDirectory.appending(path: "kb-fallen-\(UUID().uuidString)")
+        let state = jobs.appending(path: "4c86d518/state.json")
+        try FileManager.default.createDirectory(at: state.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: jobs) }
+        try kept?.write(to: state)
+        let fell = device == .mac ? asleep(before) : asleep(before).replacing("/private/tmp/work", with: #"C:\\Users\\dev\\code"#)
+        let looks = Mutex(-1)
+        let runner = CallRunner { call in
+            let argv = argv(call, device)
+            if argv.first == "agents" {
+                let look = looks.withLock { look in
+                    defer { if look >= 0 { look += 1 } }
+                    return look
+                }
+                return Sample.list(look < 0 ? fell : after[min(look, after.count - 1)])
+            }
+            if argv.first == "--resume" {
+                looks.withLock { $0 = 0 }
+                try? rewritten?.write(to: state)
+                return CommandResult(exitCode: 0, stdout: "backgrounded · 4c86d518\n")
+            }
+            let saved = (try? Data(contentsOf: state))?.base64EncodedString() ?? "none"
+            return CommandResult(exitCode: 0, stdout: "\(KeptOptions.prefix)4c86d518 \(saved)\n")
+        }
+        var config = BackgroundSessionsConfig.lookingOnce
+        config.macJobs = jobs
+        config.backWithin = within
+        let session = try #require(BackgroundSessions.parseList("[\(fell)]")?.first)
+        #expect(session.canResume)
+        let sessions = BackgroundSessions(device: device, config: config, runner: runner)
+        if let marked {
+            _ = await sessions.list()
+            try marked.write(to: state)
+        }
+        let woken = await BackgroundSessions(device: device, config: config, runner: runner).wake(session)
+        let sent = runner.recorded.compactMap { call -> [String]? in
+            let argv = argv(call, device)
+            return argv.first == "--resume" ? argv : nil
+        }
+        #expect(sent.count == 1)
+        return (woken, sent.first ?? [], looks.withLock { $0 })
+    }
+
+    @Test(arguments: [SessionDevice.mac, .windows])
+    func whoeverFellComesBackWithoutAWordUnlessItSurelyWasNotAsking(device: SessionDevice) async throws {
+        let place = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../shared/fallen-agents.json")
+        let file = try Data(contentsOf: place)
+        let cases = try JSONDecoder().decode([Case].self, from: file)
+        #expect(!cases.isEmpty)
+        var all: [(String, LeftAt, Data?)] = [("no file", .unsure, nil), ("broken", .unsure, Data(#"{"tempo":"#.utf8))]
+        for one in cases { all.append((one.name, one.left, try JSONEncoder().encode(one.job))) }
+        for (name, left, job) in all {
+            let found = try await Self.wakeFallen(device, kept: job, after: [Sample.winIdle])
+            let expected: BackgroundSessions.Woken =
+                switch left {
+                case .asking: .backUnasked
+                case .unsure: .backUnsure
+                case .going, .new: .back
+                }
+            #expect(found.woken == expected, "\(name)")
+            #expect(found.sent.count == (left == .going ? 4 : 3), "\(name)")
+        }
+    }
+
+    static func moment(_ state: String, _ tempo: String, _ detail: String, needs: String = "", at time: String = "07:33:57") -> Data {
+        Data(#"{"state":"\#(state)","tempo":"\#(tempo)","needs":"\#(needs)","detail":"\#(detail)","updatedAt":"2027-01-02T\#(time).696Z"}"#.utf8)
+    }
+
+    static let asked = moment("working", "blocked", "Qual?", needs: "answer: Qual?")
+    static let worked = moment("working", "active", "Lendo")
+
+    @Test(arguments: [SessionDevice.mac, .windows])
+    func whatTheServiceErasesWhenAnotherComesBackWasReadBefore(device: SessionDevice) async throws {
+        let cases: [(kept: Data?, then: Data, woken: BackgroundSessions.Woken)] = [
+            (Self.asked, Self.moment("failed", "idle", "Qual?"), .backUnasked),
+            (Self.worked, Self.moment("failed", "idle", "Lendo"), .back),
+            (Self.worked, Self.moment("failed", "idle", "Outra coisa"), .backUnsure),
+            (Self.worked, Self.asked, .backUnasked),
+            (nil, Self.moment("failed", "idle", "Lendo"), .backUnsure),
+        ]
+        for one in cases {
+            let found = try await Self.wakeFallen(device, kept: one.kept, after: [Sample.winIdle], marked: one.then)
+            #expect(found.woken == one.woken, "\(String(decoding: one.then, as: UTF8.self))")
+        }
+    }
+
+    @Test(arguments: [fell, nil] as [Data?], [coming, nil] as [Data?])
+    func theFallFromBeforeIsNotTakenForANewOne(kept: Data?, rewritten: Data?) async throws {
+        let old = Self.asleep("failed")
+        let found = try await Self.wakeFallen(.mac, kept: kept, after: [old, old, Sample.winIdle], rewritten: rewritten)
+        #expect(found.woken == (kept == nil ? .backUnsure : .back) && found.looks == 3)
+    }
+
+    @Test(arguments: ["failed", "done"])
+    func whoeverHasAProcessCameBackEvenIfTheServiceMarkedItAsFallen(before: String) async throws {
+        let old = Self.asleep("failed")
+        let alive = Sample.winIdle.replacing(#""state":"done""#, with: #""state":"failed""#)
+        let marked = Self.moment("failed", "idle", "Lendo", at: "07:34:05")
+        let found = try await Self.wakeFallen(.mac, kept: Self.worked, after: [old, old, alive], rewritten: marked, before: before)
+        #expect(found.woken == .back && found.looks == 3)
+    }
+
+    @Test func whoeverFallsAgainDidNotComeBackAndNobodyKeepsTrying() async throws {
+        let old = Self.asleep("failed")
+        let notBack = BackgroundSessions.Woken.notBack(.failed("O agente não voltou: o Claude Code marcou o agente como falha."))
+        let atOnce = try await Self.wakeFallen(.mac, kept: Self.fell, after: [old, Sample.winIdle], rewritten: Self.fellAgain)
+        #expect(atOnce.woken == notBack && atOnce.looks == 1)
+        let never = try await Self.wakeFallen(.mac, kept: Self.fell, after: [old], within: .milliseconds(300))
+        #expect(never.woken == notBack && never.looks > 1)
+    }
+
     @Test func aCopyIsStoppedOnlyWhenTheAgentIsRunning() async throws {
         let said = "backgrounded · c9f0f45b"
         let both = try await Self.wake("blocked", after: Sample.winIdle, Self.copy, says: said)
@@ -520,13 +674,12 @@ extension SessionStart {
         }
         let request = SessionResume(sessionID: sid, message: "Volte ao trabalho.", options: ["--model", "claude-opus-5-5"], name: "side-project-rev")
         let resumed = await bg.resume(request)
-        #expect(
-            resumed
-                == .success(
-                    StartedSession(
-                        shortID: "4c86d518", name: "side-project-rev", note: "woke session 4c86d518 with its saved options (--name, --model).",
-                        sessionID: sid)))
+        var expected = StartedSession(
+            shortID: "4c86d518", name: "side-project-rev", note: "woke session 4c86d518 with its saved options (--name, --model).", sessionID: sid)
+        expected.fallen = Fallen()
+        #expect(resumed == .success(expected))
         #expect((try? resumed.get())?.isCopy == false)
+        #expect(runner.recorded.count == 2)
         let job = try windowsJob(runner.recorded[1])
         #expect(job.dir == #"C:\Users\dev\code\side-project"#)
         #expect(windowsArgv(job.cmdline) == ["--resume", sid, "--bg", "Volte ao trabalho."])

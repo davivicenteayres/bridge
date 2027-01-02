@@ -116,7 +116,8 @@ struct ModeRun: Sendable {
                     emit(.output(.resumeSessions, Words.ModeRun.already(agent: label)))
                     back.append(session)
                 }
-            case .success:
+            case .success(let started):
+                started.left.needsAMessage(label).map { problems.append($0) }
                 if session.lostOptions(among: listed) { problems.append("\(label) \(ParkedSession.withoutOptions)") }
                 emit(.output(.resumeSessions, Words.ModeRun.resumed(agent: label)))
                 back.append(session)

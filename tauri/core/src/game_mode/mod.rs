@@ -1,4 +1,5 @@
 use crate::words::asking::{asks, windows_run};
+use crate::words::opening::session_errors;
 use crate::words::pausing::{mode_run, mode_step};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,7 +15,7 @@ use crate::sessions::checks::{
     first_line, folder_problem, is_valid_session_id, is_valid_short_id, kept_name_problem,
 };
 use crate::sessions::{
-    CopyStop, Kind, Session, SessionError, SessionResume, Sessions, State, Woken,
+    CopyStop, Kind, Left, Session, SessionError, SessionResume, Sessions, State, Woken,
 };
 use crate::stamp::Stamp;
 
@@ -275,6 +276,14 @@ fn is_open(session: &Session) -> bool {
     session.kind == Kind::Background
         && session.session_id.is_some()
         && !matches!(session.state, Some(State::Failed | State::Stopped))
+}
+
+pub fn needs_a_message(left: Left, agent: &str) -> Option<String> {
+    match left {
+        Left::Asking => Some(session_errors::back_unasked(agent)),
+        Left::Unsure => Some(session_errors::back_unsure(agent)),
+        Left::Going | Left::New => None,
+    }
 }
 
 fn name_of(session: &Session) -> String {
@@ -640,7 +649,9 @@ impl GameMode {
                     .clone()
                     .filter(|name| kept_name_problem(name).is_none()),
             };
-            match self.sessions.wake(&request).await {
+            let woken = self.sessions.wake_parked(&request).await;
+            let left_at = woken.as_ref().map_or(Left::Going, |woken| woken.left);
+            match woken.map(|woken| woken.woken) {
                 Ok(Woken::AlreadyRunning(copy)) => {
                     let about = match copy {
                         None => String::new(),
@@ -667,6 +678,7 @@ impl GameMode {
                     if session.options.is_none() && !was_listed {
                         problems.push(windows_run::without_options(session.label()));
                     }
+                    problems.extend(needs_a_message(left_at, session.label()));
                     emit(ModeEvent::Output {
                         step: ModeStep::ResumeSessions,
                         text: mode_run::resumed(session.label()),

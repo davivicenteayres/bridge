@@ -275,9 +275,9 @@ final class AppModel {
         }
         parkRun = run
         Task {
-            let failures = await service.resumeMac()
-            parkRun?.finishResume(failures: failures)
-            if let problem = failures[""] { parkedProblem = problem }
+            let back = await service.resumeMac()
+            parkRun?.finishResume(back)
+            if let problem = back.failures[""] { parkedProblem = problem }
             await refreshMacAgents()
             try? await Task.sleep(for: .seconds(3))
             await refreshMacAgents()
@@ -346,6 +346,7 @@ final class AppModel {
         switch woken {
         case .back: Words.Frame.resumed(agent: agent, computer: computer.name)
         case .backUnasked: Words.SessionErrors.backUnasked(agent: agent)
+        case .backUnsure: Words.SessionErrors.backUnsure(agent: agent)
         case .copied(let copy): Words.SessionErrors.copyOpened(agent: agent, id: copy)
         case .notBack(let error): error.description
         }

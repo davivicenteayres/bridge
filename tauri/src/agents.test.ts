@@ -119,6 +119,18 @@ test("what was said of an agent not yet running goes away when the list shows it
   expect(stillTrue({ text: "x", problem: false }, running)).not.toBeNull();
 });
 
+test("the state says whether it is running, even when the list gives no hour", () => {
+  for (const shown of ["ready", "working", "waiting", "needsYou", "stopped"] as const) {
+    expect(stillTrue(waits("notYet"), seenAs({ shown, runningSinceMs: null }))).toBeNull();
+  }
+  for (const shown of ["leftWaiting", "asleep", "failed", "unknown"] as const) {
+    const note = waits("notYet");
+    expect(stillTrue(note, seenAs({ shown, runningSinceMs: null }))).toEqual(note);
+  }
+  const marked = seenAs({ shown: "failed", runningSinceMs: 5 });
+  expect(stillTrue(waits("failed"), marked)).toBeNull();
+});
+
 test("a list that could not be read takes back nothing that was said", () => {
   const unread: AgentsView = { ...seenAs({}), background: [], problem: "sem daemon" };
   for (const seen of ["notYet", "failed", "unseen"] as const) {
