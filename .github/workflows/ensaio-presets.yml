@@ -31,13 +31,6 @@ jobs:
           path: tauri/target/fake
           run-id: 53271191949
           github-token: ${{ github.token }}
-      - name: cinco vezes
+      - name: quarenta vezes
         shell: pwsh
-        run: |
-          $fell = 0
-          foreach ($n in 1..5) {
-            try { ./scripts/${{ matrix.which }}.ps1 -App tauri/target/release/bridge.exe -Fake tauri/target/fake/fake-claude.exe -Shots tauri/target/buttons; "VEZ ${n}: passou" }
-            catch { $fell++; "VEZ ${n}: caiu: $_" }
-          }
-          "TOTAL ${{ matrix.which }}: caiu $fell de 5"
-          if ($fell -gt 0) { exit 1 }
+        run: ./scripts/${{ matrix.which }}.ps1 -App tauri/target/release/bridge.exe -Fake tauri/target/fake/fake-claude.exe -Shots tauri/target/buttons
