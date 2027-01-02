@@ -14,6 +14,7 @@ export const shownValues = [
   "working",
   "waiting",
   "needsYou",
+  "leftWaiting",
   "asleep",
   "stopped",
   "failed",
@@ -21,6 +22,10 @@ export const shownValues = [
 ] as const;
 
 export type Shown = (typeof shownValues)[number];
+
+export const upValues = ["running", "notYet", "failed", "unseen"] as const;
+
+export type Up = (typeof upValues)[number];
 
 export type EndAction = "stop" | "remove";
 
@@ -181,7 +186,29 @@ export function parseAgents(value: unknown): AgentsView | null {
 
 export type Confirmation = { title: string; action: string; message: string };
 
-export type Note = { text: string; problem: boolean };
+export type Note = {
+  text: string;
+  problem: boolean;
+  waits?: { shortId: string; seen: Up; stays: string | null };
+};
+
+export function stillTrue(note: Note | null, view: AgentsView): Note | null {
+  if (!note?.waits || view.problem !== null) return note;
+  const { shortId, seen, stays } = note.waits;
+  const after = stays === null ? null : { text: stays, problem: false };
+  const line = view.background.find((one) => one.shortId === shortId);
+  if (!line) return seen === "unseen" ? note : after;
+  const isUp = line.runningSinceMs !== null || ["waiting", "stopped"].includes(line.shown);
+  return isUp ? after : note;
+}
+
+export function resumedNote(answer: unknown): Note {
+  if (answer === null) return { text: windowsAgentList.resumed(), problem: false };
+  return {
+    text: typeof answer === "string" ? answer : windowsAgentList.strangeCore(),
+    problem: true,
+  };
+}
 
 export type Asking = { line: AgentLine; confirmation: Confirmation };
 
@@ -210,6 +237,7 @@ export function moodOf(shown: Shown): Mood {
     case "needsYou":
       return "needsYou";
     case "ready":
+    case "leftWaiting":
     case "asleep":
     case "stopped":
     case "failed":
@@ -223,6 +251,7 @@ export function shownWords(shown: Shown): string {
 }
 
 export function shownHint(shown: Shown): string | undefined {
+  if (shown === "leftWaiting") return agentStates.leftWaitingHint();
   return shown === "ready" ? agentStates.readyHint() : undefined;
 }
 
@@ -231,6 +260,7 @@ export function shownTint(shown: Shown): "green" | "orange" | "red" | "gray" {
     case "working":
       return "green";
     case "needsYou":
+    case "leftWaiting":
       return "orange";
     case "failed":
       return "red";
@@ -314,6 +344,7 @@ export function useAgents(
       const now = Date.now();
       if (!changed.current(lookKey(answer, now))) return;
       const view = parseAgents(answer);
+      if (view) setNotice((note) => stillTrue(note, view));
       setAgents(
         view
           ? { state: "seen", view, now }
@@ -359,8 +390,7 @@ export function useAgents(
     resume: (line) => {
       if (line.sessionId)
         void act(line, async () => {
-          await invoke("resume_agent", { sessionId: line.sessionId });
-          return { text: windowsAgentList.resumed(), problem: false };
+          return resumedNote(await invoke("resume_agent", { sessionId: line.sessionId }));
         });
     },
     terminal: (line) => {

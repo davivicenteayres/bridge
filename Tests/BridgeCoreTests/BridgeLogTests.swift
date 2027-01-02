@@ -29,7 +29,7 @@ private func contents(_ folder: URL) -> String {
         }
         let runner = LoggedRunner(fake, log: log)
 
-        var config = BackgroundSessionsConfig()
+        var config = BackgroundSessionsConfig.lookingOnce
         config.macClaudePath = "/opt/claude"
         for device in [SessionDevice.mac, .windows] {
             let sessions = BackgroundSessions(device: device, config: config, runner: runner)
@@ -57,7 +57,7 @@ private func contents(_ folder: URL) -> String {
     @Test func aClaudeErrorThatRepeatsTheMessageNeverReachesTheFile() async throws {
         let (log, folder) = try tempLog()
         let work = FileManager.default.temporaryDirectory
-        var config = BackgroundSessionsConfig()
+        var config = BackgroundSessionsConfig.lookingOnce
         config.macClaudePath = "/opt/claude"
         for said in ["error: unknown command 'segredo marcado da rodada'", "error: 'segredo marc…'"] {
             let runner = LoggedRunner(CallRunner { _ in CommandResult(exitCode: 1, stderr: said) }, log: log)
@@ -77,7 +77,7 @@ private func contents(_ folder: URL) -> String {
 
     @Test(arguments: ["é 1234", "oi 1234\nresto", "1234"]) func aShortMessageAlsoStaysOut(message: String) async throws {
         let (log, folder) = try tempLog()
-        var config = BackgroundSessionsConfig()
+        var config = BackgroundSessionsConfig.lookingOnce
         config.macClaudePath = "/opt/claude"
         let said = CommandResult(exitCode: 1, stderr: "error: bad '\(message.split(separator: "\n")[0])'")
         let runner = LoggedRunner(CallRunner { _ in said }, log: log)

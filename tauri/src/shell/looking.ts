@@ -58,3 +58,12 @@ export function lookWhileShown(
     hide();
   };
 }
+
+export function atMost(times: number, look: () => void): () => void {
+  let left = times;
+  return () => {
+    if (left === 0) return;
+    left -= 1;
+    look();
+  };
+}

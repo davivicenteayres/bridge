@@ -1,0 +1,50 @@
+name: day
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: O número de uma corrida do ci com o instalador do Windows e o claude imitado
+        type: string
+        required: true
+      minutes:
+        description: Quantos minutos dura o dia, até 330
+        type: string
+        default: '300'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: day / a team of agents on Windows
+    runs-on: windows-latest
+    timeout-minutes: 355
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: the installer and the imitated claude of that run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM_RUN: ${{ inputs.run }}
+        run: |
+          gh run download "$FROM_RUN" -R "$GITHUB_REPOSITORY" -p 'tauri-windows-installer-*' -D tauri/target/installer
+          gh run download "$FROM_RUN" -R "$GITHUB_REPOSITORY" -p 'fake-claude-windows-*' -D tauri/target/fake
+      - name: open, work, stop and come back, for hours, and lose nobody
+        shell: pwsh
+        env:
+          MINUTES: ${{ inputs.minutes }}
+        run: |
+          $fake = @(Get-ChildItem tauri/target/fake -Recurse -Filter fake-claude.exe)[0].FullName
+          ./scripts/day-windows.ps1 -Claude $fake -Shots tauri/target/day -Minutes ([int]$env:MINUTES)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: day-windows
+          path: tauri/target/day
+          if-no-files-found: ignore
+          retention-days: 7

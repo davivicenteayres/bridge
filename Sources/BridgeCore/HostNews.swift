@@ -151,7 +151,7 @@ public enum HostAgentKind: String, Sendable, Codable {
 
 public struct HostAgentList: Sendable, Equatable, Decodable {
     public enum Shown: String, Sendable, Decodable {
-        case ready, working, waiting, needsYou, asleep, stopped, failed, unknown
+        case ready, working, waiting, needsYou, leftWaiting, asleep, stopped, failed, unknown
     }
 
     public struct Agent: Sendable, Equatable, Decodable {
@@ -221,6 +221,24 @@ public enum HostOutcome: Sendable, Equatable, Decodable {
     public struct Opened: Sendable, Equatable, Decodable {
         public let name: String
         public let withoutReading: Bool
+        public let seen: StartedSession.Seen
+
+        init(name: String, withoutReading: Bool, seen: StartedSession.Seen = .running) {
+            self.name = name
+            self.withoutReading = withoutReading
+            self.seen = seen
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case name, withoutReading, seen
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let keys = try decoder.container(keyedBy: CodingKeys.self)
+            name = try keys.decode(String.self, forKey: .name)
+            withoutReading = try keys.decode(Bool.self, forKey: .withoutReading)
+            seen = try keys.decodeIfPresent(StartedSession.Seen.self, forKey: .seen) ?? .running
+        }
     }
 
     public enum Said: String, Sendable, Decodable {

@@ -513,6 +513,7 @@ pub fn wants_demo_failed<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) 
 
 pub const DEMO_READY_FLAG: &str = "--demo-ready";
 pub const DEMO_NAMES_FLAG: &str = "--demo-names";
+pub const DEMO_LEFT_FLAG: &str = "--demo-left";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DemoTale {
@@ -520,6 +521,7 @@ pub enum DemoTale {
     Failed,
     Ready,
     Names,
+    Left,
 }
 
 pub fn demo_tale<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> DemoTale {
@@ -531,6 +533,8 @@ pub fn demo_tale<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> DemoT
         DemoTale::Ready
     } else if wants_demo(words.iter().map(AsRef::as_ref)) && has(DEMO_NAMES_FLAG) {
         DemoTale::Names
+    } else if wants_demo(words.iter().map(AsRef::as_ref)) && has(DEMO_LEFT_FLAG) {
+        DemoTale::Left
     } else {
         DemoTale::Usual
     }
@@ -542,6 +546,7 @@ pub fn demo_runner(computer: Computer, count: usize, tale: DemoTale) -> Arc<dyn 
         DemoTale::Usual | DemoTale::Ready => runner,
         DemoTale::Failed => runner.with_failed(),
         DemoTale::Names => runner.with_alike_names(),
+        DemoTale::Left => runner.with_left(),
     })
 }
 
@@ -690,7 +695,8 @@ fn shown_on_mac(session: &StorySession) -> &str {
         "working" if alive => "working",
         "blocked" if alive => "needsYou",
         "done" if alive => "waiting",
-        "working" | "blocked" | "done" => "asleep",
+        "blocked" => "leftWaiting",
+        "working" | "done" => "asleep",
         _ => "unknown",
     }
 }
@@ -920,6 +926,24 @@ impl DemoRunner {
             .unwrap_or_else(PoisonError::into_inner);
         for session in sessions.iter_mut().filter(|session| session.pid.is_none()) {
             "failed".clone_into(&mut session.state);
+        }
+        Self {
+            computer: self.computer,
+            sessions: Mutex::new(sessions),
+        }
+    }
+
+    #[must_use]
+    pub fn with_left(self) -> Self {
+        let mut sessions = self
+            .sessions
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner);
+        for session in sessions
+            .iter_mut()
+            .filter(|session| session.state == "blocked")
+        {
+            session.pid = None;
         }
         Self {
             computer: self.computer,
@@ -1629,14 +1653,20 @@ mod tests {
         assert!(wants_demo_failed(["bridge", "--demo", "--demo-failed"]));
         assert!(!wants_demo_failed(["bridge", "--demo-failed"]));
         assert!(!wants_demo_failed(["bridge", "--demo"]));
-        for (tale, third) in [
-            (DemoTale::Usual, Shown::Asleep),
-            (DemoTale::Failed, Shown::Failed),
+        assert_eq!(
+            demo_tale(["bridge", "--demo", "--demo-left"]),
+            DemoTale::Left
+        );
+        assert_eq!(demo_tale(["bridge", "--demo-left"]), DemoTale::Usual);
+        for (tale, second, third) in [
+            (DemoTale::Usual, Shown::NeedsYou, Shown::Asleep),
+            (DemoTale::Failed, Shown::NeedsYou, Shown::Failed),
+            (DemoTale::Left, Shown::LeftWaiting, Shown::Asleep),
         ] {
             let runner = demo_runner(Computer::Windows, DEMO_SESSIONS_DEFAULT, tale);
             let shown = view(&demo_sessions(Computer::Windows, runner).list().await);
             let states: Vec<Shown> = shown.background.iter().map(|line| line.shown).collect();
-            assert_eq!(states, [Shown::Working, Shown::NeedsYou, third]);
+            assert_eq!(states, [Shown::Working, second, third]);
         }
     }
 

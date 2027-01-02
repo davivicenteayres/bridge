@@ -300,8 +300,8 @@ export const moving = {
       : "The agents can't move now. They pick up where they left off when Windows comes back.",
   bringHelp: (): string =>
     now() === "pt"
-      ? "Pede o Touch ID uma vez, traz esses agentes pro Mac, um de cada vez, e libera o Windows se todos chegarem"
-      : "Asks for Touch ID once, moves these agents to your Mac one at a time, and pauses all on Windows if they all arrive",
+      ? "Pede a confirmação uma vez, traz esses agentes pro Mac, um de cada vez, e libera o Windows se todos chegarem"
+      : "Asks you to confirm on your Mac once, moves these agents to your Mac one at a time, and pauses all on Windows if they all arrive",
   sendHelp: (): string =>
     now() === "pt"
       ? "Põe o Windows de volta ao trabalho, se ele estiver livre, e devolve esses agentes pra lá, um de cada vez"

@@ -75,7 +75,11 @@ struct ModeRun: Sendable {
     let bridge: WindowsBridge
     let emit: @Sendable (ModeEvent) -> Void
     var config: BridgeConfig { bridge.config }
-    var sessions: BackgroundSessions { BackgroundSessions(device: .windows, bridge: config, runner: bridge.runner) }
+    var sessions: BackgroundSessions {
+        var claude = BackgroundSessionsConfig()
+        claude.backWithin = config.backWithin
+        return BackgroundSessions(device: .windows, config: claude, bridge: config, runner: bridge.runner)
+    }
 
     static var cancelled: String { Words.ModeRun.canceled }
     static var resumeOpening: String { Words.ModeRun.isBack }
@@ -103,7 +107,7 @@ struct ModeRun: Sendable {
                 continue
             }
             let label = Self.label(session)
-            switch await sessions.resume(session.resume(after: Self.resumeOpening)) {
+            switch await sessions.back(session.resume(after: Self.resumeOpening)) {
             case .success(let started) where started.isCopy:
                 if let error = await sessions.stop(started.shortID) {
                     problems.append("\(label): \(started.copyNotStopped(error))")

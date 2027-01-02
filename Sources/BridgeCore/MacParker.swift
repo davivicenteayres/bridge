@@ -210,7 +210,7 @@ public struct MacParker: Sendable {
         var left: [ParkedSession] = []
         let listed = await sessions.list().sessions
         for session in journal.sessions {
-            switch await sessions.resume(session.resume(after: Self.resumeOpening)) {
+            switch await sessions.back(session.resume(after: Self.resumeOpening)) {
             case .success(let started) where started.isCopy:
                 if let error = await sessions.stop(started.shortID) {
                     failures[session.sessionID] = started.copyNotStopped(error)

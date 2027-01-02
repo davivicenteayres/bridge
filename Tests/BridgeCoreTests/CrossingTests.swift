@@ -385,7 +385,11 @@ func liveOps(_ runner: ScriptedCommands, home: String) -> MacCrossingSide {
     @Test func onlyOneThatIsAliveKeepsTheMacAwake() {
         var came = mac("7f3c2a10", conversation: crossingAgent.sessionID)
         let records = [arrived(handle: "7f3c2a10")]
+        #expect(came.runningSeconds == nil)
+        #expect(CrossingRecord.guests([came], arrived: records) == 1)
+        came.pid = 0
         #expect(CrossingRecord.guests([came], arrived: records) == 0)
+        came.pid = 3101
         came.runningSeconds = 12
         #expect(CrossingRecord.guests([came], arrived: records) == 1)
         #expect(CrossingRecord.guests(nil, arrived: records) == nil)

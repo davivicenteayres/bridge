@@ -36,6 +36,7 @@ mod roles;
 pub mod session_end;
 pub mod sessions;
 mod settings;
+pub mod sheets;
 mod stamp;
 pub mod terminal;
 pub mod terminal_window;

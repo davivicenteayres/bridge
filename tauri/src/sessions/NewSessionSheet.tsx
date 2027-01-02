@@ -16,6 +16,7 @@ import {
   useNewSession,
   type Sheet,
   type SheetActions,
+  type Started,
 } from "./newSession.ts";
 
 function Field({ title, children }: { title: string; children: ReactNode }) {
@@ -192,7 +193,7 @@ export function NewSessionDialog({
   onCancel,
 }: {
   computer: Computer;
-  onOpened: (name: string, note: string | null) => void;
+  onOpened: (opened: Started) => void;
   onCancel: () => void;
 }) {
   const { sheet, actions } = useNewSession(onOpened);

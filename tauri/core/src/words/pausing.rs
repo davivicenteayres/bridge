@@ -1439,6 +1439,17 @@ pub mod frame {
         }
     }
     #[must_use]
+    pub fn resumed(agent: &str, computer: &str) -> String {
+        match language::now() {
+            Language::Pt => {
+                format!("O agente {agent} voltou a rodar no {computer}, na mesma conversa.")
+            }
+            Language::En => {
+                format!("Agent {agent} is running again on {computer}, in the same conversation.")
+            }
+        }
+    }
+    #[must_use]
     pub fn demo_nothing() -> &'static str {
         match language::now() {
             Language::Pt => "Na demonstração nada abre.",

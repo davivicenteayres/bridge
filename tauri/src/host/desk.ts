@@ -340,7 +340,7 @@ export function demoDesk(
       case "sendAway":
         return { moved: shows === "box" ? { stayed: "boxFailed" } : { arrived: "awake" } };
       case "open":
-        return { opened: { name: request.opening.name, withoutReading: false } };
+        return { opened: { name: request.opening.name, withoutReading: false, seen: "running" } };
       case "say":
         return { said: "delivered" };
       case "code":

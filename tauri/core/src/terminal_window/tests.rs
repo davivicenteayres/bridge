@@ -142,7 +142,7 @@ fn session(id: &str, kind: Kind, pid: Option<i64>) -> Session {
         pid,
         status: None,
         waiting_for: None,
-        started_at_ms: 1.0,
+        started_at_ms: Some(1.0),
     }
 }
 

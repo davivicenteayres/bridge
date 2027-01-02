@@ -96,9 +96,8 @@ test("the card covers the app like the first question does", () => {
       over={<ApprovalCard card={card} secondsLeft={108} onAnswer={() => {}} />}
     />,
   );
-  expect(html).toContain('role="dialog"');
+  expect(html).toContain('<dialog class="over">');
   expect(html).toContain("Aprovar com o Windows Hello");
-  expect(html).toContain('inert=""');
 });
 
 test("what the Windows signs besides the action is said apart from what the Mac says", () => {

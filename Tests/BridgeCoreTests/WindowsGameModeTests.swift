@@ -52,6 +52,7 @@ final class WindowsSim: CommandRunner {
         var log: [String] = []
         var kiwi = CommandResult(exitCode: 0)
         var failResume: Set<String> = []
+        var fallsAfterResume: Set<String> = []
         var wakesBeforeResume: Set<String> = []
         var failBind = false
         var failDaemonStop = false
@@ -188,7 +189,7 @@ final class WindowsSim: CommandRunner {
                     exitCode: 0,
                     stdout: "note: session \(original.shortID) \(why) started a copy as \(copy.shortID).\nbackgrounded · \(copy.shortID) · \(copy.name)\n")
             }
-            s.sessions[i].alive = true
+            s.sessions[i].alive = !s.fallsAfterResume.contains(original.shortID)
             s.sessions[i].busyPolls = 0
             return CommandResult(
                 exitCode: 0,
@@ -590,6 +591,15 @@ func position(_ log: [String], _ prefix: String) -> Int {
         guard case .warning(let why)? = finalStates(events)[.resumeSessions] else { Issue.record("should warn"); return }
         #expect(why.contains("web-server-b2"))
         #expect(events.last == .finished(ok: false, message: "1 agente(s) não voltaram; ficam guardados pra tentar de novo"))
+        #expect(try store.load()?.sessions.map(\.name) == ["web-server-b2"])
+    }
+
+    @Test func whoHasNoProcessAfterResumingDidNotComeBack() async throws {
+        let (sim, store) = try parkedSim()
+        sim.set { $0.fallsAfterResume = ["ee55ff66"] }
+        let events = await collect(sim.bridge(store: store) { $0.backWithin = .zero }.switchMode(to: .code))
+        guard case .warning(let why)? = finalStates(events)[.resumeSessions] else { Issue.record("should warn"); return }
+        #expect(why.contains("web-server-b2") && why.contains("não ficou de pé"))
         #expect(try store.load()?.sessions.map(\.name) == ["web-server-b2"])
     }
 

@@ -67,6 +67,12 @@ import Testing
         #expect(ready.mac == story.mac)
     }
 
+    @Test func theLeftFlagTakesTheProcessOfWhoWaitsForThePerson() {
+        let left = story.told(by: ["KiwiBridge", "--demo", "--demo-left"])
+        #expect(left.sessions(on: .windows, now: now).map(\.shown) == [.working, .leftWaiting, .asleep, .waiting])
+        #expect(left.mac == story.mac)
+    }
+
     @Test func theNamesFlagGivesTheWindowsAgentsNamesThatOnlyDifferAtTheEnd() {
         let alike = story.told(by: ["KiwiBridge", "--demo", "--demo-names"])
         #expect(alike.agents(on: .windows, now: now).map(\.name) == ["1", "2", "5"].map { "loja-de-bicicletas-painel-novo-b" + $0 })

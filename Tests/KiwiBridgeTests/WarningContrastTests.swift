@@ -28,6 +28,32 @@ struct WarningContrastTests {
         return light(Double(color.red), Double(color.green), Double(color.blue))
     }
 
+    private func seen(_ name: Tone.Name, _ palette: Palette, _ scheme: ColorScheme) -> ThemeRGBA {
+        var environment = EnvironmentValues()
+        environment.colorScheme = scheme
+        environment.palette = palette
+        let color = Tone(name: name).resolve(in: environment).resolve(in: environment)
+        return ThemeRGBA(red: Double(color.red), green: Double(color.green), blue: Double(color.blue), alpha: 1)
+    }
+
+    @Test("Os selos verdes, laranjas e vermelhos: 4,5:1 no visual da Bridge e em cada tema")
+    func everyBadgeIsReadable() {
+        let file = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "Resources/\(ThemeBook.fileName).json")
+        let pairs: [(Tone.Name, Tone.Name)] = [(.liveText, .live), (.decideText, .decide), (.alertText, .alert)]
+        let plain = [(ColorScheme.light, 1.0), (.dark, 0.165)].map { (Palette(), $0.0, ThemeRGBA(red: $0.1, green: $0.1, blue: $0.1, alpha: 1)) }
+        let themed = ThemeBook.load(file).themes.compactMap(ThemeTones.init)
+            .map { (Palette(tones: $0), $0.side == .dark ? ColorScheme.dark : .light, $0.card) }
+        #expect(themed.count > 3)
+        for (palette, scheme, card) in plain + themed {
+            for (text, tint) in pairs {
+                let word = seen(text, palette, scheme)
+                let found = contrast(light(word.red, word.green, word.blue), light(card, tinted: seen(tint, palette, scheme), 0.15))
+                #expect((found * 100).rounded() >= 450, "\(text) \(scheme) \(card) \(found)")
+            }
+        }
+    }
+
     @Test("4,5:1 no fundo de cada tema e nas folhas do sistema")
     func everyThemeIsReadable() {
         let file = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

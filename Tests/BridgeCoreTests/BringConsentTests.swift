@@ -53,7 +53,7 @@ private actor FakeOwnerCheck: OwnerCheck {
 
     @Test(arguments: [
         (OwnerAnswer.cancelled, "Cancelado. Ninguém saiu do Windows."),
-        (.failed, "O Touch ID não confirmou. Ninguém saiu do Windows."),
+        (.failed, "O Mac não confirmou que é você. Ninguém saiu do Windows."),
         (.unavailable, "Este Mac não tem como confirmar quem está aqui (nem Touch ID, nem senha). Ninguém saiu do Windows."),
     ])
     func anythingButYesStopsBeforeTheFirstStep(answer: OwnerAnswer, notice: String) async {

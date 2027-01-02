@@ -113,7 +113,7 @@ export function isGood({ ended }: Errand): boolean {
   if (ended === null || typeof ended === "string") return false;
   if ("moved" in ended) return "arrived" in ended.moved && ended.moved.arrived === "awake";
   if ("stopped" in ended) return !ended.stopped.stillListed;
-  if ("opened" in ended) return !ended.opened.withoutReading;
+  if ("opened" in ended) return !ended.opened.withoutReading && ended.opened.seen === "running";
   if ("here" in ended) return isHere(ended.here);
   if ("said" in ended) return ended.said !== "queuedBehindPermission";
   return "setAside" in ended;

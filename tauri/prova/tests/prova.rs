@@ -8,6 +8,27 @@ mod tests {
 
     const FAKE: &str = env!("CARGO_BIN_EXE_fake-claude");
     const PROVA: &str = env!("CARGO_BIN_EXE_kb-prova");
+    const ASKS: &str = env!("CARGO_BIN_EXE_kb-asks");
+
+    #[test]
+    fn what_opens_and_kills_the_real_claude_refuses_outside_the_ci() {
+        for arguments in [
+            vec!["--claude", FAKE],
+            vec!["--wake", "0a1b2c3d-0000-4000-8000-000000000000", FAKE],
+        ] {
+            let out = Command::new(ASKS)
+                .args(&arguments)
+                .env_remove("GITHUB_ACTIONS")
+                .env("CLAUDE_CONFIG_DIR", std::env::temp_dir().join("kb-nada"))
+                .output()
+                .unwrap();
+            let why = String::from_utf8_lossy(&out.stderr);
+            assert!(
+                !out.status.success() && why.contains("só corre no CI"),
+                "{arguments:?}: {why}"
+            );
+        }
+    }
 
     struct World(PathBuf);
 

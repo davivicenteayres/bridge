@@ -63,6 +63,7 @@ public struct DemoStory: Sendable, Equatable, Decodable {
     public static let failedFlag = "--demo-failed"
     public static let readyFlag = "--demo-ready"
     public static let namesFlag = "--demo-names"
+    public static let leftFlag = "--demo-left"
     public static let sharedFolderFlag = "--demo-shared-folder"
     public static var alikeName: String { Words.DemoNames.bikeShop }
     static let ready = "ready"
@@ -71,6 +72,9 @@ public struct DemoStory: Sendable, Equatable, Decodable {
         var story = self
         if arguments.contains(Self.failedFlag) {
             for index in story.windows.indices where story.windows[index].pid == nil { story.windows[index].state = "failed" }
+        }
+        if arguments.contains(Self.leftFlag) {
+            for index in story.windows.indices where story.windows[index].state == "blocked" { story.windows[index].pid = nil }
         }
         if arguments.contains(Self.readyFlag) {
             for index in story.windows.indices where story.windows[index].state == "blocked" {

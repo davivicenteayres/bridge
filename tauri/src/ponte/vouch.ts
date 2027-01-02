@@ -1,4 +1,3 @@
-import type { Computer } from "../computer.ts";
 import type { AccountEnded, AccountMachine, VouchAsked } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
 import { joinEnd, vouch } from "../words/joining.ts";
@@ -22,7 +21,7 @@ const gone = () => bad(vouch.gone(), vouch.nothingHere());
 const notOpened = () => bad(vouch.notOpened(), joinEnd.nothing());
 const unsure = () => bad(vouch.unsure(), vouch.lookThere());
 
-export function saidOf(ended: AccountEnded, here: Computer, on: string): Said | null {
+export function saidOf(ended: AccountEnded, on: string): Said | null {
   if (ended === "vouched")
     return {
       title: vouch.approved(),
@@ -46,10 +45,7 @@ export function saidOf(ended: AccountEnded, here: Computer, on: string): Said | 
     case "notThere":
       return gone();
     case "notAccepted":
-      return bad(
-        joinEnd.notConfirmed(),
-        vouch.wasCanceled({ lock: here === "mac" ? "Touch ID" : "Windows Hello" }),
-      );
+      return bad(joinEnd.notConfirmed(), vouch.wasCanceled());
     case "failed":
       return bad(vouch.failed(), vouch.startThere());
     default:
@@ -78,13 +74,12 @@ export function afterAnswer(
   asked: Asked,
   ended: AccountEnded,
   all: readonly Asked[],
-  here: Computer,
   on: string,
 ): Vouching | null {
   const hasFailed = typeof ended === "object" && "notDone" in ended && ended.notDone === "failed";
   if (hasFailed && isOpen(asked.request, all))
     return { asked, at: "over", said: notOpened(), mayRetry: true };
-  const said = saidOf(ended, here, on);
+  const said = saidOf(ended, on);
   return said === null ? null : { asked, at: "over", said };
 }
 
