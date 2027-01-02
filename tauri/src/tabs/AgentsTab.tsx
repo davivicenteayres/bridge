@@ -723,7 +723,7 @@ export function AgentsTab({
             notice={notice}
             actions={actions}
             onNew={onNew}
-            moves={computer === "windows" ? moves : noMoves}
+            moves={computer === "windows" && !isAlone ? moves : noMoves}
             menuFirst={menuFirst}
           />
           {isAlone ? (
