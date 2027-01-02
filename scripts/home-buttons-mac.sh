@@ -207,6 +207,7 @@ grep -q "a minha conversa" "$(talks_in "$HOME" "$agent")" || fail "a conversa n√
 git -C "$here/side-project" cat-file -e "$head" || fail "o commit por enviar n√£o veio"
 
 step="devolver"
+press click "Atualizar"
 press click "Mandar o b-1 pro Windows"
 press says "1 agente chegou no Windows."
 picture 6-back
