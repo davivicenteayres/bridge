@@ -221,13 +221,14 @@ public struct EloMoves: Sendable {
 }
 
 extension EloMoved {
-    public static func resumed(_ parked: [ParkedSession], failures: [String: String]) -> EloMoved {
+    public static func resumed(_ parked: [ParkedSession], _ back: MacReturn) -> EloMoved {
         var moved = EloMoved()
         for session in parked {
             let name = session.name ?? session.shortID ?? session.sessionID
-            if failures[session.sessionID] != nil { moved.problems.append(Words.LinkMoves.notBack(agent: name)) } else { moved.done.append(name) }
+            if back.failures[session.sessionID] != nil { moved.problems.append(Words.LinkMoves.notBack(agent: name)) } else { moved.done.append(name) }
+            if let needed = back.needs[session.sessionID] { moved.problems.append(needed) }
         }
-        if failures[""] != nil { moved.problems.append(Words.LinkMoves.notAllBack) }
+        if back.failures[""] != nil { moved.problems.append(Words.LinkMoves.notAllBack) }
         return moved
     }
 }

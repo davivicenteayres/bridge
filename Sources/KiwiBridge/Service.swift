@@ -22,7 +22,7 @@ protocol BridgeService: Sendable {
     func parkMac(_ agents: [Agent], _ rule: TurnsRule) -> AsyncStream<ParkEvent>
     func parkedMac() -> Result<[ParkedSession], ParkedSessionsError>
     func parkedWindows() async -> Result<[ParkedSession], ParkedSessionsError>
-    func resumeMac() async -> [String: String]
+    func resumeMac() async -> MacReturn
 
     func macPlace() async -> MacPlace
     func resolveCrossing(_ agent: Agent) async -> Result<CrossingAgent, CrossingRefusal>
@@ -69,7 +69,7 @@ extension WindowsBridge: BridgeService {
 
     func parkedWindows() async -> Result<[ParkedSession], ParkedSessionsError> { await config.parkedOnWindows() }
 
-    func resumeMac() async -> [String: String] { await MacParker().resume() }
+    func resumeMac() async -> MacReturn { await MacParker().resume() }
 
     func backgroundSessions(on computer: Computer) async -> BackgroundSessionList {
         await BackgroundSessions(device: computer.device, bridge: config).list()
@@ -235,10 +235,10 @@ final class DemoService: BridgeService {
 
     func parkedWindows() async -> Result<[ParkedSession], ParkedSessionsError> { .success([]) }
 
-    func resumeMac() async -> [String: String] {
+    func resumeMac() async -> MacReturn {
         try? await Task.sleep(for: .milliseconds(1200))
         await state.unparkAll()
-        return [:]
+        return MacReturn()
     }
 
     var presetStore: PresetStore { Self.demoPresets }

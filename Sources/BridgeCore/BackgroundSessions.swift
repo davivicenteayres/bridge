@@ -90,7 +90,8 @@ public struct BackgroundSession: Sendable, Equatable {
         return state == .fresh || state == .working || state == .blocked || state == .done
     }
 
-    public var canResume: Bool { isAsleep && sessionID != nil }
+    public var canResume: Bool { (isAsleep || isFallen) && sessionID != nil }
+    private var isFallen: Bool { kind == .background && pid == nil && state == .failed }
 }
 
 public struct BackgroundSessionList: Sendable, Equatable {
@@ -118,6 +119,8 @@ public struct StartedSession: Sendable, Equatable {
     var tookOptions = false
     public var withoutReading: String?
     public var seen = Seen.running
+    var fallen: Fallen?
+    var left = LeftAt.going
 
     public init(shortID: String, name: String? = nil, note: String? = nil, sessionID: String? = nil, copyOf: String? = nil) {
         self.shortID = shortID
@@ -286,20 +289,27 @@ public struct BackgroundSessions: Sendable {
     }
 
     func back(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
-        await confirmed(await resume(request))
+        await confirmed(await resume(request, unlessAsking: true))
     }
 
     private func confirmed(_ result: Result<StartedSession, SessionError>) async -> Result<StartedSession, SessionError> {
         guard case .success(let started) = result else { return result }
         let clock = ContinuousClock()
         let end = clock.now + config.backWithin
+        var fallen = started.isCopy ? nil : started.fallen
         while true {
             let listed = await list()
             let found = listed.sessions.first { $0.shortID == started.shortID }
             if found?.isAlive == true { return result }
-            if found?.state == .failed { return Self.notBack(Words.SessionErrors.markedFailed) }
+            if let found, found.state == .failed {
+                let fellNow = if let fallen { await lastMoment(of: found)?.fell(since: fallen.before) == true } else { true }
+                if fellNow { return Self.notBack(Words.SessionErrors.markedFailed) }
+            } else if found != nil {
+                fallen = nil
+            }
             if clock.now >= end || Task.isCancelled {
                 if let problem = listed.problem { return Self.notBack(Words.SessionErrors.listUnchecked(why: problem)) }
+                if found?.state == .failed { return Self.notBack(Words.SessionErrors.markedFailed) }
                 return Self.notBack(found == nil ? Words.SessionErrors.notListed : Words.SessionErrors.notUp)
             }
             try? await Task.sleep(for: config.lookWait)
@@ -310,41 +320,39 @@ public struct BackgroundSessions: Sendable {
         .failure(.failed(Words.SessionErrors.notBack(why: why)))
     }
 
-    static func saidOnResuming(_ session: BackgroundSession) -> String? {
-        session.state == .blocked || session.state == .fresh ? nil : Words.PausedAgents.resumeMessage
-    }
-
     public enum Woken: Sendable, Equatable {
         case back
         case backUnasked
+        case backUnsure
         case copied(String)
         case notBack(SessionError)
     }
 
     public func wake(_ session: BackgroundSession) async -> Woken {
         guard let sessionID = session.sessionID else { return .notBack(.invalid(Words.SessionErrors.invalidAgent(id: session.label))) }
-        var wasAsking = false
-        let resumed = await resume(SessionResume(sessionID: sessionID)) { known in
-            wasAsking = known?.state == .blocked
-            return known.flatMap(Self.saidOnResuming)
-        }
+        let resumed = await resume(SessionResume(sessionID: sessionID, message: Words.PausedAgents.resumeMessage), unlessAsking: true)
         switch await confirmed(resumed) {
         case .success(let started) where started.isCopy:
             let listed = await list()
             if let problem = listed.problem { return .notBack(.failed(Words.SessionErrors.notBack(why: Words.SessionErrors.listUnchecked(why: problem)))) }
             guard listed.sessions.contains(where: { $0.sessionID == sessionID && $0.isAlive }) else { return .copied(started.shortID) }
             return await stop(started.shortID).map { .notBack(.failed(started.copyNotStopped($0))) } ?? .back
-        case .success: return wasAsking ? .backUnasked : .back
+        case .success(let started):
+            return switch started.left {
+            case .asking: .backUnasked
+            case .unsure: .backUnsure
+            case .going, .new: .back
+            }
         case .failure(.stillRunning): return .back
         case .failure(let error): return .notBack(error)
         }
     }
 
     public func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
-        await resume(request) { _ in request.message }
+        await resume(request, unlessAsking: false)
     }
 
-    private func resume(_ request: SessionResume, saying: (BackgroundSession?) -> String?) async -> Result<StartedSession, SessionError> {
+    private func resume(_ request: SessionResume, unlessAsking: Bool) async -> Result<StartedSession, SessionError> {
         guard Self.isValidSessionID(request.sessionID) else { return .failure(.invalid(Words.SessionErrors.invalidAgent(id: request.sessionID))) }
         if let problem = request.message.flatMap(Self.promptProblem) ?? Self.optionsProblem(request.options) ?? request.name.flatMap(Self.keptNameProblem) {
             return .failure(.invalid(problem))
@@ -357,9 +365,14 @@ public struct BackgroundSessions: Sendable {
         if let problem = folderProblem(folder) { return .failure(.invalid(problem)) }
         let named = request.name.map { ["--name", $0] } ?? []
         let flags = known == nil ? named + request.options : []
-        let arguments = ["--resume", request.sessionID, "--bg"] + flags + (saying(known).map { [$0] } ?? [])
+        var fallen: Fallen?
+        if let known, known.state == .failed { fallen = Fallen(before: await lastMoment(of: known)) }
+        let left = unlessAsking ? known.map { Self.left($0, fallen?.before) } ?? .going : .going
+        let message = left == .going ? request.message : nil
+        let arguments = ["--resume", request.sessionID, "--bg"] + flags + (message.map { [$0] } ?? [])
         let result = await launch(arguments, in: folder, doing: Words.SessionSteps.resuming) { $0.sessionID == request.sessionID && $0.isAlive }
         guard case .success(var started) = result else { return result }
+        (started.fallen, started.left) = (fallen, left)
         if request.sessionID.lowercased().hasPrefix(started.shortID.lowercased()) {
             started.sessionID = request.sessionID
             started.tookOptions = known == nil

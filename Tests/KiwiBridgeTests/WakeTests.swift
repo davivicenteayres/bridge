@@ -23,7 +23,7 @@ import Testing
 
     @Test func onlyWhoSleepsOrWaitsCanBeResumed() async throws {
         let model = try await Self.model(onMac: [Self.session(.blocked)])
-        for (state, can) in [(BackgroundSession.State.blocked, true), (.done, true), (.working, true), (.stopped, false), (.failed, false)] {
+        for (state, can) in [(BackgroundSession.State.blocked, true), (.done, true), (.working, true), (.stopped, false), (.failed, true)] {
             #expect(model.canWake(Self.session(state), on: .mac) == can)
         }
         #expect(!model.canWake(Self.session(.blocked, pid: 7), on: .mac))
@@ -46,6 +46,11 @@ import Testing
     @Test func whoWaitedForThePersonNeedsAMessage() {
         let said = AppModel.said(of: .backUnasked, "b1", on: .mac)
         #expect(said == "O agente b1 voltou a rodar, mas o Claude Code não repete a pergunta. Mande uma mensagem pra ele continuar.")
+    }
+
+    @Test func whoMayHaveAskedNeedsAMessage() {
+        let said = AppModel.said(of: .backUnsure, "b1", on: .mac)
+        #expect(said == "O agente b1 voltou a rodar. Não deu pra saber se ele tinha uma pergunta pra você. Mande uma mensagem pra ele continuar.")
     }
 
     @Test func aCopyIsNotSaidToBeTheAgent() {

@@ -105,7 +105,7 @@ final class AppEloMoves: EloMoveTarget {
 
     private func resume(_ model: AppModel) async -> Result<EloMoved, Elo.Failure> {
         let parked = model.parked
-        return .success(.resumed(parked, failures: await Language.answering(in: .home) { await model.service.resumeMac() }))
+        return .success(.resumed(parked, await Language.answering(in: .home) { await model.service.resumeMac() }))
     }
 
     private func toMac(

@@ -137,7 +137,8 @@ struct PathyMac: EloMac {
         _ = park.apply(.done(agent, .leftRunning("git stash falhou em \(Self.folder)")))
         #expect(park.moved.problems == ["hidden-project-b1 continua rodando no Mac."])
         let parked = [ParkedSession(sessionID: PathyMac.sessionID, shortID: "5af853de", name: "b1", cwd: Self.folder)]
-        let resumed = EloMoved.resumed(parked, failures: [PathyMac.sessionID: "claude --resume falhou em \(Self.folder)", "": "\(Self.folder)/journal.json"])
+        let resumed = EloMoved.resumed(
+            parked, MacReturn(failures: [PathyMac.sessionID: "claude --resume falhou em \(Self.folder)", "": "\(Self.folder)/journal.json"]))
         #expect(resumed.problems == ["b1 não voltou.", "Não consegui religar tudo no Mac."])
     }
 

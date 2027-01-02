@@ -111,7 +111,7 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
             let result = await outcomes(parker, agents, now: true)
             #expect(result.values.allSatisfy { $0 == .parked }, "chamada \(call): \(result)")
             #expect(mac.sim.sessions.filter(\.alive).isEmpty, "chamada \(call)")
-            #expect(await parker.resume().isEmpty)
+            #expect(await parker.resume().failures.isEmpty)
             #expect(mac.sim.sessions.filter(\.alive).count == 2, "chamada \(call)")
         }
     }
@@ -206,7 +206,7 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         let parker = mac.parker(store: store)
         _ = await parker.park(await mac.agents(), .wait)
 
-        #expect(await parker.resume().isEmpty)
+        #expect(await parker.resume().failures.isEmpty)
 
         let resume = try #require(mac.log.first { $0.hasPrefix("claude --resume") })
         #expect(resume.contains("--name b1-web-server --model haiku "))
@@ -224,7 +224,7 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
             $0.sessions[0].alive = true
         }
 
-        let failures = await parker.resume()
+        let failures = await parker.resume().failures
 
         #expect(failures.isEmpty)
         #expect(!mac.log.contains { $0.hasPrefix("claude --resume") })
@@ -238,7 +238,7 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         _ = await parker.park(await mac.agents(), .wait)
         mac.sim.set { $0.wakesBeforeResume = ["aa11aa11"] }
 
-        let failures = await parker.resume()
+        let failures = await parker.resume().failures
 
         #expect(failures.isEmpty)
         let resume = try #require(mac.log.firstIndex { $0.hasPrefix("claude --resume") })
@@ -257,7 +257,7 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
             $0.failStop = true
         }
 
-        let failures = await parker.resume()
+        let failures = await parker.resume().failures
 
         let why = try #require(failures["aa11aa11-1111-4222-8333-444455556666"])
         #expect(why.contains("cópia (c011aa11)") && why.contains("não parou"))
@@ -271,10 +271,29 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         _ = await parker.park(await mac.agents(), .wait)
         mac.sim.set { $0.fallsAfterResume = ["aa11aa11"] }
 
-        let failures = await parker.resume()
+        let failures = await parker.resume().failures
 
         #expect(failures.mapValues(\.description) == ["aa11aa11-1111-4222-8333-444455556666": "O agente não voltou: ele não ficou de pé depois de retomar."])
         #expect(try store.load()?.sessions.compactMap(\.shortID) == ["aa11aa11"])
+    }
+
+    @Test func afterACrashEveryoneComesBackAndOnlyWhoMayHaveAskedNeedsThePerson() async throws {
+        let mac = MacSim(sessions: crashed)
+        let store = try tempParkedStore()
+        let parker = mac.parker(store: store)
+        try store.save(ParkedSessions(sessions: mac.sim.sessions.map { ParkedSession(sessionID: $0.sessionID, name: $0.name, cwd: $0.cwd) }))
+        mac.sim.set { $0.failResume = ["bb22bb22"] }
+
+        let back = await parker.resume()
+
+        #expect(Array(back.failures.keys) == [crashed[1].sessionID])
+        #expect(back.needs.count == 2)
+        #expect(back.needs[crashed[2].sessionID]?.contains("O agente b3 voltou a rodar, mas o Claude Code não repete a pergunta") == true)
+        #expect(back.needs[crashed[3].sessionID]?.contains("Não deu pra saber se ele tinha uma pergunta") == true)
+        let resumes = mac.log.filter { $0.hasPrefix("claude --resume") }
+        #expect(resumes.map { $0.hasSuffix("--bg") } == [false, false, true, true])
+        #expect(mac.sim.sessions.map(\.alive) == [true, false, true, true])
+        #expect(try store.load()?.sessions.map(\.sessionID) == [crashed[1].sessionID])
     }
 
     @Test func whatDidNotComeBackStaysInTheJournal() async throws {
@@ -284,7 +303,7 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         _ = await parker.park(await mac.agents(), .wait)
         mac.sim.set { $0.failResume = ["aa11aa11"] }
 
-        let failures = await parker.resume()
+        let failures = await parker.resume().failures
 
         #expect(Array(failures.keys) == ["aa11aa11-1111-4222-8333-444455556666"])
         #expect(try store.load()?.sessions.compactMap(\.shortID) == ["aa11aa11"])

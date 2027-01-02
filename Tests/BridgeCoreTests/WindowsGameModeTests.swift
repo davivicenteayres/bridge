@@ -14,13 +14,24 @@ struct SimSession: Sendable {
     var busyPolls = 0
     var worktree: String?
     var flags: [String]? = ["--name", "x", "--model", "haiku"]
+    var last: LastMoment?
 
     struct Saved: Encodable {
         var respawnFlags: [String]?
         var worktreePath: String?
+        var state: String?
+        var tempo: String?
+        var needs: String?
     }
 
-    var state64: String { ((try? JSONEncoder().encode(Saved(respawnFlags: flags, worktreePath: worktree))) ?? Data()).base64EncodedString() }
+    var state64: String {
+        let saved = Saved(respawnFlags: flags, worktreePath: worktree, state: last?.state, tempo: last?.tempo, needs: last?.needs)
+        return ((try? JSONEncoder().encode(saved)) ?? Data()).base64EncodedString()
+    }
+
+    static func fallen(_ id: String, _ name: String, _ last: LastMoment?) -> SimSession {
+        SimSession(shortID: id, name: name, cwd: #"C:\Users\dev\code\\#(name)"#, state: "failed", alive: false, last: last)
+    }
 
     var sessionID: String { "\(shortID)-1111-4222-8333-444455556666" }
 
@@ -190,6 +201,7 @@ final class WindowsSim: CommandRunner {
                     stdout: "note: session \(original.shortID) \(why) started a copy as \(copy.shortID).\nbackgrounded · \(copy.shortID) · \(copy.name)\n")
             }
             s.sessions[i].alive = !s.fallsAfterResume.contains(original.shortID)
+            if s.sessions[i].alive, original.state == "failed" { s.sessions[i].state = "working" }
             s.sessions[i].busyPolls = 0
             return CommandResult(
                 exitCode: 0,
@@ -638,3 +650,10 @@ func position(_ log: [String], _ prefix: String) -> Int {
         #expect(store.exists)
     }
 }
+
+let crashed: [SimSession] = [
+    .fallen("aa11aa11", "b1", LastMoment(state: "working", tempo: "active")),
+    .fallen("bb22bb22", "b2", LastMoment(state: "working", tempo: "active")),
+    .fallen("cc33cc33", "b3", LastMoment(state: "working", tempo: "blocked", needs: "approve Read: a.txt")),
+    .fallen("dd44dd44", "b4", nil),
+]

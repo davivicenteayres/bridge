@@ -13,9 +13,10 @@ use crate::command::{CommandResult, Secret};
 use crate::computer::Computer;
 use crate::fake::{Call, FakeRunner};
 use crate::history::{HistoryStore, ReturnState};
-use crate::parked::{ParkedSessions, ParkedStore};
+use crate::parked::{ParkedSession, ParkedSessions, ParkedStore};
 use crate::presets::PresetStore;
 use crate::sessions::Sessions;
+use crate::stamp::Stamp;
 
 const CLAUDE: &str = r"C:\bin\claude.exe";
 const KIWI: &str = r"C:\Users\dev\.kiwi\bin\kiwi.exe";
@@ -714,17 +715,16 @@ async fn after_a_crash_everyone_parked_comes_back_and_only_who_may_have_asked_ne
     };
     let setup = build(world, true);
     let parked = [(BUILDER, "b1"), (GONE, "b2"), (ASKED, "b3"), (BROKEN, "b4")];
-    let parked: Vec<serde_json::Value> = parked
-        .iter()
-        .map(|(id, name)| {
-            serde_json::json!({"sessionID": id, "name": name, "cwd": r"C:\Users\dev\code\side-project"})
-        })
-        .collect();
-    let parked = serde_json::json!({"parkedAt": "2027-01-02T05:40:40Z", "sessions": parked});
-    setup
-        .store
-        .save(&serde_json::from_value(parked).unwrap())
-        .unwrap();
+    let parked = parked.map(|(id, name)| ParkedSession {
+        session_id: id.to_owned(),
+        short_id: None,
+        name: Some(name.to_owned()),
+        cwd: r"C:\Users\dev\code\side-project".to_owned(),
+        seat: None,
+        options: None,
+    });
+    let parked = ParkedSessions::new(Stamp::now(), parked.to_vec());
+    setup.store.save(&parked).unwrap();
 
     let (ok, events) = run(&setup, ModeTarget::Code).await;
     assert!(!ok);

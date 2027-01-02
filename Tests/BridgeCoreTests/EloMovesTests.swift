@@ -216,7 +216,7 @@ final class FakeMoveTarget: EloMoveTarget {
             ParkedSession(sessionID: "5af853de-38d0-483b-94c0-0f58eb87dc79", shortID: "5af853de", name: "b1", cwd: "/Users/dev/code/side-project"),
             ParkedSession(sessionID: "0f0f0f0f-1111-4222-8333-444455556666", shortID: "0f0f0f0f", name: "b2", cwd: "/Users/dev/code/web-server"),
         ]
-        let moved = EloMoved.resumed(parked, failures: ["5af853de-38d0-483b-94c0-0f58eb87dc79": "o agente não voltou", "": "o diário não salvou"])
+        let moved = EloMoved.resumed(parked, MacReturn(failures: ["5af853de-38d0-483b-94c0-0f58eb87dc79": "o agente não voltou", "": "o diário não salvou"]))
         #expect(moved.done == ["b2"])
         #expect(moved.problems == ["b1 não voltou.", "Não consegui religar tudo no Mac."])
     }

@@ -201,11 +201,12 @@ public struct MacParker: Sendable {
 
     public func parked() throws(ParkedSessionsError) -> [ParkedSession] { try store.load()?.sessions ?? [] }
 
-    public func resume() async -> [String: String] {
+    public func resume() async -> MacReturn {
         let loaded: ParkedSessions?
-        do { loaded = try store.load() } catch { return ["": error.description] }
-        guard let journal = loaded, !journal.sessions.isEmpty else { return [:] }
+        do { loaded = try store.load() } catch { return MacReturn(failures: ["": error.description]) }
+        guard let journal = loaded, !journal.sessions.isEmpty else { return MacReturn() }
         var failures: [String: String] = [:]
+        var needs: [String: String] = [:]
         var back: [ParkedSession] = []
         var left: [ParkedSession] = []
         let listed = await sessions.list().sessions
@@ -218,8 +219,9 @@ public struct MacParker: Sendable {
                 } else {
                     back.append(session)
                 }
-            case .success:
+            case .success(let started):
                 if session.lostOptions(among: listed) { failures[session.sessionID] = Words.Parking.it(what: ParkedSession.withoutOptions) }
+                needs[session.sessionID] = started.left.needsAMessage(session.name ?? session.shortID ?? session.sessionID)
                 back.append(session)
             case .failure(.stillRunning): back.append(session)
             case .failure(let error):
@@ -234,6 +236,16 @@ public struct MacParker: Sendable {
         } catch {
             failures[""] = error.description
         }
-        return failures
+        return MacReturn(failures: failures, needs: needs)
+    }
+}
+
+public struct MacReturn: Sendable, Equatable {
+    public var failures: [String: String]
+    public var needs: [String: String]
+
+    public init(failures: [String: String] = [:], needs: [String: String] = [:]) {
+        self.failures = failures
+        self.needs = needs
     }
 }
