@@ -50,13 +50,14 @@ jobs:
       - run: |
           cargo build --locked -p bridge-prova --bin kb-asks --bin fake-claude
           mkdir -p target/installer && cp target/release/bundle/nsis/*-setup.exe target/installer/
-      - shell: pwsh
-        working-directory: .
-        run: ./scripts/first-agent-windows.ps1 -Claude tauri/target/debug/fake-claude.exe -Shots tauri/target/list
-      - shell: pwsh
-        working-directory: .
-        run: ./scripts/update-alive-windows.ps1 -Claude tauri/target/debug/fake-claude.exe -Shots tauri/target/list
       - working-directory: .
+        timeout-minutes: 12
+        run: tauri/target/debug/kb-asks.exe --claude "$(scripts/get-claude.sh "$RUNNER_TEMP/claude")"
+      - working-directory: .
+        if: ${{ !cancelled() }}
+        run: if [ -e ~/.claude ]; then echo "RESULTADO a kb-asks deixou a pasta da pessoa"; ls -la ~/.claude; else echo "RESULTADO a pasta da pessoa está limpa"; fi
+      - working-directory: .
+        if: ${{ !cancelled() }}
         timeout-minutes: 8
         run: |
           claude=$(scripts/get-claude.sh "$RUNNER_TEMP/claude")
