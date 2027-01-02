@@ -116,6 +116,61 @@ function Test-Chosen([string]$name) {
   return $false
 }
 
+function Set-Switch([string]$name, [bool]$on) {
+  if ((Test-Chosen $name) -ne $on) { Push-Button $name }
+  Wait-Until "'$name' ficar $(if ($on) { 'ligado' } else { 'desligado' })" { (Test-Chosen $name) -eq $on }
+}
+
+function Set-Range([string]$name, [double]$to) {
+  $script:bar = $null
+  Wait-Until "haver a barra '$name'" {
+    foreach ($element in @(Get-Elements)) {
+      try {
+        $range = $null
+        if ($element.Current.Name -ceq $name -and $element.TryGetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern, [ref]$range)) { $script:bar = $range }
+      }
+      catch [System.Windows.Automation.ElementNotAvailableException] { continue }
+    }
+    $null -ne $script:bar
+  }
+  $script:bar.SetValue($to)
+  Wait-Until "a barra '$name' ficar em $to" { $script:bar.Current.Value -eq $to }
+}
+
+function Select-Preset([string]$name, [string]$startsWith) {
+  $script:list = $null
+  Wait-Until "haver a lista de presets" {
+    $script:list = @(Get-Elements | Where-Object { $_.Current.Name -ceq "Preset" -and $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::ComboBox })[0]
+    $null -ne $script:list
+  }
+  $script:list.SetFocus()
+  [System.Windows.Forms.SendKeys]::SendWait($name)
+  Wait-Says $startsWith
+}
+
+function Assert-Born([string]$with, [System.Collections.IDictionary]$want) {
+  $before = @(Get-Agents).id
+  Push-Button "Agentes"
+  Push-Button "Agente"
+  Select-Preset $with $want["começa"]
+  Push-Button "Abrir"
+  Wait-Gone "Novo agente no Windows"
+  $new = @(Get-Agents | Where-Object { $before -notcontains $_.id })
+  if ($new.Count -ne 1) { throw "devia haver um agente novo, e há $($new.Count)." }
+  $flags = @((Get-Content -LiteralPath (Join-Path $fakeHome ".claude\jobs\$($new[0].id)\fake.json") -Raw -Encoding UTF8 | ConvertFrom-Json).flags)
+  $after = { param($flag) $at = [Array]::IndexOf($flags, $flag); if ($at -lt 0) { $null } else { $flags[$at + 1] } }
+  $model = & $after "--model"
+  $settings = (& $after "--settings") | ConvertFrom-Json
+  $got = @{
+    "modelo" = $model; "esforço" = & $after "--effort"; "janela" = $settings.autoCompactWindow
+    "janela do modelo" = $settings.modelSettings.$model.autoCompactWindow; "poucas ferramentas" = $flags -ccontains "--tools"
+    "lê de fora" = $null -ne $settings.hooks; "sem confirmar" = $flags -ccontains "--dangerously-skip-permissions"
+    "instruções" = & $after "--append-system-prompt"
+  }
+  $wrong = @($got.Keys | Where-Object { "$($got[$_])" -cne "$($want[$_])" } | ForEach-Object { "$_ $($got[$_]) em vez de $($want[$_])" })
+  if ($wrong.Count -gt 0) { throw "aberto com o preset $with, o agente nasceu com $($wrong -join ', ')." }
+}
+
 function Get-Agents {
   $said = & $claude agents --json --all
   if ($LASTEXITCODE -ne 0) { throw "o claude imitado saiu com $LASTEXITCODE." }
@@ -265,6 +320,42 @@ try {
   Push-Button "Apagar"
   Wait-Until "apagar o preset" { -not (Test-Saved "Ensaio") }
 
+  Start-Step "criar um preset com tudo diferente"
+  $outside = "Pode consultar arquivos fora da pasta"
+  Push-Button "Novo preset"
+  Wait-Field "Nome" "Novo preset"
+  Set-Field "Nome" "Ensaio"
+  Push-Button "Haiku 5.5"
+  Push-Button "baixo"
+  Set-Range "Janela de contexto" 350000
+  Push-Button "Completo"
+  Set-Switch $outside $true
+  Set-Field "Instruções extras" "Responda em verso."
+  Save-Window "buttons-presets-created"
+  Push-Button "Salvar"
+  Wait-Gone "não salvo"
+
+  Start-Step "editar um preset de origem"
+  Push-Button "Explorer" -Starts
+  Wait-Field "Nome" "Explorer"
+  Push-Button "Sonnet 5.6"
+  Push-Button "máximo"
+  Set-Range "Janela de contexto" 750000
+  Push-Button "Completo"
+  Set-Switch "Agir sem pedir confirmação" $false
+  Set-Switch $outside $true
+  Set-Field "Instruções extras" "Só perguntas."
+  Save-Window "buttons-presets-edited"
+  Push-Button "Salvar"
+  Wait-Gone "não salvo"
+
+  Start-Step "abrir com o preset criado, com o editado e com um em que ninguém mexeu"
+  Assert-Born "Ensaio" @{ "começa" = "Haiku 5.5 · esforço baixo · janela 350 mil"; "modelo" = "claude-haiku-5-5"; "esforço" = "low"; "janela" = 350000; "janela do modelo" = 350000; "poucas ferramentas" = $false; "lê de fora" = $true; "sem confirmar" = $false; "instruções" = "Responda em verso." }
+  Assert-Born "Explorer" @{ "começa" = "Sonnet 5.6 · esforço máximo · janela 750 mil"; "modelo" = "claude-sonnet-5-6"; "esforço" = "max"; "janela" = 750000; "janela do modelo" = 750000; "poucas ferramentas" = $false; "lê de fora" = $true; "sem confirmar" = $false; "instruções" = "Só perguntas." }
+  Assert-Born "Builder" @{ "começa" = "Opus 5.6 · esforço alto · janela 400 mil"; "modelo" = "claude-opus-5-6"; "esforço" = "high"; "janela" = 400000; "janela do modelo" = 400000; "poucas ferramentas" = $true; "lê de fora" = $false; "sem confirmar" = $true; "instruções" = $null }
+  foreach ($one in @(Get-Agents)) { & $claude rm $one.id | Out-Null }
+  Assert-Count 0 "Tirados os agentes dos presets."
+
   Start-Step "modo e movimento, e abrir de novo"
   Push-Button "Ajustes"
   Push-Button "Escuro"
@@ -293,7 +384,7 @@ try {
   $open = @(Get-Process -Name bridge).Id
   if ("$open" -ne "$same") { throw "devia continuar a mesma Bridge ($same), e há: $open." }
   Stop-Bridge
-  Write-Host "buttons-windows: sem Mac nenhum, a Bridge que vai para as pessoas abre, lista, abre, escreve e para agentes do Windows; presets e Ajustes guardam, e cancelar não muda nada."
+  Write-Host "buttons-windows: sem Mac nenhum, a Bridge que vai para as pessoas abre, lista, abre, escreve e para agentes do Windows; presets e Ajustes guardam, cancelar não muda nada, e o agente nasce com tudo o que o preset criado ou editado diz."
 }
 catch {
   $why = $_
