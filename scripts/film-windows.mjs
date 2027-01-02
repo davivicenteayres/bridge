@@ -53,6 +53,7 @@ const inPage = async (expression) => {
 
 let frame = 0;
 const mouse = { x: 640, y: 720 };
+let isDrawn = false;
 const draw = () =>
   inPage(`(() => {
     let one = document.getElementById("film-mouse");
@@ -96,13 +97,23 @@ const move = () =>
     }
   })()`);
 
+const advance = async (budget) => {
+  const done = new Promise((go) => {
+    ticked = go;
+  });
+  await ask("Emulation.setVirtualTimePolicy", { policy: "advance", budget });
+  await done;
+};
+
 async function photo() {
-  for (let left = 3; ; left -= 1) {
+  for (let left = 6; ; left -= 1) {
     try {
-      return (await ask("Page.captureScreenshot", { format: "jpeg", quality: 92 }, 8000)).data;
+      return (await ask("Page.captureScreenshot", { format: "jpeg", quality: 92 }, 5000)).data;
     } catch (why) {
       if (left === 1) throw why;
       console.log(`film-windows: quadro ${frame}, ${why.message}; tento outra vez.`);
+      await inPage(`document.getElementById("film-mouse").style.opacity = "${left % 2 ? 1 : 0.99}"`);
+      await advance(1);
     }
   }
 }
@@ -110,11 +121,7 @@ async function photo() {
 async function step() {
   await draw();
   await move();
-  const done = new Promise((go) => {
-    ticked = go;
-  });
-  await ask("Emulation.setVirtualTimePolicy", { policy: "advance", budget: 1000 / second });
-  await done;
+  await advance(1000 / second);
   writeFileSync(`${folder}/${String(frame).padStart(5, "0")}.jpg`, Buffer.from(await photo(), "base64"));
   frame += 1;
 }
@@ -150,13 +157,23 @@ async function goTo(name) {
     const eased = t * t * t * (t * (t * 6 - 15) + 10);
     mouse.x = from.x + (at.x - from.x) * eased;
     mouse.y = from.y + (at.y - from.y) * eased;
-    await ask("Input.dispatchMouseEvent", { type: "mouseMoved", x: mouse.x, y: mouse.y });
+    if (!isDrawn) await ask("Input.dispatchMouseEvent", { type: "mouseMoved", x: mouse.x, y: mouse.y });
     await step();
   }
 }
 
 async function press(name) {
   await goTo(name);
+  if (isDrawn) {
+    await hold(0.1);
+    const isPressed = await inPage(`(() => {
+      const one = document.elementFromPoint(${mouse.x}, ${mouse.y})?.closest("button");
+      one?.click();
+      return Boolean(one);
+    })()`);
+    if (!isPressed) throw new Error(`no quadro ${frame}, não há botão debaixo do rato em '${name}'`);
+    return;
+  }
   const at = { x: mouse.x, y: mouse.y, button: "left", clickCount: 1 };
   await ask("Input.dispatchMouseEvent", { type: "mousePressed", ...at });
   await hold(0.1);
@@ -195,12 +212,15 @@ await ask("Emulation.setEmulatedMedia", {
 });
 await ask("Page.reload");
 await rest(5000);
+await ask("Input.dispatchMouseEvent", { type: "mouseMoved", x: mouse.x, y: mouse.y });
+await rest(500);
 await ask("Emulation.setVirtualTimePolicy", { policy: "pause" });
 const from = await inPage("performance.now()");
 const marks = [];
 for (const one of script) {
   if (one.scene) marks.push({ scene: one.scene, from: frame / second });
   if (one.press) await press(ours(one.press));
+  if (one.mouse) isDrawn = one.mouse === "drawn";
   if (one.choose) await choose(ours(one.choose), ours(one.option));
   if (one.type) await type(ours(one.type));
   if (one.hold) await hold(one.hold);

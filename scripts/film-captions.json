@@ -1,0 +1,12 @@
+{
+  "ponte": { "en": ["One place for every agent"], "pt": ["Um lugar só pra todos os agentes"] },
+  "mover": {
+    "en": ["Move a running agent here,", "with its conversation and its code"],
+    "pt": ["Traga pra cá um agente que está rodando,", "com a conversa e o código"]
+  },
+  "mensagem": {
+    "en": ["Message an agent on another computer"],
+    "pt": ["Mande mensagem pra um agente em outro computador"]
+  },
+  "juntar": { "en": ["No SSH or VPN to set up"], "pt": ["Sem configurar SSH nem VPN"] }
+}
