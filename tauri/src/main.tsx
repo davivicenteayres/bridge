@@ -8,6 +8,7 @@ import { firstText, sayFirstText } from "./design/firstText.ts";
 import { firstTheme, sayFirstTheme } from "./design/firstTheme.ts";
 import { afterFirstFrame, warmPresets } from "./presets/presets.ts";
 import { warmPresetsScreen } from "./presets/warmScreen.tsx";
+import { warmPonteScreen } from "./ponte/warmPonte.tsx";
 import { warmNewSessionSheet } from "./sessions/warmSheet.tsx";
 import { findPace } from "./design/windowPace.ts";
 import "./design/tokens.css";
@@ -53,8 +54,9 @@ if (root) {
         .then(async (presets) => {
           const presetsSpan = await warmPresetsScreen(presets, false);
           const sheetSpan = await warmNewSessionSheet(presets);
+          const ponteSpan = await warmPonteScreen();
           await findPace();
-          done({ presets: presetsSpan, sheet: sheetSpan, firstFrameMs });
+          done({ presets: presetsSpan, sheet: sheetSpan, ponte: ponteSpan, firstFrameMs });
         })
         .catch(() => done({ ...NO_WARM, firstFrameMs }));
     });

@@ -59,6 +59,7 @@ export type WarmMark = {
 export type WarmUps = {
   presets: WarmMark | null;
   sheet: WarmMark | null;
+  ponte: WarmMark | null;
   routeFromMs: number;
   routeToMs: number;
   firstFrameMs: number | null;
@@ -67,10 +68,16 @@ export type WarmUps = {
 export type WarmSpans = {
   presets: WarmSpan | null;
   sheet: WarmSpan | null;
+  ponte: WarmSpan | null;
   firstFrameMs: number | null;
 };
 
-export const NO_WARM: WarmSpans = { presets: null, sheet: null, firstFrameMs: null };
+export const NO_WARM: WarmSpans = {
+  presets: null,
+  sheet: null,
+  ponte: null,
+  firstFrameMs: null,
+};
 
 export const WARM_WAIT_MS = 5000;
 
@@ -103,6 +110,7 @@ export function warmUps(spans: WarmSpans, windows: StepWindow[]): WarmUps {
   return {
     presets: warmMark(spans.presets, windows),
     sheet: warmMark(spans.sheet, windows),
+    ponte: warmMark(spans.ponte, windows),
     routeFromMs: Math.round(windows[0]?.from ?? 0),
     routeToMs: Math.round(windows.at(-1)?.to ?? 0),
     firstFrameMs: spans.firstFrameMs,
