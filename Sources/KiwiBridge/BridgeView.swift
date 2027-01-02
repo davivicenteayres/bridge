@@ -84,6 +84,7 @@ struct BridgeView: View {
                     ShutdownCard(isAway: isAway)
                 }
             } else if model.isHomeClosed {
+                thisMac(scene)
                 ShutdownCard(isAway: true)
             } else {
                 homeBridge(scene, plan)
@@ -125,9 +126,13 @@ struct BridgeView: View {
 
     private var isHomeJoined: Bool { hub?.computers.contains { $0.machine.text == model.homeKept?.machine && !$0.waiting } == true }
 
+    private func thisMac(_ scene: PonteScene) -> PlaceCard {
+        PlaceCard(computer: .mac, isHere: true, status: scene.macStatus, tokens: scene.macTokens, empty: Words.Card.noneHere, awake: awake)
+    }
+
     @ViewBuilder private func homeBridge(_ scene: PonteScene, _ plan: CrossingPlan) -> some View {
         HStack(alignment: .top, spacing: 16) {
-            PlaceCard(computer: .mac, isHere: true, status: scene.macStatus, tokens: scene.macTokens, empty: Words.Card.noneHere, awake: awake)
+            thisMac(scene)
             BridgeColumn(scene: scene, plan: plan)
                 .frame(width: 250)
             PlaceCard(computer: .windows, isHere: false, status: scene.windowsStatus, tokens: scene.windowsTokens, empty: scene.windowsEmpty)

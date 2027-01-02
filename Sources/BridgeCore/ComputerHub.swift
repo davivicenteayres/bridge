@@ -422,7 +422,7 @@ public struct DemoHub: Sendable {
         showsAllStuck = word == "hubStuckAll"
         choosesAnother = ["hubOther", "hubForget", "hubBig", "hubBox", "hubOrders", "hubCut", "hubNoClaude", "hubNobody", "hubStopped"].contains(word)
         standing = word == "hubCut" ? .cut : .fine
-        guests = word == "hubAwake" ? 2 : 0
+        guests = ["hubAwake", "hubHomeOff"].contains(word) ? 2 : 0
         asksToForget = word == "hubForget" || word == "hubHomeForget"
         isHomeOff = word == "hubHomeOff"
         forgets = word == "hubForgot"
