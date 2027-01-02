@@ -489,7 +489,6 @@ extension SessionStart {
     struct Case: Decodable {
         var name: String
         var left: LeftAt
-        var job: JSONPiece
     }
 
     static func job(_ state: String, _ tempo: String, at time: String) -> Data {
