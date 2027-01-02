@@ -25,7 +25,7 @@ jobs:
           ! git diff --quiet Sources
           swift build --product kb-prova
           cd tauri && rustup toolchain install && cargo build -p bridge-prova --bin fake-claude
-      - timeout-minutes: 12
+      - timeout-minutes: 20
         run: scripts/home-buttons-mac.sh .build/debug/kb-prova tauri/target/debug/fake-claude
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

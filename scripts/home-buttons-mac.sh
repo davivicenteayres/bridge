@@ -60,6 +60,8 @@ for one in json.load(sys.stdin):
 }
 lives_on() { [[ "$(about "$1" "$2")" == vivo* ]]; }
 gone_from() { [[ "$(about "$1" "$2")" != vivo* ]]; }
+newest() { "$1" agents --json --all | python3 -c 'import json, sys; print(max(json.load(sys.stdin), key=lambda one: one["startedAt"])["name"])'; }
+where_is() { "$1" agents --json --all | python3 -c 'import json, sys; print("".join(one["cwd"] for one in json.load(sys.stdin) if one["name"] == sys.argv[1]))' "$2"; }
 talks_in() { find "$1/.claude/projects" -name "$2.jsonl" 2>/dev/null; }
 git_in() { git -C "$1" -c user.name=kb-prova -c user.email=kb-prova@example.invalid "${@:2}"; }
 start() {
@@ -132,8 +134,8 @@ for folder in "$here/side-project" "$there/code/side-project"; do
   git -C "$folder" config user.name kb-prova
   git -C "$folder" config user.email kb-prova@example.invalid
 done
-(cd "$there/code/side-project" && yes "" | head -2 | on_windows --settings '{}' >/dev/null)
-(cd "$here/side-project" && yes "" | head -2 | on_mac --settings '{}' >/dev/null)
+(cd "$there/code/side-project" && printf '\n\n' | on_windows --settings '{}' >/dev/null)
+(cd "$here/side-project" && printf '\n\n' | on_mac --settings '{}' >/dev/null)
 (cd "$there/code/side-project" && on_windows --bg --name b-1 "a minha conversa [kb:diz feito]" >/dev/null)
 agent=$(on_windows agents --json --all | python3 -c 'import json, sys; print(json.load(sys.stdin)[0]["sessionId"])')
 echo dois >"$there/code/side-project/dois.txt"
@@ -208,5 +210,80 @@ press says "1 agente chegou no Windows."
 picture 7-back
 until_true lives_on on_windows "$agent" || fail "o agente não voltou ao Windows"
 gone_from on_mac "$agent" || fail "o agente ficou nos dois lados"
+step="um agente novo no Windows, sem escolher a pasta"
+mkdir "$there/Bridge"
+(cd "$there/Bridge" && printf '\n\n' | on_windows --settings '{}' >/dev/null)
+rmdir "$there/Bridge"
+press click "Agentes"
+press click "Novo agente no Windows"
+press type "Mensagem inicial, opcional" "sem escolher a pasta"
+press click "Abrir"
+press gone "Abre em segundo plano, sem janela."
+opened=$(newest on_windows)
+[ "$(where_is on_windows "$opened")" = 'C:\Users\dev\Bridge' ] || fail "devia ter aberto na pasta padrão do Windows, e abriu em $(where_is on_windows "$opened")"
+picture 8-default-there
+press click "Parar o agente $opened"
+press click "Parar"
+press gone "Parar o agente $opened"
+
+step="trocar a pasta padrão deste Mac"
+mkdir "$here/outra"
+press click "Ajustes"
+press click "Trocar…"
+press folder "Usar" "$here/outra"
+press says "Usar ~/kb-code/outra como pasta padrão?"
+press click "Confiar e usar"
+press says "Voltar pra ~/Bridge"
+picture 9-default-here
+press click "Agentes"
+press click "Novo agente no Mac"
+press type "Mensagem inicial, opcional" "na pasta nova"
+press click "Abrir"
+press gone "Abre em segundo plano, sem janela."
+opened=$(newest on_mac)
+[ "$(where_is on_mac "$opened")" = "$here/outra" ] || fail "devia ter aberto em $here/outra, e abriu em $(where_is on_mac "$opened")"
+press click "Parar o agente $opened"
+press click "Parar"
+press gone "Parar o agente $opened"
+
+step="parar e tirar da lista, num worktree do Claude"
+(cd "$here/side-project" && on_mac --bg --name arvore --worktree prova "na árvore [kb:diz feito]" >/dev/null)
+tree=$(where_is on_mac arvore)
+[ "$tree" != "$here/side-project" ] && [ -d "$tree" ] || fail "o agente devia trabalhar num worktree, e está em $tree"
+echo "por guardar" >"$tree/solto.txt"
+press click "Parar o agente arvore"
+press click "Parar"
+press says "ele trabalha num worktree do Claude"
+[ -f "$tree/solto.txt" ] || fail "Parar apagou o que estava no worktree"
+press click "Tirar da lista o agente arvore"
+press click "Tirar da lista"
+press says "ele trabalha num worktree do Claude"
+picture 10-worktree
+[ -f "$tree/solto.txt" ] || fail "Tirar da lista apagou o que estava no worktree"
+[ "$(where_is on_mac arvore)" = "$tree" ] || fail "o agente do worktree saiu da lista"
+
+step="liberar com um a trabalhar, e deixar ligado"
+on_windows --resume "$agent" -- "[kb:ocupado]" >/dev/null
+press click "Ponte"
+press menu "Só liberar o Windows" "Estacionar quem está lá e liberar"
+press click "Liberar o Windows"
+sleep 175
+press says "O Windows ainda não está livre"
+picture 11-still-working
+lives_on on_windows "$agent" || fail "a Bridge parou quem trabalhava, sem perguntar"
+press click "Deixar ligado"
+press gone "O Windows ainda não está livre"
+lives_on on_windows "$agent" || fail "Deixar ligado parou o agente"
+
+step="liberar com um a trabalhar, e parar mesmo assim"
+press menu "Só liberar o Windows" "Estacionar quem está lá e liberar"
+press click "Liberar o Windows"
+sleep 175
+press says "O Windows ainda não está livre"
+press click "Parar mesmo assim"
+press says "Religar o Windows"
+until_true gone_from on_windows "$agent" || fail "Parar mesmo assim não parou o agente"
+press click "Religar o Windows"
+until_true lives_on on_windows "$agent" || fail "o agente parado a meio não voltou"
 everything_known
 echo "home-buttons-mac: no app que se entrega, com um Windows imitado ao fim do ssh, trazer, devolver, marcar, liberar e religar fazem o que dizem."
