@@ -342,6 +342,8 @@ for it in mac-and-linux.sh mac-and-linux-inside.sh; do
   scripts/$it >/dev/null 2>&1
   [ $? = 2 ] || broken "a $it muda a rede, e recusa correr fora do CI (T21393)"
 done
+grep -lE 'far_away' "$yml" scripts/stage-host.sh scripts/build-app.sh scripts/pack-installer.sh scripts/pack-mac-app.sh scripts/pack-host.sh tauri/src-tauri/*.json tauri/src-tauri/*.nsh tauri/src-tauri/Cargo.toml && broken "a estrada entre duas máquinas do GitHub só existe na prova (T21393)"
+grep -B1 '^compile_error!' tauri/host/examples/far_away.rs | grep -qxF '#[cfg(not(debug_assertions))]' || broken "a estrada entre duas máquinas não compila numa versão que se entrega (T21393)"
 grep -nE 'mac-and-linux' "$yml" && broken "a prova do Mac com o Linux fica fora do ci-ok (T21393)"
 grep -qxF '        options: ["", relay, open, direct]' .github/workflows/mac-and-linux.yml || broken "a prova do Mac com o Linux tem três maneiras de cair (T21393)"
 scripts/two-houses.sh >/dev/null 2>&1
