@@ -621,7 +621,18 @@ impl Proof {
                 wrong += 1;
                 continue;
             }
-            match self.run(case, &name) {
+            let mut ran = self.run(case, &name);
+            if let Ok((Got::Nothing, about)) = &ran
+                && !about.contains("\"pid\":")
+            {
+                println!(
+                    "REPETIDO {}: o agente não arrancou\n{}",
+                    case.says(),
+                    about.trim()
+                );
+                ran = self.run(case, &name.replace("caso", "outro"));
+            }
+            match ran {
                 Ok((got, _)) if got == case.wants => println!("  ok  {}: {got:?}", case.says()),
                 Ok((got, about)) => {
                     wrong += 1;
