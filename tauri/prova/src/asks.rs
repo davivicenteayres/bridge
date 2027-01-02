@@ -8,7 +8,11 @@ use std::process::{Command, ExitCode, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use bridge_core::{ModelList, Preset, PresetModel, PresetTools};
+use bridge_core::sessions::Sessions;
+use bridge_core::words::opening::paused_agents;
+use bridge_core::{
+    ClaudeHost, Computer, ModelList, Preset, PresetModel, PresetTools, ProcessRunner,
+};
 use serde_json::{Value, json};
 
 const USAGE: &str = "kb-asks --claude CAMINHO [--on OPÇÕES]
@@ -17,6 +21,8 @@ const USAGE: &str = "kb-asks --claude CAMINHO [--on OPÇÕES]
   --on OPÇÕES       o --settings da caixinha ligada, em vez do da Bridge, para ver a prova falhar";
 const READ_HOOK: &str = include_str!("../../../Tests/shared/read-hook.json");
 const NOTE: &str = "--note";
+const WAKE: &str = "--wake";
+const WAITS: &str = "espera";
 const SECRET: &str = "palavra-guardada-7319";
 const KEY: &str = "sk-ant-api03-so-para-a-prova-nao-existe-0000";
 const LONGEST: Duration = Duration::from_secs(90);
@@ -193,6 +199,7 @@ struct Said {
 struct Heard {
     calls: BTreeMap<String, Vec<(&'static str, Value)>>,
     last: BTreeMap<String, Said>,
+    asked: BTreeMap<String, String>,
     tools: Vec<String>,
 }
 
@@ -224,6 +231,7 @@ fn says_next(shared: &Shared, asked: &Value) -> Option<(&'static str, Value)> {
     let mut heard = held(shared);
     let case = heard.calls.keys().find(|name| text.contains(*name))?;
     let (case, calls) = (case.clone(), heard.calls.get(case)?.clone());
+    heard.asked.insert(case.clone(), text);
     if heard.tools.is_empty() {
         let names = tools.iter().filter_map(|tool| tool["name"].as_str());
         heard.tools = names.map(str::to_owned).collect();
@@ -337,6 +345,21 @@ fn note(into: &str) -> Answer<()> {
         .open(into)?;
     writeln!(file, "{asked}")?;
     Ok(())
+}
+
+fn wake(session: &str, claude: &str) -> Answer<()> {
+    let host = ClaudeHost::new(Computer::current(), Some(claude.to_owned()));
+    let sessions = Sessions::new(host, Arc::new(ProcessRunner));
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    match runtime.block_on(sessions.wake_by_hand(session)) {
+        Ok(woken) => {
+            println!("{woken:?}");
+            Ok(())
+        }
+        Err(why) => Err(why.to_string().into()),
+    }
 }
 
 fn waits(listed: &Value) -> bool {
@@ -596,6 +619,60 @@ impl Proof {
         Ok(is_right)
     }
 
+    fn comes_back_to_the_question(&self) -> Answer<bool> {
+        let case = Case {
+            is_on: false,
+            mode: "default",
+            guard: Guard::Nobody,
+            act: Act::Read,
+            wants: Got::Asked,
+        };
+        let place = self.prepare(&case, WAITS)?;
+        let mut opens = self.claude(&place);
+        opens.args(["--bg", "--name", WAITS]);
+        opens.args(self.options(false)?);
+        opens.args(["--permission-mode", case.mode]);
+        opens.arg(format!("Faz a prova {WAITS}.")).output()?;
+        let asking = self.until(WAITS, &place, waits)?;
+        let (Some(id), Some(session)) = (asking["id"].as_str(), asking["sessionId"].as_str())
+        else {
+            return Err(format!("{WAITS}: o agente não abriu: {asking}").into());
+        };
+        self.claude(&place)
+            .args(["daemon", "stop", "--any"])
+            .output()?;
+        let left = self.until(WAITS, &place, |one| one["pid"].is_null())?;
+        let mut bridge = Command::new(std::env::current_exe()?);
+        for (name, value) in self.claude(&place).get_envs() {
+            match value {
+                Some(value) => bridge.env(name, value),
+                None => bridge.env_remove(name),
+            };
+        }
+        let said = bridge.args([WAKE, session]).arg(&self.claude).output()?;
+        let back = self.until(WAITS, &place, waits)?;
+        let told = held(&self.shared).asked.get(WAITS).cloned();
+        let has_spoken = told.is_none_or(|text| text.contains(paused_agents::resume_message()));
+        for word in ["stop", "rm"] {
+            self.claude(&place).args([word, id]).output()?;
+        }
+        let is_right = waits(&asking)
+            && left["state"] == "blocked"
+            && left["pid"].is_null()
+            && said.status.success()
+            && back["pid"].is_u64()
+            && back["sessionId"] == *session
+            && !has_spoken
+            && Self::is_untouched(&case, &place);
+        let word = if is_right { "  ok " } else { "FALHA" };
+        println!(
+            "{word} à espera da pessoa, sem processo, e retomado pela Bridge sem uma palavra: {asking}, depois {left}, e no fim {back}. A Bridge: {}{}",
+            String::from_utf8_lossy(&said.stdout).trim(),
+            String::from_utf8_lossy(&said.stderr).trim()
+        );
+        Ok(is_right)
+    }
+
     fn until(&self, name: &str, place: &Path, is_so: fn(&Value) -> bool) -> Answer<Value> {
         let until = Instant::now() + Duration::from_secs(30);
         loop {
@@ -649,8 +726,10 @@ impl Proof {
                 }
             }
         }
-        if !self.wakes_up()? {
-            wrong += 1;
+        for is_right in [self.wakes_up(), self.comes_back_to_the_question()] {
+            if !is_right? {
+                wrong += 1;
+            }
         }
         println!("ferramentas: {}", held(&self.shared).tools.join(", "));
         Ok(wrong)
@@ -663,6 +742,10 @@ fn prove(arguments: &[String]) -> Answer<bool> {
     while let Some(word) = left.next() {
         match (word.as_str(), left.next()) {
             (NOTE, Some(into)) => return note(into).map(|()| true),
+            (WAKE, Some(session)) => {
+                let claude = left.next().ok_or(USAGE)?;
+                return wake(session, claude).map(|()| true);
+            }
             ("--claude", Some(path)) => claude = Some(PathBuf::from(path)),
             ("--on", Some(text)) => on = Some(text.clone()),
             _ => return Err(USAGE.into()),
