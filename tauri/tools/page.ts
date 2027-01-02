@@ -58,6 +58,7 @@ function press(name: string): boolean {
     ...document.querySelectorAll<HTMLElement>("button, [role=tab], [role=button]"),
   ].filter(
     (one) =>
+      one.checkVisibility({ visibilityProperty: true }) &&
       !one.matches(":disabled") &&
       [one.getAttribute("aria-label"), one.textContent].some((said) => said?.trim() === name),
   );
@@ -95,8 +96,9 @@ function type(name: string, text: string): boolean {
     ...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea"),
   ].find(
     (one) =>
-      one.getAttribute("aria-label") === name ||
-      [...(one.labels ?? [])].some((label) => label.textContent?.trim() === name),
+      one.checkVisibility({ visibilityProperty: true }) &&
+      (one.getAttribute("aria-label") === name ||
+        [...(one.labels ?? [])].some((label) => label.textContent?.trim() === name)),
   );
   if (!field) return false;
   const kind = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
