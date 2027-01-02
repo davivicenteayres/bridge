@@ -1,0 +1,88 @@
+name: ensaio-T22543
+on:
+  push:
+    branches: [ensaio-T22543-tela]
+permissions:
+  contents: read
+jobs:
+  tela:
+    name: tela ${{ matrix.desk }}
+    strategy:
+      fail-fast: false
+      matrix:
+        desk: [gnome, xfce]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      DESK: ${{ matrix.desk }}
+    steps:
+      - name: instalar
+        run: |
+          sudo apt-get update -q
+          if [ "$DESK" = gnome ]; then want="gdm3 gnome-session ubuntu-session gnome-shell gnome-terminal gnome-keyring"; else want="lightdm lightdm-gtk-greeter xfce4 xfce4-terminal gnome-keyring"; fi
+          echo "$want" | sudo DEBIAN_FRONTEND=noninteractive xargs apt-get install -qy --no-install-recommends xserver-xorg-core xserver-xorg-video-dummy xserver-xorg-input-libinput dbus-user-session libpam-systemd libpam-gnome-keyring xdotool imagemagick x11-utils x11-xserver-utils >/dev/null
+          ls /dev/dri /dev/fb0 /dev/tty1 2>&1 || true
+          systemctl get-default
+      - name: pessoa e ecrã
+        run: |
+          sudo useradd --create-home --shell /bin/bash pessoa
+          echo 'pessoa:ensaio-da-prova' | sudo chpasswd
+          sudo mkdir -p /etc/X11/xorg.conf.d
+          sudo tee /etc/X11/xorg.conf.d/10-dummy.conf >/dev/null <<'C'
+          Section "Device"
+            Identifier "d"
+            Driver "dummy"
+            VideoRam 256000
+          EndSection
+          Section "Monitor"
+            Identifier "m"
+            HorizSync 5-1000
+            VertRefresh 5-200
+            Modeline "1280x800" 83.50 1280 1352 1480 1680 800 803 809 831
+          EndSection
+          Section "Screen"
+            Identifier "s"
+            Device "d"
+            Monitor "m"
+            DefaultDepth 24
+            SubSection "Display"
+              Depth 24
+              Modes "1280x800"
+            EndSubSection
+          EndSection
+          Section "ServerFlags"
+            Option "AutoAddGPU" "false"
+          EndSection
+          C
+          if [ "$DESK" = gnome ]; then
+            printf '[daemon]\nWaylandEnable=false\nAutomaticLoginEnable=true\nAutomaticLogin=pessoa\nDefaultSession=ubuntu-xorg.desktop\n' | sudo tee /etc/gdm3/custom.conf
+            sudo mkdir -p /home/pessoa/.config; echo yes | sudo tee /home/pessoa/.config/gnome-initial-setup-done >/dev/null; sudo chown -R pessoa: /home/pessoa/.config
+            sudo systemctl restart gdm3
+          else
+            sudo mkdir -p /etc/lightdm/lightdm.conf.d
+            printf '[Seat:*]\nautologin-user=pessoa\nautologin-user-timeout=0\nuser-session=xfce\n' | sudo tee /etc/lightdm/lightdm.conf.d/50.conf
+            sudo systemctl restart lightdm
+          fi
+      - name: o que abriu
+        run: |
+          for _ in {1..60}; do pgrep -u pessoa -f 'gnome-shell|xfwm4' >/dev/null && break; sleep 1; done
+          sleep 12
+          loginctl list-sessions; for s in $(loginctl list-sessions --no-legend | awk '$3=="pessoa"{print $1}'); do loginctl show-session "$s" -p Type -p Class -p Active -p Seat -p Service -p State; done
+          pid=$(pgrep -u pessoa -n -f 'gnome-session-binary|xfce4-session|gnome-shell' || true)
+          sudo cat "/proc/$pid/environ" | tr '\0' '\n' | grep -E '^(DISPLAY|XAUTHORITY|XDG_|DBUS_|PATH)' | tee session.env
+          as() { sudo -u pessoa env $(grep -v ' ' session.env | xargs) "$@"; }
+          if [ "$DESK" = gnome ]; then as gnome-terminal || true; else as xfce4-terminal >/dev/null 2>&1 & fi
+          sleep 8
+          as xdotool type --delay 40 'echo "$PATH"; loginctl --no-ask-password enable-linger; echo saiu $?; loginctl show-user -p Linger pessoa'
+          as xdotool key Return; sleep 4
+          as import -window root /tmp/tela.png; cp /tmp/tela.png .
+          pgrep -u pessoa -a | cut -c1-120
+      - name: log
+        if: always()
+        run: journalctl -b --no-pager | grep -iE 'gdm|lightdm|Xorg|gnome-shell|gnome-session' | tail -50 | cut -c1-220; sudo tail -30 /var/log/Xorg.0.log 2>/dev/null || true; sudo sh -c 'tail -30 /home/pessoa/.local/share/xorg/Xorg.*.log' 2>/dev/null || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: tela-${{ matrix.desk }}
+          path: tela.png
+          retention-days: 3
