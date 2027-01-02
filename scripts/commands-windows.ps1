@@ -21,6 +21,8 @@ $trust = "Confiar na pasta e abrir"
 $bridge = $null
 $macProcess = $null
 $step = "preparar"
+$manyAgents = "vários agentes, conferidos a seguir"
+$stops = '{"session":"0a0a0003-0000-4000-8000-00000000c0de"}'
 
 function Start-Step([string]$what) {
   $script:step = $what
@@ -56,7 +58,8 @@ function Assert-EscapeKeeps {
   }
 }
 
-function Assert-Order([string]$card, [string]$action, [scriptblock]$click, [string]$shot = "") {
+function Assert-Order([string]$card, [string]$action, [string]$want, [scriptblock]$click, [string]$shot = "") {
+  if (-not $want) { throw "falta dizer o pedido exato que $action tem de levar." }
   $before = @(Get-Orders "fez").Count
   & $click
   Wait-Says $approve
@@ -67,7 +70,11 @@ function Assert-Order([string]$card, [string]$action, [scriptblock]$click, [stri
   Wait-Until "o Mac imitado fazer $action" { @(Get-Orders "fez").Count -gt $before }
   $done = @(Get-Orders "fez")
   if ($done.Count -ne $before + 1 -or $done[-1].action -cne $action) { throw "devia fazer $action uma vez, e fez: $(@($done | Select-Object -Skip $before).action -join ', ')." }
-  return $done[-1].args
+  $asked = $done[-1].args
+  $said = $asked | ConvertTo-Json -Compress
+  Write-Host "  ao Mac chegou $action $said"
+  if ($want -cne $manyAgents -and $said -cne $want) { throw "o cartão dizia '$card', e ao Mac chegou $action $said em vez de $want." }
+  return $asked
 }
 
 function Assert-Here([string[]]$want) {
@@ -156,7 +163,7 @@ try {
   Assert-Here $own
 
   Start-Step "abrir um agente no Mac"
-  $asked = Assert-Order "Abrir um agente Builder na pasta padrão do Mac" "session.start" {
+  $null = Assert-Order "Abrir um agente Builder na pasta padrão do Mac" "session.start" '{"name":"b-novo","preset":"builder"}' {
     Push-Button "Agente" -Last
     Wait-Says "Novo agente no Mac"
     Set-Field "Nome" "b-novo"
@@ -164,36 +171,34 @@ try {
     Wait-Says $approve
     Assert-EscapeKeeps
   } "commands-card-over-sheet"
-  if ($asked.name -cne "b-novo" -or $asked.preset -cne "builder") { throw "o Mac recebeu outro pedido: $($asked | ConvertTo-Json -Compress)." }
   Wait-Gone "Novo agente no Mac"
   Wait-OnMac "b-novo"
 
   Start-Step "enviar mensagem a um agente do Mac"
-  $asked = Assert-Order "Enviar uma mensagem pra b-ouve no Mac" "session.message" {
+  $null = Assert-Order "Enviar uma mensagem pra b-ouve no Mac" "session.message" '{"message":"olá, do Windows","session":"0a0a0002-0000-4000-8000-00000000c0de"}' {
     Push-Button "Enviar mensagem ao agente b-ouve"
     Set-Field "Mensagem pra b-ouve" "olá, do Windows"
     Push-Button "Enviar"
   }
-  if ($asked.message -cne "olá, do Windows") { throw "ao Mac chegou outra mensagem: $($asked.message)." }
   Wait-Says "Entregue."
   Push-Button "Fechar"
 
   Start-Step "parar um agente do Mac"
-  $null = Assert-Order "Parar b-para no Mac" "session.stop" { Push-Button "Parar o agente b-para no Mac" }
+  $null = Assert-Order "Parar b-para no Mac" "session.stop" $stops { Push-Button "Parar o agente b-para no Mac" }
   Wait-Says "Parou no Mac."
   Wait-Gone "Parar o agente b-para no Mac"
   Save-Window "commands-5-stopped"
 
-  foreach ($way in @(@("Desligar tudo", "Desligar tudo no Mac", "O Mac desligou tudo."), @("Desligar agora, sem esperar", "Desligar tudo no Mac agora, sem esperar", "O Mac desligou tudo, sem esperar."))) {
+  foreach ($way in @(@("Desligar tudo", "Desligar tudo no Mac", "O Mac desligou tudo.", "{}"), @("Desligar agora, sem esperar", "Desligar tudo no Mac agora, sem esperar", "O Mac desligou tudo, sem esperar.", '{"now":true}'))) {
     Start-Step "no Mac, '$($way[0])', e religar"
-    $null = Assert-Order $way[1] "mac.park" {
+    $null = Assert-Order $way[1] "mac.park" $way[3] {
       Push-Button "Desligar tudo"
       Wait-Says "Desligar todos os agentes do Mac?"
       Push-Button $way[0] -Last
     }
     Wait-Says $way[2]
     Wait-Gone "Parar o agente b-vem no Mac"
-    $null = Assert-Order "Religar o Mac" "mac.resume" { Push-Button "Religar o Mac" }
+    $null = Assert-Order "Religar o Mac" "mac.resume" "{}" { Push-Button "Religar o Mac" }
     Wait-Says "O Mac religou."
     Wait-OnMac "b-vem", "b-ouve", "b-novo"
   }
@@ -201,7 +206,7 @@ try {
 
   Start-Step "desligar tudo nos dois computadores, e retomar"
   Push-Button "Ponte"
-  $null = Assert-Order "Desligar tudo no Mac" "mac.park" {
+  $null = Assert-Order "Desligar tudo no Mac" "mac.park" "{}" {
     Push-Button "Desligar tudo"
     Wait-Says "Desligar todos os agentes?"
     Push-Button "Desligar tudo" -Last
@@ -209,26 +214,30 @@ try {
   Wait-Says "1 agente guardado"
   Assert-Here @()
   Save-Window "commands-6-both-off"
-  $null = Assert-Order "Religar o Mac" "mac.resume" { Push-Button "Retomar" }
+  $null = Assert-Order "Religar o Mac" "mac.resume" "{}" { Push-Button "Retomar" }
   Assert-Here $own
   Push-Button "Agentes"
   Wait-OnMac "b-vem", "b-ouve", "b-novo"
 
   Start-Step "levar o agente do Windows pro Mac"
-  $null = Assert-Order "Mandar $own pro Mac" "crossing.toMac" { Push-Button "Mandar o agente $own pro Mac" }
+  $mine = @(Get-Agents | Where-Object { $_.name -ceq $own })
+  $null = Assert-Order "Mandar $own pro Mac" "crossing.toMac" (@{ session = $mine[0].sessionId } | ConvertTo-Json -Compress) { Push-Button "Mandar o agente $own pro Mac" }
   Wait-Says "Foi pro Mac."
   Wait-OnMac $own
   Assert-Here @()
 
   Start-Step "trazer todos do Mac"
   Push-Button "Ponte"
-  $null = Assert-Order "Trazer 4 agentes pra cá" "crossing.toWindowsBatch" {
+  $asked = Assert-Order "Trazer 4 agentes pra cá" "crossing.toWindowsBatch" $manyAgents {
     Push-Button "Trazer 4 pra cá"
     Wait-Until "o pedido ou a pergunta da mesma pasta" { (Test-Says $approve) -or (Test-Says "Trazer mesmo assim") }
     if (-not (Test-Says $approve)) { Push-Button "Trazer mesmo assim" }
   }
   Wait-Says "Os 4 vieram pra cá."
   Assert-Here "b-vem", "b-ouve", "b-novo", $own
+  $came = (@(Get-Agents | Where-Object { $_.pid }).sessionId | Sort-Object) -join ", "
+  $sent = (@($asked.sessions) | Sort-Object) -join ", "
+  if ($sent -cne $came) { throw "pediram-se ao Mac as conversas $sent, e no Windows ficaram $came." }
   Save-Window "commands-7-brought"
 
   Start-Step "liberar o Windows, e religar"
