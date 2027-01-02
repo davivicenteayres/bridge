@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       breaks:
-        description: "vazio prova; relay desliga o relé, open abre as casas: os dois têm de falhar"
+        description: "vazio prova; relay desliga o relé, open abre as casas, direct fecha o caminho direto: os três têm de falhar"
         type: choice
-        options: ["", relay, open]
+        options: ["", relay, open, direct]
   pull_request:
     paths:
       - .github/workflows/mac-and-linux.yml

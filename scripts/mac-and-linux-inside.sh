@@ -33,6 +33,11 @@ iptables -N between
 iptables -I FORWARD -p udp -s 192.168.77.1 -j between
 iptables -I FORWARD -p udp -d 192.168.77.1 -j between
 iptables -A between -j RETURN
+if [ "$breaks" = direct ]; then
+  iptables -I FORWARD -p udp -s 192.168.77.1 -d 10.88.0.2 -j DROP
+  iptables -I FORWARD -p udp -s 10.88.0.2 -d 192.168.77.1 -j DROP
+  echo "== o caminho direto foi fechado de propósito"
+fi
 if [ "$breaks" = open ]; then
   in_router iptables -P FORWARD ACCEPT
   ip route add 10.77.0.0/24 via 10.88.0.2
@@ -119,5 +124,5 @@ in_casa setpriv --reuid kb --regid kb --init-groups env "${env[@]}" timeout -k 1
   keyring::tests::two_houses::a_mac_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets 2>&1 | tee "$work/log/said.log" \
   || fail "a prova falhou"
 grep -q "1 passed" "$work/log/said.log" || fail "a prova não correu"
-step "um Mac e um Linux verdadeiros, em duas redes, juntam-se, usam-se e esquecem-se. Imitados: o Claude, a conta, o roteador e a internet; os dois estão na mesma máquina."
+step "um Mac e um Linux verdadeiros, em duas redes, juntam-se, usam-se e esquecem-se. O código passou pelo caminho direto, contado nele; o começo de cada ligação vai também pelo relé. Imitados: o Claude, a conta, o roteador e a internet; os dois estão na mesma máquina."
 whole=yes
