@@ -99,7 +99,7 @@ mod tests {
             pid: Some(10),
             status: Some(Status::Idle),
             waiting_for: None,
-            started_at_ms: 1.0,
+            started_at_ms: Some(1.0),
         }
     }
 

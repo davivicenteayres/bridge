@@ -85,6 +85,8 @@ pub struct AgentLine {
     pub goes_to_terminal: bool,
     pub parked: Option<String>,
     pub running_since_ms: Option<f64>,
+    #[serde(skip)]
+    pub is_alive: bool,
     pub role: Option<AgentRole>,
 }
 
@@ -140,7 +142,13 @@ fn line(session: &Session, computer: Computer) -> AgentLine {
         .session_id
         .clone()
         .or_else(|| session.short_id.clone())
-        .unwrap_or_else(|| format!("{label}\n{}\n{}", session.cwd, session.started_at_ms));
+        .unwrap_or_else(|| {
+            format!(
+                "{label}\n{}\n{}",
+                session.cwd,
+                session.started_at_ms.unwrap_or_default()
+            )
+        });
     AgentLine {
         id,
         label,
@@ -160,7 +168,8 @@ fn line(session: &Session, computer: Computer) -> AgentLine {
         opens_terminal: computer == Computer::Windows && attach_id.is_some(),
         goes_to_terminal: crate::terminal_window::goes_to_terminal(session, computer),
         parked: None,
-        running_since_ms: session.is_alive().then_some(session.started_at_ms),
+        is_alive: session.is_alive(),
+        running_since_ms: session.started_at_ms.filter(|_| session.is_alive()),
         role: session.name.as_deref().and_then(AgentRole::from_name),
     }
 }
@@ -200,13 +209,17 @@ pub async fn listed(sessions: &Sessions) -> AgentsView {
     view(&sessions.list().await)
 }
 
+pub(crate) fn started(session: &Session) -> f64 {
+    session.started_at_ms.unwrap_or_default()
+}
+
 pub fn view(list: &SessionList) -> AgentsView {
     let mut sessions: Vec<&Session> = list
         .sessions
         .iter()
         .filter(|session| matches!(session.kind, Kind::Background | Kind::Interactive))
         .collect();
-    sessions.sort_by(|a, b| b.started_at_ms.total_cmp(&a.started_at_ms));
+    sessions.sort_by(|a, b| started(b).total_cmp(&started(a)));
     let (in_terminal, background): (Vec<AgentLine>, Vec<AgentLine>) = sessions
         .into_iter()
         .map(|session| line(session, list.computer))
@@ -240,14 +253,14 @@ mod tests {
             pid,
             status: None,
             waiting_for: None,
-            started_at_ms: 1.0,
+            started_at_ms: Some(1.0),
         }
     }
 
     #[test]
     fn a_running_session_says_since_when_and_a_stopped_one_does_not() {
         let mut alive = session(Kind::Background, Some(State::Working), Some(10));
-        alive.started_at_ms = 1_797_268_338_669.0;
+        alive.started_at_ms = Some(1_797_268_338_669.0);
         assert_eq!(
             super::line(&alive, Computer::Windows).running_since_ms,
             Some(1_797_268_338_669.0)
@@ -294,7 +307,7 @@ mod tests {
         old.session_id = Some("a-1".to_owned());
         let mut new = session(Kind::Background, Some(State::Done), None);
         new.session_id = Some("a-2".to_owned());
-        new.started_at_ms = 5.0;
+        new.started_at_ms = Some(5.0);
         let terminal = session(Kind::Interactive, Some(State::Working), Some(2));
         let other = session(Kind::Other("cron".to_owned()), None, None);
         let shown = view(&SessionList {

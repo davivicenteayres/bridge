@@ -64,7 +64,7 @@ public enum EloOut {
                 case .failed: "failed"
                 case .unknown: "unknown"
                 }
-            startedAt = session.startedAt
+            startedAt = session.startedAt ?? Date(timeIntervalSince1970: 0)
         }
     }
 

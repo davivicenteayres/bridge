@@ -136,6 +136,21 @@ func sessions(_ device: SessionDevice, claude: String = "/opt/claude", _ answer:
         #expect(list.sessions[0].status == .other("thinking"))
     }
 
+    @Test func anAgentWithoutItsStartStaysAndOneWithoutFolderIsToldByItsFieldsOnly() async throws {
+        let noStart = #"{"pid":7,"id":"aa11bb22","sessionId":"5af853de-38d0-483b-94c0-0f58eb87d111","cwd":"/w","kind":"background","state":"done"}"#
+        let (bg, _) = sessions(.mac) { _ in Sample.list(noStart) }
+        let session = try #require(await bg.list().sessions.first)
+        #expect(session.startedAt == nil && session.isAlive)
+        let agent = try #require(Agent(session: session, on: .mac))
+        #expect(agent.runningSeconds == nil && agent.isRunning)
+        func told(_ text: String) throws -> String {
+            BackgroundSessions.leftOut(try JSONDecoder().decode(BackgroundSessions.Fields.self, from: Data(text.utf8)))
+        }
+        let line = try told(#"{"name":"segredo","startedAt":1}"#)
+        #expect(line.contains("cwd nem kind") && !line.contains("segredo"))
+        #expect(try told(#"{"cwd":"/x","kind":"background","pid":"sete"}"#).contains("não sei ler"))
+    }
+
     @Test func loginShellNoiseBeforeTheJson() async {
         let noisy = CommandResult(exitCode: 0, stdout: "Welcome [dev]\nnvm: using v22\n" + Sample.list(Sample.macWorking).stdout)
         let (bg, _) = sessions(.mac) { _ in noisy }
