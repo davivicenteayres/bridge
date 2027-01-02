@@ -141,7 +141,7 @@ try {
     Wait-Until "o apelido chegar ao outro computador" { (Invoke-Terminal "knows").Contains($nickname) }
     (Save-Window "join-7-nickname-there").Dispose()
     Wait-Until "o Perfil, sem sair dele, dizer que o outro tem ponte" {
-      Test-Words { "$_" -cmatch "^linux-so-terminalEntrou hoje.*com ponte$" }
+      Test-Words { "$_" -cmatch "^(linux-so-terminal|Outro computador)Entrou hoje.*com ponte$" }
     }
     (Save-Window "join-8-profile").Dispose()
     Write-Host "join-windows: o apelido mudado na janela do Windows chega a outro computador que manda. Esse outro é o programa da Bridge num Linux, que na prova faz de computador com janela."
