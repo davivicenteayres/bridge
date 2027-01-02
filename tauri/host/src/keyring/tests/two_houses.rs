@@ -12,6 +12,8 @@ const ENDS_KEPT: &str = "one\r\ntwo\r\n";
 const ENDS_NEW: &str = "one\r\ntwo\nthree\r\n";
 const BIG: usize = 3 * 1024 * 1024;
 const LITTLE: u64 = 512 * 1024;
+const FIVE_OPENINGS: u64 = 100 * 1024;
+const FIVE_ANSWERS: u64 = 50 * 1024;
 const UNTIL_DIRECT: Duration = Duration::from_secs(60);
 pub(super) const UNTIL_NOTICED: Duration = Duration::from_secs(90);
 pub(super) const UNTIL_BACK: Duration = Duration::from_mins(1);
@@ -44,13 +46,44 @@ fn by_the_direct_road() -> Option<u64> {
     Some(said.trim().parse().unwrap())
 }
 
-fn cost(home: &mut Computer, on: &str, questions: u32) -> (u64, Option<u64>) {
-    let before = (relayed(), by_the_direct_road());
-    for _ in 0..questions {
-        home.reaches(on);
+struct Roads {
+    relayed: u64,
+    direct: Option<u64>,
+}
+
+impl Roads {
+    fn now() -> Self {
+        Self {
+            relayed: relayed(),
+            direct: by_the_direct_road(),
+        }
     }
-    let direct = by_the_direct_road().zip(before.1);
-    (relayed() - before.0, direct.map(|(now, then)| now - then))
+
+    fn since(&self) -> Self {
+        let now = Self::now();
+        Self {
+            relayed: now.relayed - self.relayed,
+            direct: now
+                .direct
+                .zip(self.direct)
+                .map(|(now, before)| now - before),
+        }
+    }
+
+    fn is_direct(&self, at_least: u64) -> bool {
+        self.direct.map_or(self.relayed == 0, |direct| {
+            direct >= at_least && self.relayed < FIVE_OPENINGS
+        })
+    }
+}
+
+impl std::fmt::Display for Roads {
+    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(to, "{} bytes pelo relé", self.relayed)?;
+        self.direct.map_or(Ok(()), |direct| {
+            write!(to, ", {direct} pelo caminho direto")
+        })
+    }
 }
 
 fn the_mac() -> Place {
@@ -106,14 +139,14 @@ fn same_project(home: &Place, there: &Place) {
     home.git(&["clone", "-q", "-b", "main", &home.sees(&all), "."]);
 }
 
-fn moves(one: &mut Computer, what: &Value) -> u64 {
-    let before = relayed();
+fn moves(one: &mut Computer, what: &Value) -> Roads {
+    let before = Roads::now();
     let errand = one.wants(what);
     loop {
         let (word, said) = asks_first(one, errand);
         if word == "ended" {
             assert_eq!(said["moved"]["arrived"], "awake", "{said}");
-            return relayed() - before;
+            return before.since();
         }
         assert_eq!(word, "ordersClaude", "{said}");
         one.tells(&json!({"goesOn": {"errand": errand}}));
@@ -123,12 +156,13 @@ fn moves(one: &mut Computer, what: &Value) -> u64 {
 fn becomes_direct(home: &mut Computer, on: &str) {
     let until = Instant::now() + UNTIL_DIRECT;
     loop {
-        let (passed, direct) = cost(home, on, 5);
-        let direct = direct.map_or_else(String::new, |it| format!(", {it} pelo caminho direto"));
-        step(&format!(
-            "cinco perguntas, {passed} bytes pelo relé{direct}"
-        ));
-        if passed == 0 {
+        let before = Roads::now();
+        for _ in 0..5 {
+            home.reaches(on);
+        }
+        let passed = before.since();
+        step(&format!("cinco perguntas, {passed}"));
+        if passed.is_direct(FIVE_ANSWERS) {
             return;
         }
         assert!(Instant::now() < until, "it never left the relay");
@@ -289,9 +323,12 @@ fn they_join_and_use_each_other_until_one_forgets(home: Place, server: Place) {
     std::fs::write(there_now.join("big.bin"), heavy(7)).unwrap();
     let code = seen(&mut home, &json!(on), &first);
     let bring = json!({"bringHere": {"from": on, "agent": first, "landing": here, "code": code}});
-    let by_relay = moves(&mut home, &bring);
-    step(&format!("3 MB de código, {by_relay} bytes pelo relé"));
-    assert!(by_relay < LITTLE, "the code went by the relay: {by_relay}");
+    let passed = moves(&mut home, &bring);
+    step(&format!("3 MB de código, {passed}"));
+    assert!(
+        passed.relayed < LITTLE && (passed.direct.is_none() || passed.is_direct(BIG as u64)),
+        "the code went by the relay: {passed}"
+    );
     assert_eq!(server.agent("docs-1"), None);
     is_untouched(&home);
     let agent = home.agent("docs-1").unwrap();
@@ -322,11 +359,11 @@ fn they_join_and_use_each_other_until_one_forgets(home: Place, server: Place) {
     std::fs::write(apart.join("big.bin"), heavy(8)).unwrap();
     let code = seen(&mut home, &Value::Null, &first);
     let send = json!({"sendAway": {"to": on, "agent": first, "landing": there, "code": code}});
-    let by_relay = moves(&mut home, &send);
-    step(&format!("3 MB de volta, {by_relay} bytes pelo relé"));
+    let passed = moves(&mut home, &send);
+    step(&format!("3 MB de volta, {passed}"));
     assert!(
-        by_relay >= BIG as u64,
-        "the code found another road: {by_relay}"
+        passed.relayed >= BIG as u64 && passed.direct.is_none_or(|direct| direct < FIVE_ANSWERS),
+        "the code found another road: {passed}"
     );
     assert_eq!(home.agent("docs-1"), None);
     assert_eq!(server.id_of("docs-1"), first);
