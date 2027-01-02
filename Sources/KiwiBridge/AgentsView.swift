@@ -299,7 +299,7 @@ extension EnvironmentValues {
     @Entry var saysButtons = true
 }
 
-private struct RowButtonWords: LabelStyle {
+struct RowButtonWords: LabelStyle {
     let saysIt: Bool
 
     func makeBody(configuration: Configuration) -> some View {

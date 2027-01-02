@@ -63,12 +63,13 @@ func stroke(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
 
 let arguments = CommandLine.arguments
 let usage =
-    "uso: press PID click NOME [DEBAIXO_DE] | chosen NOME | says TEXTO | gone TEXTO | type CAMPO TEXTO | keeps CAMPO TEXTO | menu BOTÃO OPÇÃO | folder BOTÃO PASTA | escape | write TEXTO | turn NOME on|off | slide TEXTO | pick CAMPO OPCAO"
+    "uso: press PID click NOME [JANELA] | below NOME TITULO | chosen NOME | says TEXTO | gone TEXTO | type CAMPO TEXTO | keeps CAMPO TEXTO | menu BOTÃO OPÇÃO | folder BOTÃO PASTA | escape | write TEXTO | turn NOME on|off | slide TEXTO | pick CAMPO OPCAO"
 guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" else {
     stop("carrega em botões e escreve no teclado de quem estiver aqui: só corre no CI.")
 }
 guard arguments.count >= 4 || arguments.dropFirst(2).first == "escape", let pid = Int32(arguments[1]) else { stop(usage) }
 guard AXIsProcessTrusted() else { stop("este processo não tem a permissão de Acessibilidade.") }
+guard arguments[2] != "below" || arguments.count == 5 else { stop(usage) }
 let app = AXUIElementCreateApplication(pid)
 let (verb, name) = (arguments[2], arguments.dropFirst(3).first ?? "")
 let patience = 30.0
@@ -86,7 +87,12 @@ func isNamed(_ element: AXUIElement, _ name: String) -> Bool {
     words(element).contains { name.hasSuffix("*") ? $0.hasPrefix(name.dropLast()) : $0 == name }
 }
 
+func windows(saying text: String) -> [AXUIElement] {
+    shown().filter { role($0) == kAXWindowRole }.map { all($0) }.filter { $0.contains { words($0).contains { $0.contains(text) } } }.flatMap { $0 }
+}
+
 func inFront() -> [AXUIElement] {
+    if arguments.count == 5 { return windows(saying: arguments[4]) }
     let tree = shown()
     if let box = tree.last(where: { role($0) == kAXWindowRole && read($0, kAXSubroleAttribute) as? String == kAXDialogSubrole }) { return all(box) }
     return tree.last { role($0) == kAXSheetRole }.map { all($0) } ?? tree
@@ -109,11 +115,11 @@ func isOpen() -> Bool {
 func has(_ text: String) -> Bool { shown().contains { words($0).contains { $0.contains(text) } } }
 
 switch verb {
-case "click":
+case "click", "below":
     let buttons = {
         let isButton = { [kAXButtonRole, kAXRadioButtonRole].contains(role($0)) && isNamed($0, name) }
-        guard arguments.count == 5 else { return inFront().filter(isButton) }
-        let below = inFront().drop { !(role($0) == kAXStaticTextRole && isNamed($0, arguments[4])) }
+        guard verb == "below" else { return inFront().filter(isButton) }
+        let below = shown().drop { !(role($0) == kAXStaticTextRole && isNamed($0, arguments[4])) }
         return below.first(where: isButton).map { [$0] } ?? []
     }
     let found = wait(patience) {
