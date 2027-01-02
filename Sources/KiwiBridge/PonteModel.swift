@@ -35,8 +35,13 @@ extension AppModel {
         macPlace = await service.macPlace()
         arrived = await service.arrivedCrossings()
         stuckRecords = await service.stuckCrossings()
-        homeGuests = CrossingRecord.guests(macAgents?.agents, arrived: arrived) ?? homeGuests
-        if !isDemo { sleepGuard.looked(atHome: CrossingRecord.guests(macAgents?.agents, arrived: arrived)) }
+        let guests = CrossingRecord.guests(macAgents?.agents, arrived: arrived)
+        if isDemo {
+            homeGuests = guests ?? homeGuests
+        } else {
+            sleepGuard.looked(atHome: guests)
+            homeGuests = sleepGuard.guests(on: .home)
+        }
 
         let listed = windowsCrossable
         let known = Set(crossingAgents.keys), now = Set(listed.map(\.id))

@@ -5,8 +5,9 @@ use std::time::Duration;
 use bridge_core::sessions::Session;
 use serde::{Deserialize, Serialize};
 
+use super::stuck::MAY_STILL_GO;
 use super::{Core, CoreHands, Why, moving};
-use crate::crossing::ledger::{Crossing, Phase};
+use crate::crossing::ledger::{Crossing, Ledger, Phase};
 use crate::kept;
 use crate::link::ToBridge;
 use crate::peers::MachineId;
@@ -46,15 +47,19 @@ struct Came {
 }
 
 impl Came {
-    fn of(mut all: Vec<Crossing>) -> Self {
+    fn of(mut all: Vec<Crossing>, goes_on: impl Fn(&Crossing) -> bool) -> Self {
         all.sort_by_key(|known| known.since);
         let (mut came, mut ours) = (Self::default(), BTreeSet::new());
         for known in all {
             let agent = known.agent.to_ascii_lowercase();
             match known.phase {
                 Phase::Asked | Phase::Dead => {}
-                Phase::Receiving | Phase::Waking => {
+                Phase::Receiving | Phase::Waking if goes_on(&known) => {
                     came.coming.insert(agent);
+                }
+                Phase::Receiving => {}
+                Phase::Waking => {
+                    came.here.insert(agent);
                 }
                 Phase::Arrived if !ours.contains(&agent) => {
                     came.here.insert(agent);
@@ -106,11 +111,17 @@ fn is_one_of(session: &Session, came: &Came, opened: &BTreeSet<String>) -> bool 
 }
 
 impl Core {
-    pub(super) async fn guests(&self) -> Result<usize, Why> {
+    fn goes_on(&self, ledger: &Ledger, known: &Crossing, now: u64) -> bool {
+        let last = self.last_advance(known).max(ledger.last_written(known));
+        now.saturating_sub(last) < MAY_STILL_GO
+    }
+
+    pub(super) async fn guests_at(&self, now: u64) -> Result<usize, Why> {
         let came = match self.mover() {
             Ok(mover) => {
-                let all = mover.arrivals.ledger().all_readable();
-                Came::of(all.map_err(moving::refused)?)
+                let ledger = mover.arrivals.ledger();
+                let all = ledger.all_readable().map_err(moving::refused)?;
+                Came::of(all, |known| self.goes_on(ledger, known, now))
             }
             Err(_) => Came::default(),
         };
@@ -129,7 +140,7 @@ impl CoreHands {
     pub async fn keep_counting_guests(self, tells: impl Fn(ToBridge)) {
         let mut count = Count::default();
         loop {
-            if let Some(now) = count.next(self.0.guests().await.ok()) {
+            if let Some(now) = count.next(self.0.guests_at(moving::now()).await.ok()) {
                 tells(ToBridge::Guests(now));
             }
             tokio::time::sleep(LOOKS_EVERY).await;

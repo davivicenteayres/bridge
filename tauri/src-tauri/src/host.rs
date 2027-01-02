@@ -29,6 +29,32 @@ fn open_page(_: &str) -> std::io::Result<()> {
     Err(std::io::ErrorKind::Unsupported.into())
 }
 
+#[derive(Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(not(windows), expect(dead_code))]
+pub enum PowerHere {
+    NoBattery,
+    PluggedIn,
+    OnBattery,
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub fn power_here() -> PowerHere {
+    use bridge_win_sys::PowerSource;
+    match bridge_win_sys::power_source() {
+        PowerSource::NoBattery => PowerHere::NoBattery,
+        PowerSource::PluggedIn => PowerHere::PluggedIn,
+        PowerSource::OnBattery => PowerHere::OnBattery,
+    }
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub fn power_here() -> PowerHere {
+    PowerHere::NoBattery
+}
+
 #[derive(Default)]
 struct Plug {
     #[cfg(windows)]
@@ -38,7 +64,7 @@ struct Plug {
 #[cfg(windows)]
 impl Power for Plug {
     fn is_plugged_in(&self) -> bool {
-        bridge_win_sys::is_plugged_in()
+        bridge_win_sys::power_source() != bridge_win_sys::PowerSource::OnBattery
     }
 
     fn hold(&mut self, reason: &str) -> bool {

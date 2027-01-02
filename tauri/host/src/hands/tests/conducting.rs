@@ -1503,3 +1503,18 @@ async fn one_that_left_or_still_comes_holds_the_start_over_even_with_the_other_f
     let goes = to.hands.may_start_over(None, &nobody);
     assert_eq!(goes, Some(Vec::new()), "forgetting lets it go at once");
 }
+
+#[tokio::test(start_paused = true)]
+async fn one_that_comes_slowly_keeps_this_computer_awake_and_one_left_halfway_does_not() {
+    let (to, id) = (receiver(), super::moving::id('a'));
+    let ledger = to.arrivals.ledger();
+    ledger.asking(&id, MAC, AGENT, landing(), now()).unwrap();
+    to.says('a', "phase", "receiving".into());
+    to.started('a', now() - 2 * MAY_STILL_GO);
+    let core = &to.hands.0;
+    assert_eq!(core.guests_at(now()).await.ok(), Some(0), "nothing came");
+    std::fs::write(ledger.folder_of(&id).join("parts"), "a").unwrap();
+    assert_eq!(core.guests_at(now()).await.ok(), Some(1), "a piece came");
+    let later = now() + MAY_STILL_GO + 5;
+    assert_eq!(core.guests_at(later).await.ok(), Some(0), "it stopped");
+}

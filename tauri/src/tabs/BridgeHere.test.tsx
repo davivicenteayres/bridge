@@ -1,3 +1,4 @@
+import { awakeNote } from "../host/awake.ts";
 import type { ReactNode } from "react";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -90,6 +91,18 @@ test("the character comes from the session name the core read", () => {
   );
   expect(card(html, "Windows")).toContain("character role-reviewer working");
   expect(plain(card(html, "Windows"))).toContain("side-project-rev");
+});
+
+test("who came from elsewhere is told inside this computer's card, and the rest waits for a touch", () => {
+  const awake = awakeNote(2, "pluggedIn");
+  const html = renderToStaticMarkup(
+    <BridgeTab here={windows} demo={demo} sessions={seen([line({})])} awake={awake} />,
+  );
+  const mine = card(html, "Windows");
+  expect(plain(mine)).toContain("Não dorme enquanto 2 agentes de fora estão aqui.");
+  expect(mine).toMatch(/<details[^>]*>.*tampa/);
+  expect(mine).not.toContain("<details open");
+  expect(mine.indexOf("<details")).toBeGreaterThan(mine.indexOf('class="tokens"'));
 });
 
 test("with no session here the card says nenhum agente and invents nobody", () => {

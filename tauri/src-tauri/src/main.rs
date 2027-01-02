@@ -482,6 +482,7 @@ fn main() -> ExitCode {
             host::host_accounts,
             host::host_logins,
             host::come_to_front,
+            host::power_here,
             host::open_provider,
             first_open,
             first_open_passage,

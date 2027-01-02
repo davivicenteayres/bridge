@@ -2922,6 +2922,19 @@ body:has(.join-card) .footer > .secondary {
   color: var(--red-text);
 }
 
+.stays-awake {
+  margin-top: 14px;
+  font-size: var(--text-caption);
+}
+
+.stays-awake > summary {
+  cursor: pointer;
+}
+
+.stays-awake > p {
+  margin: 4px 0 0;
+}
+
 .ask-details > summary {
   cursor: pointer;
 }

@@ -118,11 +118,16 @@ struct BridgeView: View {
         return .home(model.farewellFacts())
     }
 
+    private var awake: ComputerHub.AwakeNote? {
+        let fromOthers = hub.map { $0.host.guests + $0.demoGuests } ?? 0
+        return ComputerHub.awakeNote(guests: model.homeGuests + fromOthers, on: model.macPlace?.state)
+    }
+
     private var isHomeJoined: Bool { hub?.computers.contains { $0.machine.text == model.homeKept?.machine && !$0.waiting } == true }
 
     @ViewBuilder private func homeBridge(_ scene: PonteScene, _ plan: CrossingPlan) -> some View {
         HStack(alignment: .top, spacing: 16) {
-            PlaceCard(computer: .mac, isHere: true, status: scene.macStatus, tokens: scene.macTokens, empty: Words.Card.noneHere)
+            PlaceCard(computer: .mac, isHere: true, status: scene.macStatus, tokens: scene.macTokens, empty: Words.Card.noneHere, awake: awake)
             BridgeColumn(scene: scene, plan: plan)
                 .frame(width: 250)
             PlaceCard(computer: .windows, isHere: false, status: scene.windowsStatus, tokens: scene.windowsTokens, empty: scene.windowsEmpty)
@@ -229,7 +234,7 @@ struct PonteScene {
         let power = place.state.onPower == false ? Words.Card.onBattery : Words.Card.pluggedIn
         let came = model.migratedAgents.count
         let terminal = MacCard.count(background: 0, inTerminal: model.macTerminalAgents.count).map { "\($0) · " } ?? ""
-        if came > 0 { return "\(Words.Card.cameFromWindows(count: came)) · \(terminal)\(power), \(Words.Card.staysAwake)" }
+        if came > 0 { return "\(Words.Card.cameFromWindows(count: came)) · \(terminal)\(power)" }
         let agents = MacCard.count(background: model.macAgents?.agents.count ?? 0, inTerminal: model.macTerminalAgents.count)
         return (agents.map { "\($0) · " } ?? "") + "\(power) · \(Words.Card.gbFree(size: Format.gb(place.state.availableBytes)))"
     }
@@ -329,6 +334,7 @@ struct PlaceCard: View {
     let status: String
     let tokens: [PonteScene.Token]
     let empty: String
+    var awake: ComputerHub.AwakeNote?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -358,8 +364,9 @@ struct PlaceCard: View {
                         AgentToken(token: token)
                     }
                 }
-                Spacer(minLength: 0)
             }
+            if let awake { AwakeLine(note: awake) }
+            if !tokens.isEmpty { Spacer(minLength: 0) }
         }
         .padding(18)
         .frame(maxWidth: .infinity, minHeight: 312, alignment: .topLeading)
@@ -381,6 +388,24 @@ struct PlaceCard: View {
         } else {
             Text(Words.Card.otherComputer).scaledFont(.caption).foregroundStyle(.secondary).fixedSize()
         }
+    }
+}
+
+struct AwakeLine: View {
+    let note: ComputerHub.AwakeNote
+    @State private var isOpen = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button(note.line) { isOpen.toggle() }
+                .buttonStyle(.plain)
+                .help(note.details)
+            if isOpen { Text(note.details) }
+        }
+        .scaledFont(.caption)
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

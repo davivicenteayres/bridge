@@ -210,10 +210,6 @@
       "pt": "visto {when}",
       "en": "last seen {when}"
     },
-    "staysAwake": {
-      "pt": "não dorme sozinho",
-      "en": "won't sleep by itself"
-    },
     "searching": {
       "pt": "procurando…",
       "en": "searching…"

@@ -4,15 +4,7 @@ import { readStanding, type Path, type Reach } from "../host/people.ts";
 import { HostStore } from "../host/store.ts";
 import { stopOf } from "../host/stopped.ts";
 import { readComputers, stops as allStops, type HostListed } from "../host/words.ts";
-import {
-  awakeLines,
-  pontesLines,
-  enterWord,
-  reachLines,
-  seenAgo,
-  spokesOf,
-  standingLine,
-} from "./hub.ts";
+import { pontesLines, enterWord, reachLines, seenAgo, spokesOf, standingLine } from "./hub.ts";
 import stops from "../../../Tests/shared/stopped.json" with { type: "json" };
 import standings from "../../../Tests/shared/standing.json" with { type: "json" };
 
@@ -164,15 +156,5 @@ test("uma ponte parada diz porquê na roda e no cartão, com as mesmas palavras 
     const paths = { [machine]: { machine, how: "direct" as const, lastSeen: null } };
     const [seen] = spokesOf(null, { ...view, paths }, [], now);
     expect(seen).toMatchObject({ line: words.word, under: null, isLinked: false, isWell: false });
-  }
-});
-
-test("the line of staying awake shows only with somebody from elsewhere, and says what it cannot do", () => {
-  expect(awakeLines(0)).toEqual([]);
-  for (const count of [1, 3]) {
-    const [line] = awakeLines(count);
-    expect(line).toStartWith(`${count} agente`);
-    expect(line).toContain("na tomada");
-    expect(line).toContain("fechar a tampa, ele dorme");
   }
 });

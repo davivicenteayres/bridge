@@ -1252,33 +1252,67 @@ pub mod stays_awake {
         }
     }
     #[must_use]
-    pub fn mac(count: usize) -> String {
+    pub fn line(count: usize) -> String {
         if count == 1 {
-            match language::now() { Language::Pt => "1 agente de outro computador está aqui: com a Bridge aberta, o Mac não dorme sozinho. Se você fechar a tampa, ele dorme.".to_owned(), Language::En => "1 agent from another computer is here, so your Mac won't go to sleep on its own while Bridge is open. Closing the lid still puts it to sleep.".to_owned(), }
+            match language::now() {
+                Language::Pt => "Não dorme enquanto 1 agente de fora está aqui.".to_owned(),
+                Language::En => {
+                    "Won't sleep by itself while 1 agent from another computer is here.".to_owned()
+                }
+            }
         } else {
             match language::now() {
-                Language::Pt => format!(
-                    "{count} agentes de outro computador estão aqui: com a Bridge aberta, o Mac não dorme sozinho. Se você fechar a tampa, ele dorme."
-                ),
+                Language::Pt => format!("Não dorme enquanto {count} agentes de fora estão aqui."),
                 Language::En => format!(
-                    "{count} agents from another computer are here, so your Mac won't go to sleep on its own while Bridge is open. Closing the lid still puts it to sleep."
+                    "Won't sleep by itself while {count} agents from another computer are here."
                 ),
             }
         }
     }
     #[must_use]
-    pub fn windows(count: usize) -> String {
+    pub fn on_battery(count: usize) -> String {
         if count == 1 {
-            match language::now() { Language::Pt => "1 agente de outro computador está aqui: na tomada e com a Bridge aberta, o Windows não dorme sozinho. Se você fechar a tampa, ele dorme.".to_owned(), Language::En => "1 agent from another computer is here, so Windows won't go to sleep on its own while it's plugged in and Bridge is open. Closing the lid still puts it to sleep.".to_owned(), }
+            match language::now() {
+                Language::Pt => {
+                    "Na bateria, pode dormir mesmo com 1 agente de fora aqui.".to_owned()
+                }
+                Language::En => {
+                    "On battery, it can still go to sleep with 1 agent from another computer here."
+                        .to_owned()
+                }
+            }
         } else {
             match language::now() {
-                Language::Pt => format!(
-                    "{count} agentes de outro computador estão aqui: na tomada e com a Bridge aberta, o Windows não dorme sozinho. Se você fechar a tampa, ele dorme."
-                ),
+                Language::Pt => {
+                    format!("Na bateria, pode dormir mesmo com {count} agentes de fora aqui.")
+                }
                 Language::En => format!(
-                    "{count} agents from another computer are here, so Windows won't go to sleep on its own while it's plugged in and Bridge is open. Closing the lid still puts it to sleep."
+                    "On battery, it can still go to sleep with {count} agents from another computer here."
                 ),
             }
+        }
+    }
+    #[must_use]
+    pub fn mac() -> &'static str {
+        match language::now() {
+            Language::Pt => "Com a Bridge aberta, o Mac não dorme sozinho.",
+            Language::En => "While Bridge is open, your Mac won't sleep by itself.",
+        }
+    }
+    #[must_use]
+    pub fn windows() -> &'static str {
+        match language::now() {
+            Language::Pt => "Na tomada e com a Bridge aberta, o Windows não dorme sozinho.",
+            Language::En => {
+                "While it's plugged in and Bridge is open, Windows won't sleep by itself."
+            }
+        }
+    }
+    #[must_use]
+    pub fn lid() -> &'static str {
+        match language::now() {
+            Language::Pt => "Se você fechar a tampa, ele dorme.",
+            Language::En => "Closing the lid still puts it to sleep.",
         }
     }
 }

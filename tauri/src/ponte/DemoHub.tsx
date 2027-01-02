@@ -1,3 +1,4 @@
+import { awakeNote } from "../host/awake.ts";
 import { useEffect, useState } from "react";
 import { computerName } from "../computer.ts";
 import { demo } from "../demo.ts";
@@ -22,7 +23,6 @@ import {
   HOME,
   nameOf,
   placeOf,
-  awakeLines,
   pontesLines,
   spokesOf,
   cutWord,
@@ -276,7 +276,6 @@ export function DemoHub({
   );
   const notices = [
     ...(forgets ? forgetNotices(forgot) : []),
-    ...awakeLines(word === "hubAwake" ? 2 : 0),
     ...pontesLines(standing, reach, computers, since),
   ];
   return (
@@ -298,6 +297,7 @@ export function DemoHub({
         isAway={showsAway}
         isHomeClosed={isHomeOff}
         keepsMine={showsAway}
+        awake={awakeNote(word === "hubAwake" ? 2 : 0, "pluggedIn")}
         others={otherPlaces(
           spokesOf(null, { ...view, computers, paths, standing }),
           view.lists,

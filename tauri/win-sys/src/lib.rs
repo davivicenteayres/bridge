@@ -43,7 +43,7 @@ mod system_menu;
 #[cfg(windows)]
 pub use accent::{AccentRead, accent_tones};
 #[cfg(windows)]
-pub use awake::{StaysAwake, is_plugged_in};
+pub use awake::{PowerSource, StaysAwake, power_source};
 #[cfg(windows)]
 pub use children::wait_for_children;
 #[cfg(windows)]
