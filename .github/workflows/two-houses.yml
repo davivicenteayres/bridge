@@ -18,6 +18,7 @@ on:
       - tauri/fake-accounts/**
       - tauri/host/**
       - tauri/prova/**
+      - tauri/src/ponte/**
       - tauri/rust-toolchain.toml
       - tauri/win-sys/**
 
