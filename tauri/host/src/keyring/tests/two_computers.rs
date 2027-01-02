@@ -553,7 +553,7 @@ impl Computer {
         self.place
     }
 
-    pub(super) fn is_seen_in_the_window(self, other: Self, name: &str, agent: &str) -> [Self; 2] {
+    pub(super) fn shows_in_the_window(self, other: Self, name: &str, agent: &str) -> [Self; 2] {
         let (place, mut other) = (self.closes(), Some(other));
         let window = place.root.join("window");
         place.makes(&window.join("asks"));
