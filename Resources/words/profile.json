@@ -382,7 +382,7 @@
     },
     "noLockWindows": {
       "pt": "Este Windows não tem o Windows Hello. Só entrar de novo na conta confirma que é você.",
-      "en": "Windows Hello isn't set up here. Only signing in again confirms it's you."
+      "en": "Windows Hello isn't set up on this computer. Only signing in again confirms it's you."
     },
     "reasonMac": {
       "pt": "apagar a sua conta da Bridge",
@@ -393,12 +393,12 @@
       "en": "Delete your Bridge account"
     },
     "waits": {
-      "pt": "À espera de você confirmar.",
+      "pt": "Esperando você confirmar.",
       "en": "Waiting for you to confirm."
     },
     "notPresent": {
       "pt": "Não deu para confirmar que é você. Nada foi apagado.",
-      "en": "Couldn't confirm it's you. Nothing was deleted."
+      "en": "Bridge couldn't confirm it's you. Nothing was deleted."
     }
   },
   "profileRefusals": {

@@ -229,10 +229,10 @@ pub mod linux_account {
     pub fn free_sudo() -> &'static str {
         match language::now() {
             Language::Pt => {
-                "Atenção: aqui o seu usuário usa o sudo sem senha. Um agente aberto neste computador pode mudar a máquina inteira."
+                "Atenção: aqui o seu usuário usa o sudo sem senha. Um agente aberto aqui pode mudar tudo neste computador."
             }
             Language::En => {
-                "Note: your user has sudo without a password here. An agent started on this computer can change the whole machine."
+                "Note: your user can run sudo without a password here. An agent started on this computer can change everything on it."
             }
         }
     }

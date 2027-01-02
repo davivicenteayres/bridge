@@ -230,17 +230,17 @@ export const profileAsks = {
   noLockWindows: (): string =>
     now() === "pt"
       ? "Este Windows não tem o Windows Hello. Só entrar de novo na conta confirma que é você."
-      : "Windows Hello isn't set up here. Only signing in again confirms it's you.",
+      : "Windows Hello isn't set up on this computer. Only signing in again confirms it's you.",
   reasonMac: (): string =>
     now() === "pt" ? "apagar a sua conta da Bridge" : "delete your Bridge account",
   reasonWindows: (): string =>
     now() === "pt" ? "Apagar a sua conta da Bridge" : "Delete your Bridge account",
   waits: (): string =>
-    now() === "pt" ? "À espera de você confirmar." : "Waiting for you to confirm.",
+    now() === "pt" ? "Esperando você confirmar." : "Waiting for you to confirm.",
   notPresent: (): string =>
     now() === "pt"
       ? "Não deu para confirmar que é você. Nada foi apagado."
-      : "Couldn't confirm it's you. Nothing was deleted.",
+      : "Bridge couldn't confirm it's you. Nothing was deleted.",
 };
 
 export const profileRefusals = {

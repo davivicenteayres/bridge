@@ -216,13 +216,13 @@ extension Words {
         public static var noLockWindows: String {
             Language.now == .pt
                 ? "Este Windows não tem o Windows Hello. Só entrar de novo na conta confirma que é você."
-                : "Windows Hello isn't set up here. Only signing in again confirms it's you."
+                : "Windows Hello isn't set up on this computer. Only signing in again confirms it's you."
         }
         public static var reasonMac: String { Language.now == .pt ? "apagar a sua conta da Bridge" : "delete your Bridge account" }
         public static var reasonWindows: String { Language.now == .pt ? "Apagar a sua conta da Bridge" : "Delete your Bridge account" }
-        public static var waits: String { Language.now == .pt ? "À espera de você confirmar." : "Waiting for you to confirm." }
+        public static var waits: String { Language.now == .pt ? "Esperando você confirmar." : "Waiting for you to confirm." }
         public static var notPresent: String {
-            Language.now == .pt ? "Não deu para confirmar que é você. Nada foi apagado." : "Couldn't confirm it's you. Nothing was deleted."
+            Language.now == .pt ? "Não deu para confirmar que é você. Nada foi apagado." : "Bridge couldn't confirm it's you. Nothing was deleted."
         }
     }
 }

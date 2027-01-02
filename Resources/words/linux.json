@@ -115,8 +115,8 @@
       "en": "The connection dropped halfway, and it may or may not be done. Check Bridge on the other computer."
     },
     "freeSudo": {
-      "pt": "Atenção: aqui o seu usuário usa o sudo sem senha. Um agente aberto neste computador pode mudar a máquina inteira.",
-      "en": "Note: your user has sudo without a password here. An agent started on this computer can change the whole machine."
+      "pt": "Atenção: aqui o seu usuário usa o sudo sem senha. Um agente aberto aqui pode mudar tudo neste computador.",
+      "en": "Note: your user can run sudo without a password here. An agent started on this computer can change everything on it."
     }
   },
   "linuxNot": {
