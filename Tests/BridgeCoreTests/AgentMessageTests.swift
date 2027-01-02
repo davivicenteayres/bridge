@@ -84,9 +84,32 @@ private func typed(_ runner: CallRunner) throws -> [String] {
     }
 
     @Test func aSleepingAgentWakesWithTheMessage() async throws {
-        let runner = CallRunner { isList($0) ? session(pid: nil, status: nil) : woke }
+        let runner = asleepThen(session())
         #expect(await mac(runner).send("oi", to: macID) == .delivered)
-        #expect(runner.recorded.last?.arguments.suffix(5) == ["--resume", macID, "--bg", "--", "oi"])
+        let sent = runner.recorded.filter { !isList($0) }.map { $0.arguments.suffix(5) }
+        #expect(sent == [["--resume", macID, "--bg", "--", "oi"]])
+    }
+
+    private func asleepThen(_ after: CommandResult) -> CallRunner {
+        let hasWoken = Mutex(false)
+        return CallRunner { call in
+            guard isList(call) else {
+                hasWoken.withLock { $0 = true }
+                return woke
+            }
+            return hasWoken.withLock { $0 } ? after : session(pid: nil, status: nil)
+        }
+    }
+
+    @Test func aMessageToASleepingAgentArrivedOnlyIfTheAgentStands() async {
+        let stillAsleep = await mac(asleepThen(session(pid: nil, status: nil))).send("oi", to: macID)
+        #expect(stillAsleep == .notDelivered("ele não ficou de pé depois de retomar"))
+        let gone = await mac(asleepThen(CommandResult(exitCode: 0, stdout: "[]"))).send("oi", to: macID)
+        #expect(gone == .notDelivered("ele não apareceu na lista depois de retomar"))
+        guard case .unsure = await mac(asleepThen(CommandResult(exitCode: 1, stderr: "supervisor did not respond"))).send("oi", to: macID) else {
+            Issue.record("sem lista não se sabe se chegou")
+            return
+        }
     }
 
     @Test func aCopyIsStoppedAndIsNotADelivery() async {

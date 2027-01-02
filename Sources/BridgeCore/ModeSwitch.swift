@@ -107,7 +107,7 @@ struct ModeRun: Sendable {
                 continue
             }
             let label = Self.label(session)
-            switch await sessions.back(session.resume(after: Self.resumeOpening)) {
+            switch await sessions.back(session.resume(after: Self.resumeOpening), left: session.left) {
             case .success(let started) where started.isCopy:
                 if let error = await sessions.stop(started.shortID) {
                     problems.append("\(label): \(started.copyNotStopped(error))")
@@ -171,12 +171,14 @@ struct ModeRun: Sendable {
         }
 
         var parked = earlier ?? ParkedSessions(sessions: [])
-        let options = await sessions.keptOptions(of: open)
+        let kept = await sessions.kept(of: open)
         if Task.isCancelled { return (false, Self.cancelled) }
         for session in open {
             guard let sessionID = session.sessionID else { continue }
             parked.keep(
-                ParkedSession(sessionID: sessionID, shortID: session.shortID, name: session.name, cwd: session.cwd, options: options[sessionID]))
+                ParkedSession(
+                    sessionID: sessionID, shortID: session.shortID, name: session.name, cwd: session.cwd, options: kept[sessionID]?.options,
+                    left: kept[sessionID]?.left))
         }
         do { try await store.save(parked) } catch { return fail(.listSessions, error.description) }
 

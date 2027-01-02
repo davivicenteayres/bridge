@@ -140,12 +140,15 @@ public struct MacParker: Sendable {
         }
 
         var journal = earlier ?? ParkedSessions(sessions: [])
-        let options = await sessions.keptOptions(of: open.map(\.session))
+        let kept = await sessions.kept(of: open.map(\.session))
         if Task.isCancelled {
             for item in open { finish(item.agent, .leftRunning(Self.cancelled)) }
             return outcomes
         }
-        for index in open.indices { open[index].parked.options = options[open[index].parked.sessionID] }
+        for index in open.indices {
+            let kept = kept[open[index].parked.sessionID]
+            (open[index].parked.options, open[index].parked.left) = (kept?.options, kept?.left)
+        }
         for item in open { journal.keep(item.parked) }
         do { try store.save(journal) } catch {
             for item in open { finish(item.agent, .leftRunning(error.description)) }
@@ -211,7 +214,7 @@ public struct MacParker: Sendable {
         var left: [ParkedSession] = []
         let listed = await sessions.list().sessions
         for session in journal.sessions {
-            switch await sessions.back(session.resume(after: Self.resumeOpening)) {
+            switch await sessions.back(session.resume(after: Self.resumeOpening), left: session.left) {
             case .success(let started) where started.isCopy:
                 if let error = await sessions.stop(started.shortID) {
                     failures[session.sessionID] = started.copyNotStopped(error)

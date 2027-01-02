@@ -154,7 +154,7 @@ struct KeptByEarlierTests {
     @Test func whoWasParked() throws {
         let one = ParkedSession(
             sessionID: session, shortID: "4c86d518", name: "docs-1", cwd: folder, seat: ParkedSeat(channel: "docs", handle: "b1", token: "token-inventado"),
-            options: ["--model", "haiku"])
+            options: ["--model", "haiku"], left: .asking)
         try stillReads("parked", ParkedSessions(parkedAt: when, sessions: [one]))
     }
 

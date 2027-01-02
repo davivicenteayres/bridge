@@ -252,6 +252,7 @@ async fn a_parked_agent_is_left_alone_and_so_is_everyone_when_nobody_knows() {
                 cwd: String::new(),
                 seat: None,
                 options: None,
+                left: None,
             }],
         )))
     });

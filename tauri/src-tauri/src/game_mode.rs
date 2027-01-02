@@ -9,9 +9,9 @@ use bridge_core::elo::{MacMover, MoveStep, link_down, moving};
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::sessions::Sessions;
 use bridge_core::{
-    ClaudeHost, CommandRunner, Computer, DayEnd, DayEndAsk, DayEndReach, DayEndStep, GameMode,
-    HistoryStore, MacPart, MacSide, ModeEvent, ModeTarget, OldSeats, ParkedStore, PresetStore,
-    ProcessRunner, WindowsMode, end_the_day, find_kiwi,
+    CommandRunner, Computer, DayEnd, DayEndAsk, DayEndReach, DayEndStep, GameMode, HistoryStore,
+    MacPart, MacSide, ModeEvent, ModeTarget, OldSeats, ParkedStore, PresetStore, ProcessRunner,
+    WindowsMode, end_the_day, find_kiwi,
 };
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
@@ -25,9 +25,8 @@ pub struct WindowsGameMode {
 }
 
 impl WindowsGameMode {
-    pub fn at(data_dir: &Path, log: Arc<BridgeLog>) -> Self {
+    pub fn at(data_dir: &Path, log: Arc<BridgeLog>, sessions: Sessions) -> Self {
         let runner: Arc<dyn CommandRunner> = Arc::new(LoggingRunner::new(ProcessRunner, log));
-        let sessions = Sessions::new(ClaudeHost::detect(), runner.clone());
         let old_seats = OldSeats::new(runner, find_kiwi(Computer::Windows));
         Self::with(GameMode::new(
             sessions,

@@ -296,6 +296,23 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         #expect(try store.load()?.sessions.map(\.sessionID) == [crashed[1].sessionID])
     }
 
+    @Test func whoWasParkedWhileAskingComesBackWithoutAWord() async throws {
+        var (works, asks) = (SimSession.alive("aa11aa11", "b1"), SimSession.alive("bb22bb22", "b2"))
+        works.last = LastMoment(state: "working", tempo: "idle")
+        asks.last = LastMoment(state: "working", tempo: "blocked", needs: "answer: Qual?")
+        let mac = MacSim(sessions: [works, asks])
+        let store = try tempParkedStore()
+        let parker = mac.parker(store: store)
+        _ = await parker.park(await mac.agents(), .now)
+        #expect(try store.load()?.sessions.map(\.left) == [.going, .asking])
+
+        let back = await parker.resume()
+
+        #expect(back.failures.isEmpty && Array(back.needs.keys) == [asks.sessionID])
+        let spoken = mac.log.filter { $0.hasPrefix("claude --resume") }.map { $0.contains(" kb64:") }
+        #expect(spoken == [true, false])
+    }
+
     @Test func whatDidNotComeBackStaysInTheJournal() async throws {
         let mac = MacSim(sessions: [.alive("aa11aa11", "b1-a"), .alive("bb22bb22", "b2-b")])
         let store = try tempParkedStore()

@@ -273,7 +273,10 @@ func position(_ log: [String], _ prefix: String) -> Int {
         let sim = WindowsSim(sessions: [agent])
         _ = await collect(sim.bridge(store: store).switchMode(to: .game(now: true)))
         let parked = try #require(try store.load()).sessions
-        #expect(parked == [ParkedSession(sessionID: agent.sessionID, shortID: "aa11bb22", name: agent.name, cwd: agent.cwd, seat: seat, options: kept)])
+        #expect(
+            parked == [
+                ParkedSession(sessionID: agent.sessionID, shortID: "aa11bb22", name: agent.name, cwd: agent.cwd, seat: seat, options: kept, left: .going)
+            ])
         #expect(sim.log.contains("claude rm aa11bb22") == (kept != nil))
     }
 
@@ -428,10 +431,11 @@ func position(_ log: [String], _ prefix: String) -> Int {
     @Test func anAgentThatNeverGotAMessageIsParkedAndComesBack() async throws {
         var empty = SimSession.alive("dd77ee88", "vazio")
         empty.state = "blocked"
+        empty.last = LastMoment(state: "working", tempo: "blocked", needs: BackgroundSessions.firstNeed)
         let sim = WindowsSim(sessions: [empty])
         let store = try tempParkedStore()
         _ = await collect(sim.bridge(store: store).switchMode(to: .game(now: false)))
-        #expect(try store.load()?.sessions.map(\.sessionID) == [empty.sessionID])
+        #expect(try store.load()?.sessions.map(\.left) == [.new])
         #expect(sim.sessions.filter(\.alive).isEmpty)
         let events = await collect(sim.bridge(store: store).switchMode(to: .code))
         #expect(finalStates(events)[.resumeSessions] == .done("1 de 1"))
@@ -492,8 +496,8 @@ func position(_ log: [String], _ prefix: String) -> Int {
             ParkedSessions(sessions: [
                 ParkedSession(
                     sessionID: b1.sessionID, shortID: b1.shortID, name: b1.name, cwd: b1.cwd,
-                    seat: ParkedSeat(channel: "side-project", handle: "b1", token: "tok-b1-0123456789abcdef")),
-                ParkedSession(sessionID: sleepy.sessionID, shortID: sleepy.shortID, name: sleepy.name, cwd: sleepy.cwd),
+                    seat: ParkedSeat(channel: "side-project", handle: "b1", token: "tok-b1-0123456789abcdef"), left: .going),
+                ParkedSession(sessionID: sleepy.sessionID, shortID: sleepy.shortID, name: sleepy.name, cwd: sleepy.cwd, left: .going),
             ]))
         return (WindowsSim(sessions: [b1, sleepy]), store)
     }
@@ -628,6 +632,21 @@ func position(_ log: [String], _ prefix: String) -> Int {
         #expect(sim.log.filter { $0.hasPrefix("claude --resume") }.map { $0.hasSuffix("--bg") } == [false, false, true, true])
         #expect(sim.sessions.map(\.alive) == [true, true, true, true])
         #expect(try store.load() == nil)
+    }
+
+    @Test func whoWasParkedWhileAskingComesBackWithoutAWord() async throws {
+        var (works, asks) = (SimSession.alive("aa11aa11", "b1"), SimSession.alive("bb22bb22", "b2"))
+        works.last = LastMoment(state: "working", tempo: "idle")
+        asks.last = LastMoment(state: "working", tempo: "blocked", needs: "answer: Qual?")
+        let sim = WindowsSim(sessions: [works, asks])
+        let store = try tempParkedStore()
+        _ = await collect(sim.bridge(store: store).switchMode(to: .game(now: true)))
+        #expect(try store.load()?.sessions.map(\.left) == [.going, .asking])
+        let events = await collect(sim.bridge(store: store).switchMode(to: .code))
+        guard case .warning(let why)? = finalStates(events)[.resumeSessions] else { Issue.record("should warn"); return }
+        #expect(why.contains("O agente b2 voltou a rodar, mas o Claude Code não repete a pergunta") && !why.contains("b1"))
+        let spoken = sim.log.filter { $0.hasPrefix("claude --resume") }.map { $0.contains(ModeRun.resumeOpening) }
+        #expect(spoken == [true, false])
     }
 
     @Test func turningEveryoneBackOnRightAfterTheFallWaitsOnceForAll() async throws {

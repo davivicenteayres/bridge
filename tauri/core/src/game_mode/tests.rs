@@ -15,7 +15,7 @@ use crate::fake::{Call, FakeRunner};
 use crate::history::{HistoryStore, ReturnState};
 use crate::parked::{ParkedSession, ParkedSessions, ParkedStore};
 use crate::presets::PresetStore;
-use crate::sessions::{Sessions, SessionsConfig};
+use crate::sessions::{Left, Sessions, SessionsConfig};
 use crate::stamp::Stamp;
 
 const CLAUDE: &str = r"C:\bin\claude.exe";
@@ -316,7 +316,7 @@ fn build(world: World, kiwi: bool) -> Setup {
         ClaudeHost::new(Computer::Windows, Some(CLAUDE.to_owned())).with_folder_check(|_| true);
     host.home = home.to_str().map(str::to_owned);
     let sessions = Sessions::new(host, runner.clone()).with_config(SessionsConfig {
-        settles_within: Duration::from_millis(60),
+        settles_within: Duration::from_millis(300),
         came_back_wait: Duration::from_millis(10),
         ..SessionsConfig::default()
     });
@@ -736,6 +736,48 @@ async fn turning_everyone_back_on_right_after_the_fall_waits_once_for_all() {
     assert!(resumed[2] - resumed[0] <= 6, "{resumed:?}");
 }
 
+#[tokio::test]
+async fn who_was_parked_while_asking_comes_back_without_a_word() {
+    const ASKED: &str = "5d4c3b2a-4d3c-4e5f-8a6b-7c8d9e0f1a2b";
+    let asking = Live {
+        session_id: ASKED,
+        short_id: &ASKED[..8],
+        name: "b2",
+        left: Some(r#"{"state":"working","tempo":"blocked","needs":"answer: Qual?"}"#),
+        ..World::builder_working()
+    };
+    let world = World {
+        sessions: vec![World::builder_working(), asking],
+        ..World::default()
+    };
+    let setup = build(world, true);
+    assert!(run(&setup, GAME).await.0);
+    let parked = setup.store.load().unwrap().unwrap().sessions;
+    let left: Vec<Option<Left>> = parked.iter().map(|one| one.left).collect();
+    assert_eq!(left, [Some(Left::Going), Some(Left::Asking)]);
+
+    let (_, events) = run(&setup, ModeTarget::Code).await;
+    let Some(StepState::Warning(said)) = last_state(&events, ModeStep::ResumeSessions) else {
+        panic!("{events:?}")
+    };
+    assert!(said.contains("O agente b2 voltou a rodar, mas o Claude Code não repete a pergunta."));
+    let calls = setup.runner.calls();
+    let spoken: Vec<bool> = calls
+        .iter()
+        .filter(|call| {
+            call.arguments
+                .first()
+                .is_some_and(|word| word == "--resume")
+        })
+        .map(|call| {
+            call.arguments
+                .last()
+                .is_some_and(|word| word.contains(super::resume_opening()))
+        })
+        .collect();
+    assert_eq!(spoken, [true, false]);
+}
+
 fn parked_as(agents: &[(&str, &str)]) -> ParkedSessions {
     let parked = agents.iter().map(|(id, name)| ParkedSession {
         session_id: (*id).to_owned(),
@@ -744,6 +786,7 @@ fn parked_as(agents: &[(&str, &str)]) -> ParkedSessions {
         cwd: r"C:\Users\dev\code\side-project".to_owned(),
         seat: None,
         options: None,
+        left: None,
     });
     ParkedSessions::new(Stamp::now(), parked.collect())
 }

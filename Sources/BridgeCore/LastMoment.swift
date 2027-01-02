@@ -1,7 +1,7 @@
 import Foundation
 import Synchronization
 
-public enum LeftAt: String, Sendable, Equatable, Decodable {
+public enum LeftAt: String, Sendable, Equatable, Codable {
     case going, asking, new, unsure
 
     func needsAMessage(_ agent: String) -> String? {
@@ -115,7 +115,7 @@ extension BackgroundSessions {
         config.falls.remember(Dictionary(new.map { ($0, Self.lastMoment(states[$0])) }, uniquingKeysWith: { first, _ in first }), on: device)
     }
 
-    private static func lastMoment(_ state: KeptOptions.State?) -> LastMoment? {
+    static func lastMoment(_ state: KeptOptions.State?) -> LastMoment? {
         guard case .saved(let data)? = state else { return nil }
         return try? JSONDecoder().decode(LastMoment.self, from: data)
     }
@@ -128,6 +128,13 @@ extension BackgroundSessions {
     func lastMoment(of session: BackgroundSession) async -> LastMoment? {
         guard let id = session.shortID, SessionAttach.isShortID(id) else { return nil }
         return Self.lastMoment(await states(of: [id])[id])
+    }
+
+    func leftWhenParked(_ session: BackgroundSession, _ last: LastMoment?) -> LeftAt {
+        let listed = left(session, last)
+        if listed == .new || last?.left == .new { return .new }
+        let isWaiting = session.status == .waiting || session.waitingFor != nil
+        return isWaiting || listed == .asking || last?.left == .asking ? .asking : listed
     }
 
     func left(_ session: BackgroundSession, _ last: LastMoment?) -> LeftAt {

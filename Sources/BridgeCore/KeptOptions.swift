@@ -150,15 +150,27 @@ public struct Stopped: Sendable {
 }
 
 extension BackgroundSessions {
+    struct Kept: Sendable {
+        var options: [String]?
+        var left: LeftAt
+    }
+
     func keptOptions(of sessions: [BackgroundSession]) async -> [String: [String]] {
-        let sessions = sessions.filter { $0.sessionID != nil && $0.shortID.map(SessionAttach.isShortID) == true }
-        guard !sessions.isEmpty else { return [:] }
+        await kept(of: sessions).compactMapValues(\.options)
+    }
+
+    func kept(of sessions: [BackgroundSession]) async -> [String: Kept] {
+        let known = sessions.filter { $0.sessionID != nil }
+        let shortIDs = known.compactMap(\.shortID).filter(SessionAttach.isShortID)
         let instructions = config.instructions().filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        let states = await states(of: sessions.compactMap(\.shortID))
-        var kept: [String: [String]] = [:]
-        for session in sessions {
-            guard let id = session.sessionID, let shortID = session.shortID, case .saved(let state)? = states[shortID] else { continue }
-            kept[id] = KeptOptions.read(state, cwd: session.cwd, instructions: instructions, on: device)
+        let states = shortIDs.isEmpty ? [:] : await states(of: shortIDs)
+        var kept: [String: Kept] = [:]
+        for session in known {
+            guard let id = session.sessionID else { continue }
+            let state = session.shortID.flatMap { states[$0] }
+            kept[id] = Kept(left: leftWhenParked(session, Self.lastMoment(state)))
+            guard case .saved(let saved)? = state else { continue }
+            kept[id]?.options = KeptOptions.read(saved, cwd: session.cwd, instructions: instructions, on: device)
         }
         return kept
     }

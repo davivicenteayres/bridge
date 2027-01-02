@@ -338,7 +338,11 @@ fn main() -> ExitCode {
                     &data,
                     bridge_core::demo::wants_demo_free(std::env::args()),
                 ),
-                None => game_mode::WindowsGameMode::at(&data, log),
+                None => game_mode::WindowsGameMode::at(
+                    &data,
+                    log,
+                    app.state::<agents::Agents>().sessions().clone(),
+                ),
             });
             tray::refresh_mode(app.handle());
             app.manage(if demo {

@@ -637,6 +637,43 @@ extension SessionStart {
         #expect(try await Self.asksAfter(device, .milliseconds(200), lists: [killed], seenBefore: true) == 2)
     }
 
+    @Test(
+        arguments: [
+            ("stopped", .asking, .asking), ("done", .asking, .asking), (nil, .asking, .asking), (nil, .new, .new), (nil, nil, .unsure),
+            ("stopped", nil, .unsure), (nil, .going, .going), ("blocked", .going, .asking),
+        ] as [(String?, LeftAt?, LeftAt)])
+    func whatWasKeptWhenParkingDecidesOnceTheListNoLongerKnows(listed: String?, kept: LeftAt?, left: LeftAt) async throws {
+        let hasWoken = Mutex(false)
+        let (sessions, runner) = sessions(.mac) { call in
+            if Self.argv(call, .mac).first == "agents" {
+                return hasWoken.withLock { $0 } ? Sample.list(Sample.winIdle) : listed.map { Sample.list(Self.asleep($0)) } ?? Sample.list()
+            }
+            hasWoken.withLock { $0 = true }
+            return CommandResult(exitCode: 0, stdout: "backgrounded · 4c86d518\n")
+        }
+        let back = await sessions.back(SessionResume(sessionID: Self.sid, folder: "/private/tmp", message: "volta"), left: kept)
+        #expect(try back.get().left == left)
+        let sent = runner.recorded.map { Self.argv($0, .mac) }.filter { $0.first == "--resume" }
+        #expect(sent.map { $0.contains("volta") } == [left == .going])
+    }
+
+    @Test func parkingKeepsWhetherTheAgentWasAsking() throws {
+        let sessions = sessions(.mac) { _ in Sample.list() }.0
+        let idle = LastMoment(state: "working", tempo: "idle")
+        let asked = LastMoment(state: "working", tempo: "blocked", needs: "answer: Qual?")
+        let fresh = LastMoment(state: "working", tempo: "blocked", needs: BackgroundSessions.firstNeed)
+        let waiting = Sample.winIdle.replacing(#""status":"idle""#, with: #""status":"waiting","waitingFor":"permission prompt""#)
+        #expect(waiting != Sample.winIdle)
+        let cases: [(String, LastMoment?, LeftAt)] = [
+            (Sample.winIdle, idle, .going), (Sample.winIdle, asked, .asking), (Sample.winIdle, fresh, .new), (Sample.winIdle, nil, .going),
+            (waiting, idle, .asking), (waiting, nil, .asking), (Self.asleep("blocked"), nil, .asking), (Self.asleep("failed"), nil, .unsure),
+        ]
+        for (listed, last, left) in cases {
+            let session = try #require(BackgroundSessions.parseList("[\(listed)]")?.first)
+            #expect(sessions.leftWhenParked(session, last) == left, "\(listed)")
+        }
+    }
+
     static let asked = moment("working", "blocked", "Qual?", needs: "answer: Qual?")
     static let worked = moment("working", "active", "Lendo")
 

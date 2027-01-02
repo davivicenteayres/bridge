@@ -1,0 +1,22 @@
+{
+  "parkedAt": "1970-01-12T13:46:40Z",
+  "sessions": [
+    {
+      "cwd": "C:\\Users\\dev\\code\\side-project",
+      "left": "asking",
+      "name": "docs-1",
+      "options": [
+        "--model",
+        "haiku"
+      ],
+      "seat": {
+        "channel": "docs",
+        "handle": "b1",
+        "token": "token-inventado"
+      },
+      "sessionID": "4c86d518-b982-4015-a022-6f47f914e501",
+      "shortID": "4c86d518"
+    }
+  ],
+  "version": 1
+}

@@ -200,14 +200,14 @@ extension BackgroundSessions {
     }
 
     private func sendNow(_ text: String, to sessionID: String) async -> MessageOutcome {
-        let listed = await list()
+        let listed = await listOnceSettled(sessionID)
         if let problem = listed.problem { return .notDelivered(problem) }
         guard let session = listed.sessions.first(where: { $0.sessionID?.lowercased() == sessionID.lowercased() }) else {
             return .notDelivered(AgentMessage.agentGone)
         }
         guard session.kind == .background else { return .notDelivered(AgentMessage.inTerminal) }
         if let problem = folderProblem(session.cwd) { return .notDelivered(problem) }
-        return session.isAlive ? await type(text, to: sessionID, in: session) : await wake(sessionID, with: text, in: session.cwd)
+        return session.isAlive ? await type(text, to: sessionID, in: session) : await wake(session, sessionID, with: text)
     }
 
     private func type(_ text: String, to sessionID: String, in session: BackgroundSession) async -> MessageOutcome {
@@ -230,18 +230,27 @@ extension BackgroundSessions {
         return outcome == .queued && session.asksPermission ? .queuedBehindPermission : outcome
     }
 
-    private func wake(_ sessionID: String, with text: String, in folder: String) async -> MessageOutcome {
+    private func wake(_ session: BackgroundSession, _ sessionID: String, with text: String) async -> MessageOutcome {
+        let folder = session.cwd
         let arguments = ["--resume", sessionID, "--bg", "--", text]
         if device == .windows, Self.windowsCommandLine(arguments).utf16.count > Self.maxWindowsCommandLine {
             return .notDelivered(Words.MessageFailures.tooBig)
         }
+        let fallen = Fallen(before: session.state == .failed ? await lastMoment(of: session) : nil)
         let result = await claude(arguments, in: folder, timeout: config.startTimeout)
         if result.timedOut { return .unsure(AgentMessage.timedOut) }
         if let error = Self.error(result, doing: Words.MessageFailures.waking, folder: folder) {
             return error == .unreachable ? .unsure(error.description) : .notDelivered(Words.MessageFailures.notWoken(code: "\(result.exitCode)"))
         }
-        guard let started = Self.parseStarted(result.stdout) else { return .unsure(AgentMessage.whoWoke) }
-        if sessionID.lowercased().hasPrefix(started.shortID.lowercased()) { return .delivered }
+        guard var started = Self.parseStarted(result.stdout) else { return .unsure(AgentMessage.whoWoke) }
+        if sessionID.lowercased().hasPrefix(started.shortID.lowercased()) {
+            started.fallen = fallen
+            return switch await notUp(started) {
+            case nil: .delivered
+            case .seen(let why): .notDelivered(why)
+            case .unread(let why): .unsure(why)
+            }
+        }
         if let error = await stop(started.shortID) {
             return .notDelivered(Words.MessageFailures.copyStayed(id: started.shortID, why: "\(error)"))
         }

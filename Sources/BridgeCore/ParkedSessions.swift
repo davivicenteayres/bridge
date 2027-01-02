@@ -19,16 +19,21 @@ public struct ParkedSession: Sendable, Codable, Equatable, Identifiable {
     public var cwd: String
     public var seat: ParkedSeat?
     public var options: [String]?
+    public var left: LeftAt?
 
     public var id: String { sessionID }
 
-    public init(sessionID: String, shortID: String? = nil, name: String? = nil, cwd: String, seat: ParkedSeat? = nil, options: [String]? = nil) {
+    public init(
+        sessionID: String, shortID: String? = nil, name: String? = nil, cwd: String, seat: ParkedSeat? = nil, options: [String]? = nil,
+        left: LeftAt? = nil
+    ) {
         self.sessionID = sessionID
         self.shortID = shortID
         self.name = name
         self.cwd = cwd
         self.seat = seat
         self.options = options
+        self.left = left
     }
 
     public func resumeMessage(after opening: String) -> String {

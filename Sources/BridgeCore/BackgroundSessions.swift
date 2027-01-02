@@ -292,34 +292,42 @@ public struct BackgroundSessions: Sendable {
         }
     }
 
-    func back(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
-        await confirmed(await resume(request, unlessAsking: true))
+    func back(_ request: SessionResume, left: LeftAt?) async -> Result<StartedSession, SessionError> {
+        await confirmed(await resume(request, whenEnded: left ?? .unsure))
     }
 
     private func confirmed(_ result: Result<StartedSession, SessionError>) async -> Result<StartedSession, SessionError> {
         guard case .success(let started) = result else { return result }
+        return switch await notUp(started) {
+        case nil: result
+        case .seen(let why), .unread(let why): .failure(.failed(Words.SessionErrors.notBack(why: why)))
+        }
+    }
+
+    enum NotUp: Equatable {
+        case seen(String)
+        case unread(String)
+    }
+
+    func notUp(_ started: StartedSession) async -> NotUp? {
         let clock = ContinuousClock()
         let end = clock.now + config.backWithin
         let fallen = started.isCopy ? nil : started.fallen
         while true {
             let listed = await list()
             let found = listed.sessions.first { $0.shortID == started.shortID }
-            if found?.isAlive == true { return result }
+            if found?.isAlive == true { return nil }
             if let found, found.state == .failed {
                 let fellNow = if let fallen { await fell(found, since: fallen.before) } else { true }
-                if fellNow { return Self.notBack(Words.SessionErrors.markedFailed) }
+                if fellNow { return .seen(Words.SessionErrors.markedFailed) }
             }
             if clock.now >= end || Task.isCancelled {
-                if let problem = listed.problem { return Self.notBack(Words.SessionErrors.listUnchecked(why: problem)) }
-                if found?.state == .failed { return Self.notBack(Words.SessionErrors.markedFailed) }
-                return Self.notBack(found == nil ? Words.SessionErrors.notListed : Words.SessionErrors.notUp)
+                if let problem = listed.problem { return .unread(Words.SessionErrors.listUnchecked(why: problem)) }
+                if found?.state == .failed { return .seen(Words.SessionErrors.markedFailed) }
+                return .seen(found == nil ? Words.SessionErrors.notListed : Words.SessionErrors.notUp)
             }
             try? await Task.sleep(for: config.lookWait)
         }
-    }
-
-    private static func notBack(_ why: String) -> Result<StartedSession, SessionError> {
-        .failure(.failed(Words.SessionErrors.notBack(why: why)))
     }
 
     public enum Woken: Sendable, Equatable {
@@ -332,7 +340,7 @@ public struct BackgroundSessions: Sendable {
 
     public func wake(_ session: BackgroundSession) async -> Woken {
         guard let sessionID = session.sessionID else { return .notBack(.invalid(Words.SessionErrors.invalidAgent(id: session.label))) }
-        let resumed = await resume(SessionResume(sessionID: sessionID, message: Words.PausedAgents.resumeMessage), unlessAsking: true)
+        let resumed = await resume(SessionResume(sessionID: sessionID, message: Words.PausedAgents.resumeMessage), whenEnded: .going)
         switch await confirmed(resumed) {
         case .success(let started) where started.isCopy:
             let listed = await list()
@@ -351,10 +359,10 @@ public struct BackgroundSessions: Sendable {
     }
 
     public func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
-        await resume(request, unlessAsking: false)
+        await resume(request, whenEnded: nil)
     }
 
-    private func resume(_ request: SessionResume, unlessAsking: Bool) async -> Result<StartedSession, SessionError> {
+    private func resume(_ request: SessionResume, whenEnded ended: LeftAt?) async -> Result<StartedSession, SessionError> {
         guard Self.isValidSessionID(request.sessionID) else { return .failure(.invalid(Words.SessionErrors.invalidAgent(id: request.sessionID))) }
         if let problem = request.message.flatMap(Self.promptProblem) ?? Self.optionsProblem(request.options) ?? request.name.flatMap(Self.keptNameProblem) {
             return .failure(.invalid(problem))
@@ -369,7 +377,9 @@ public struct BackgroundSessions: Sendable {
         let flags = known == nil ? named + request.options : []
         var fallen: Fallen?
         if let known { fallen = Fallen(before: known.state == .failed ? await lastMoment(of: known) : nil) }
-        let left = unlessAsking ? known.map { left($0, fallen?.before) } ?? .going : .going
+        let hasEnded = known.map { $0.state == .done || $0.state == .stopped } ?? true
+        let left: LeftAt =
+            if let ended { known.flatMap { hasEnded ? nil : left($0, fallen?.before) } ?? ended } else { .going }
         let message = left == .going ? request.message : nil
         let arguments = ["--resume", request.sessionID, "--bg"] + flags + (message.map { [$0] } ?? [])
         let result = await launch(arguments, in: folder, doing: Words.SessionSteps.resuming) { $0.sessionID == request.sessionID && $0.isAlive }
