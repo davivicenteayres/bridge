@@ -226,8 +226,11 @@ for run in ./scripts/test-console-of.ps1 "./scripts/smoke-tauri.ps1 10 -Demo -Tr
 done
 in_job tauri-buttons 'run: ./scripts/buttons-windows.ps1 -App tauri/target/release/bridge.exe -Fake tauri/target/fake/fake-claude.exe -Shots tauri/target/buttons'
 in_job tauri-buttons 'run: ./scripts/awake-windows.ps1 -App tauri/target/release/bridge.exe -FakeHost tauri/target/fake/fake-host.exe -Shots tauri/target/buttons'
+in_job mac 'run: scripts/check-owner-answer.sh'
 in_job mac-prints 'run: scripts/quiet-mac.sh build/to-print/fake-claude'
 in_job mac-prints 'run: scripts/presets-mac.sh build/to-print/fake-claude'
+in_job mac-prints 'run: scripts/home-buttons-mac.sh build/to-print/kb-prova build/to-print/fake-claude clicks'
+in_job mac-english 'run: scripts/home-buttons-mac.sh build/to-print/kb-prova build/to-print/fake-claude waits'
 in_job mac-prints 'scripts/terminals-mac.sh "$terminal" build/to-print/fake-claude || failed=1'
 in_job mac-english 'PRINTS_LANGUAGE: en'
 in_job mac-english 'PRINTS_TEXT_SIZE: maximo'
