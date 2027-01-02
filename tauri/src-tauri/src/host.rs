@@ -29,30 +29,21 @@ fn open_page(_: &str) -> std::io::Result<()> {
     Err(std::io::ErrorKind::Unsupported.into())
 }
 
-#[derive(Clone, Copy, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(not(windows), expect(dead_code))]
-pub enum PowerHere {
-    NoBattery,
-    PluggedIn,
-    OnBattery,
-}
-
 #[cfg(windows)]
 #[tauri::command]
-pub fn power_here() -> PowerHere {
+pub fn power_here() -> &'static str {
     use bridge_win_sys::PowerSource;
     match bridge_win_sys::power_source() {
-        PowerSource::NoBattery => PowerHere::NoBattery,
-        PowerSource::PluggedIn => PowerHere::PluggedIn,
-        PowerSource::OnBattery => PowerHere::OnBattery,
+        PowerSource::NoBattery => "noBattery",
+        PowerSource::PluggedIn => "pluggedIn",
+        PowerSource::OnBattery => "onBattery",
     }
 }
 
 #[cfg(not(windows))]
 #[tauri::command]
-pub fn power_here() -> PowerHere {
-    PowerHere::NoBattery
+pub const fn power_here() -> &'static str {
+    "noBattery"
 }
 
 #[derive(Default)]

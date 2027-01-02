@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
+import { documentPage, lookWhileShown } from "../shell/looking.ts";
 import { staysAwake } from "../words/agents.ts";
 
 const LOOKS_EVERY = 20_000;
@@ -27,9 +28,7 @@ export function useAwakeNote(guests: number): AwakeNote | null {
         .then((said) => setPower(readPower(said)))
         .catch(() => {});
     };
-    look();
-    const again = setInterval(look, LOOKS_EVERY);
-    return () => clearInterval(again);
+    return lookWhileShown(look, documentPage, LOOKS_EVERY);
   }, [hasGuests]);
   return awakeNote(guests, power);
 }
