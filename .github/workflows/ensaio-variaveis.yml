@@ -1,0 +1,55 @@
+name: ensaio-variaveis
+on:
+  push:
+    branches: [ensaio-variaveis]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows:
+    name: ${{ matrix.qual }}
+    strategy:
+      fail-fast: false
+      matrix:
+        qual: [certa, antiga]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUAL: ${{ matrix.qual }}
+        run: |
+          gh run download 53262753671 -R "$GITHUB_REPOSITORY" -p 'tauri-windows-installer-*' -D tauri/target/installer
+          gh run download 53262753671 -R "$GITHUB_REPOSITORY" -n fake-claude-windows-e9db47c3112cd243499ee7e4e01c08d441db56b8 -D tauri/target/fake
+          gh run download 53144562503 -R "$GITHUB_REPOSITORY" -p 'tauri-windows-installer-*' -D tauri/target/before
+          if [ "$QUAL" = antiga ]; then cp ensaio/antiga.ps1 scripts/first-agent-windows.ps1; fi
+          find tauri/target -type f
+      - name: primeiro agente
+        shell: pwsh
+        run: ./scripts/first-agent-windows.ps1 -Claude tauri/target/fake/fake-claude.exe -Shots tauri/target/first-agent
+      - name: o que ficou na conta
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          Write-Host "PowerShell $($PSVersionTable.PSVersion), .NET $([Environment]::Version)"
+          $key = Get-Item -LiteralPath HKCU:\Environment
+          foreach ($name in $key.GetValueNames()) { if ($name -like 'KB_*' -or $name -like 'BRIDGE_*') { Write-Host "FICOU $name = '$($key.GetValue($name))'" } }
+          Write-Host "fim da lista"
+      - name: atualizar com agentes abertos
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: ./scripts/update-alive-windows.ps1 -Claude tauri/target/fake/fake-claude.exe -Shots tauri/target/alive -Before tauri/target/before
+      - name: kb-asks
+        if: ${{ !cancelled() && matrix.qual == 'certa' }}
+        shell: bash
+        run: tauri/target/fake/kb-asks.exe --claude "$(scripts/get-claude.sh "$RUNNER_TEMP/claude")"
+      - name: lista real
+        if: ${{ !cancelled() && matrix.qual == 'certa' }}
+        shell: bash
+        run: |
+          claude=$(scripts/get-claude.sh "$RUNNER_TEMP/claude")
+          pwsh -File scripts/real-list-windows.ps1 -Claude "$(cygpath -w "$claude")" -Asks tauri/target/fake/kb-asks.exe -Shots tauri/target/list
