@@ -49,8 +49,23 @@ button {
   color: var(--secondary);
 }
 
-.tertiary {
-  color: var(--tertiary);
+.tertiary,
+::placeholder {
+  color: var(--secondary);
+  opacity: 1;
+}
+
+.scroll,
+.footer {
+  --secondary: color-mix(in srgb, var(--ink) 60%, var(--card-secondary));
+  --red-text: color-mix(in srgb, var(--ink) 30%, var(--card-red-text));
+}
+
+.glass,
+.preset-card,
+dialog {
+  --secondary: var(--card-secondary);
+  --red-text: var(--card-red-text);
 }
 
 .small,
@@ -64,7 +79,7 @@ small {
 }
 
 .problem {
-  color: var(--red);
+  color: var(--red-text);
 }
 
 .shell {
@@ -333,7 +348,7 @@ dialog > .window-buttons {
 }
 
 .page-head p.problem {
-  color: var(--red);
+  color: var(--red-text);
 }
 
 .glass {
@@ -1086,7 +1101,7 @@ dialog > .window-buttons {
 
 .window-marks .chosen,
 .window-value {
-  color: var(--accent);
+  color: var(--ink);
   font-weight: 700;
 }
 
@@ -1135,14 +1150,14 @@ dialog > .window-buttons {
   padding: 3px 10px;
   border-radius: var(--corner-capsule);
   background: color-mix(in srgb, var(--green) 12%, transparent);
-  color: var(--green);
+  color: var(--green-text);
   font-size: var(--text-callout);
   font-weight: 500;
 }
 
 .tool-chip.off {
   background: color-mix(in srgb, var(--ink) 12%, transparent);
-  color: var(--tertiary);
+  color: var(--secondary);
   text-decoration: line-through;
 }
 
@@ -1479,11 +1494,11 @@ dialog > .window-buttons {
 }
 
 .mode-progress [data-state="waiting"] {
-  opacity: 0.55;
+  color: var(--secondary);
 }
 
 .done-line {
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .pair {
@@ -1728,7 +1743,7 @@ dialog > .window-buttons {
 }
 
 .history-card .green {
-  color: var(--green);
+  color: var(--green-text);
 }
 
 .history-card .orange {
@@ -2561,7 +2576,7 @@ dialog > .window-buttons {
 }
 
 .spoke-join {
-  color: var(--accent);
+  color: color-mix(in srgb, var(--ink) 45%, var(--accent));
   font-weight: 600;
 }
 

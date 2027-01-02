@@ -1,6 +1,8 @@
 import { colorsOf, cssColors } from "../firstOpen/colors.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import book from "../../../Resources/themes.json";
+import { contrast } from "./themes.ts";
 
 const tokens = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
 const style = readFileSync(new URL("../style.css", import.meta.url), "utf8");
@@ -139,4 +141,40 @@ test("rows inside a card are split by the Mac's thin divider, never by the fill"
   );
   expect(rule(".rows li + li")).toContain("var(--divider)");
   expect(rule(".preset-rows > li + li")).toContain("var(--divider)");
+});
+
+function part(color: string, at: number): number {
+  return parseInt(color.slice(at, at + 2), 16);
+}
+
+function share(css: string, what: RegExp): number {
+  return Number(what.exec(css)?.[1]) / 100;
+}
+
+function over(top: string, under: string, much: number): string {
+  const mix = (at: number): number =>
+    Math.round(part(top, at) * much + part(under, at) * (1 - much));
+  return `#${[1, 3, 5].map((at) => mix(at).toString(16).padStart(2, "0")).join("")}`;
+}
+
+test("text never wears the bright state colors or the faint gray, that do not reach 4.5 (T22769)", () => {
+  const faint = [...style.matchAll(/\n([^{}]+) \{([^{}]*)\}/g)]
+    .filter((match) =>
+      /(^|[\s;])color: var\(--(red|green|orange|accent|tertiary)\)/.test(match[2] ?? ""),
+    )
+    .map((match) => (match[1] ?? "").trim());
+  expect(faint).toEqual([".character .alert", ".preset-card .bolt"]);
+});
+
+test("text outside the cards reads at 4.5 in every theme, over the gray of the window glass (T22769)", () => {
+  const ink = share(style, /--secondary: color-mix\(in srgb, var\(--ink\) (\d+)%/);
+  const base = share(tokens, /--backdrop-base: color-mix\(in srgb, var\(--canvas\) (\d+)%/);
+  const low = book.themes.flatMap(({ id, appearance, colors }) => {
+    const glass = appearance === "dark" ? "#5c5a60" : "#cdbfd0";
+    const page = over(colors.bg, glass, base);
+    const ratio = contrast(over(colors.ink, colors["ink-2"], ink), page);
+    return ratio >= 4.5 ? [] : [`${id}: ${ratio.toFixed(2)}`];
+  });
+  expect(book.themes.length).toBeGreaterThan(10);
+  expect(low).toEqual([]);
 });

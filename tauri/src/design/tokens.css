@@ -67,11 +67,13 @@
 
   --green-text: light-dark(#17692c, #30d158);
   --orange-text: light-dark(#9a3f00, #ff9f0a);
-  --red-text: light-dark(#b3261e, #ff8585);
+  --card-red-text: light-dark(#b3261e, #ff8585);
+  --red-text: var(--card-red-text);
 
   --ink: CanvasText;
   --canvas: Canvas;
-  --secondary: color-mix(in srgb, CanvasText 62%, transparent);
+  --card-secondary: color-mix(in srgb, CanvasText 62%, transparent);
+  --secondary: var(--card-secondary);
   --tertiary: color-mix(in srgb, CanvasText 40%, transparent);
   --fill: color-mix(in srgb, CanvasText 10%, transparent);
   --selected-fill: color-mix(in srgb, CanvasText 12%, transparent);
@@ -228,10 +230,10 @@
     color-mix(in srgb, var(--theme-decide-text) 86%, #000),
     var(--theme-decide-text)
   );
-  --red-text: var(--theme-alert-text);
+  --card-red-text: var(--theme-alert-text);
   --ink: var(--theme-ink);
   --canvas: var(--theme-bg);
-  --secondary: var(--theme-ink-2);
+  --card-secondary: var(--theme-ink-2);
   --tertiary: var(--theme-ink-3);
   --fill: var(--theme-wash-2);
   --selected-fill: var(--theme-line-2);
@@ -253,6 +255,10 @@
   --backdrop-base: transparent;
   --backdrop-tint: 0.15;
   --glass-blur: none;
+}
+
+:root[data-glass][data-theme] {
+  --backdrop-base: color-mix(in srgb, var(--canvas) 55%, transparent);
 }
 
 @media (prefers-color-scheme: dark) {

@@ -377,7 +377,7 @@ test("the Bridge's own badges read at 4.5:1 over white and over the dark card", 
     new RegExp(`--${name}: light-dark\\((#[0-9a-f]{6}), (#[0-9a-f]{6})\\);`).exec(css)?.slice(1) ??
     [];
   for (const name of ["green", "orange", "red"]) {
-    const [texts, tints] = [sides(`${name}-text`), sides(name)];
+    const [texts, tints] = [sides(name === "red" ? "card-red-text" : `${name}-text`), sides(name)];
     for (const [side, card] of ["#ffffff", "#2a2a2a"].entries()) {
       expect(contrast(texts[side] ?? "", over(tints[side] ?? "", card))).toBeGreaterThanOrEqual(
         4.5,
