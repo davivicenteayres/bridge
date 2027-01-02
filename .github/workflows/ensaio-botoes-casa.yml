@@ -17,7 +17,7 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          gh run download 53226025139 -R "$GITHUB_REPOSITORY" -p 'mac-to-print-*' -D "$RUNNER_TEMP/got"
+          gh run download 53223070658 -R "$GITHUB_REPOSITORY" -p 'mac-to-print-*' -D "$RUNNER_TEMP/got"
           mkdir -p build/app.noindex
           ditto -x -k "$RUNNER_TEMP"/got/*/*.zip build/app.noindex
           swift --version
