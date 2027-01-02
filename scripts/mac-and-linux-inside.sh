@@ -41,10 +41,13 @@ step "o servidor imitado e o relé aberto"
 echo "10.88.0.1 bridge.internal" >>/etc/hosts
 export GITHUB_ACTIONS=true
 opens_the_server
-cp "$root" "$mac/root.crt"
-chmod 644 "$mac/root.crt"
-on_mac sudo security authorizationdb write com.apple.trust-settings.admin allow >/dev/null 2>&1 || fail "o Mac não deixou confiar no certificado de teste"
-on_mac sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$mac/root.crt" || fail "o Mac não aceitou o certificado de teste"
+install -m 644 "$root" "$mac/root.part"
+mv "$mac/root.part" "$mac/root.crt"
+for _ in {1..120}; do
+  [ -s "$mac/trusted" ] && break
+  sleep 0.5
+done
+[ "$(cat "$mac/trusted" 2>/dev/null)" = yes ] || fail "o Mac não aceitou o certificado de teste"
 
 step "os dois chegam à internet de mentira, e nenhum chega à casa do outro"
 writes_the_ears

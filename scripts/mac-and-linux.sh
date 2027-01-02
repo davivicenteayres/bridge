@@ -18,7 +18,7 @@ stop() {
 trap 'stop; [ -n "$whole" ] || exit 1' EXIT
 fail() {
   echo "mac-and-linux: $1" >&2
-  tail -n 25 serial.log qemu.log sshd.log >&2 || true
+  tail -n 12 serial.log qemu.log sshd.log trust.log >&2 || true
   exit 1
 }
 step() { echo "== Mac e Linux, aos ${SECONDS}s: $1"; }
@@ -95,6 +95,11 @@ else
 fi
 echo "10.88.0.1 bridge.internal" | sudo tee -a /etc/hosts >/dev/null
 
+(
+  until [ -s "$place/root.crt" ]; do sleep 0.5; done
+  sudo security authorizationdb write com.apple.trust-settings.admin allow
+  sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$place/root.crt" && echo yes >"$place/trusted"
+) >trust.log 2>&1 &
 in_linux "sudo bash $place/linux/mac-and-linux-inside.sh $breaks" || fail "a prova falhou"
 step "acabou"
 whole=yes
