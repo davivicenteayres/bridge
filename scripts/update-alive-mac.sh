@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "update-alive-mac: troca o app em Aplicativos e põe um claude imitado na pasta da pessoa, só corre no CI." >&2; exit 2; }
 cd "$(dirname "$0")/.."
 [ $# = 3 ] || { echo "update-alive-mac.sh APP_DE_ANTES APP_NOVO CLAUDE_IMITADO" >&2; exit 2; }
@@ -22,6 +23,7 @@ finish() {
   pkill -9 -f "$work/fake-claude" 2>/dev/null || true
   [ -z "$ready" ] || { rm -rf "${installed:?}" "${data:?}" "${claude:?}"; defaults delete "$bundle" >/dev/null 2>&1 || true; }
   rm -rf "${work:?}"
+  [ -n "$whole" ] || exit 1
 }
 trap finish EXIT
 fail() {
@@ -133,3 +135,4 @@ press click "Parar o agente $goes"
 press click "Parar"
 until_true only_stays "$stays" "$goes" || fail "devia parar só $goes: $(lives)"
 echo "update-alive-mac: o app trocado com a Bridge aberta não para agentes, não muda conversas, presets, histórico nem computadores juntados, e a nova abre logo a funcionar."
+whole=yes

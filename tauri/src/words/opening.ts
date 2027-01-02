@@ -281,10 +281,6 @@ export const sessionErrorsOnMac = {
       : `Claude Code opened a copy (${id}) instead of resuming the agent, and the copy didn't stop: ${why}`,
   tokenOnlyForKiwi: (): string =>
     now() === "pt" ? "o token do assento só vai pro kiwi" : "the token only goes to kiwi",
-  noWindowsJob: (): string =>
-    now() === "pt"
-      ? "não consegui montar o pedido pro Windows"
-      : "Bridge couldn't build the request for Windows",
   inTime: (): string => (now() === "pt" ? "sem resposta em tempo" : "no answer in time"),
   powerShell: ({ code }: { code: string }): string =>
     now() === "pt"
@@ -358,4 +354,35 @@ export const pausedAgents = {
     now() === "pt"
       ? "A pessoa te religou pela Bridge. Continue de onde parou e confira se ficou algo pela metade."
       : "The person resumed you from Bridge. Continue where you left off and check whether anything was left half done.",
+};
+
+export const ownFailures = {
+  notOpened: ({ program }: { program: string }): string =>
+    now() === "pt"
+      ? `a Bridge não conseguiu abrir o ${program}. Confira se ele está instalado neste computador`
+      : `Bridge couldn't open ${program}. Check that it's installed on this computer`,
+  inputUnread: (): string =>
+    now() === "pt"
+      ? "a Bridge não conseguiu ler o que ia enviar. Tente de novo"
+      : "Bridge couldn't read what it was about to send. Try again",
+  notPrepared: (): string =>
+    now() === "pt"
+      ? "a Bridge não conseguiu preparar o pedido. Atualize a Bridge nos dois computadores e tente de novo"
+      : "Bridge couldn't prepare the request. Update Bridge on both computers and try again",
+  codeDamaged: (): string =>
+    now() === "pt"
+      ? "o código chegou incompleto ou estragado. Tente de novo"
+      : "the code arrived incomplete or damaged. Try again",
+  codeUnchecked: (): string =>
+    now() === "pt"
+      ? "a Bridge não conseguiu conferir o código que chegou. Veja se há espaço no disco e tente de novo"
+      : "Bridge couldn't check the code that arrived. Make sure the disk has free space and try again",
+  workNotKept: ({ why }: { why: string }): string =>
+    now() === "pt"
+      ? `não deu para guardar as mudanças sem commit: ${why}`
+      : `the uncommitted changes couldn't be saved: ${why}`,
+  macNotAnswering: (): string =>
+    now() === "pt"
+      ? "O Mac não conseguiu responder. Atualize a Bridge no Mac e tente de novo."
+      : "Your Mac couldn't answer. Update Bridge on your Mac and try again.",
 };

@@ -257,7 +257,7 @@ struct ComputersHubTests {
 
     @Test(
         "um agente parado, uma conversa grande a falta do Claude e ninguém aberto cabem na janela",
-        arguments: ["hubStuck", "hubStuckAll", "hubBig", "hubBox", "hubOrders", "hubNoClaude", "hubNobody", "hubStopped"], [1, 1.5])
+        arguments: ["hubStuck", "hubStuckAll", "hubBig", "hubBox", "hubOrders", "hubNoClaude", "hubNobody", "hubStopped", "hubForgot"], [1, 1.5])
     func whatWaitsForThePersonFits(word: String, scale: Double) async throws {
         for isDark in [true, false] {
             let view = try await shown(word, scale: scale, height: 900, isDark: isDark)
@@ -265,6 +265,34 @@ struct ComputersHubTests {
             view.layoutSubtreeIfNeeded()
             try save(view, "\(word)-\(scale)-\(isDark ? "escuro" : "claro")")
         }
+    }
+
+    @Test("a lista do que outro computador fez aqui cabe na folha, com o que lhe falta", arguments: [1, 1.5])
+    func whatItDidHereFits(scale: Double) async throws {
+        let demo = try #require(DemoHub(word: "hubUsed"))
+        let used = try #require(demo.news.compactMap { if case .used(let used) = $0 { used } else { nil } }.first)
+        for isDark in [true, false] {
+            let view = try await laidOut(UsedSheet(used: used, name: "Servidor"), scale: scale, height: 700, isDark: isDark)
+            try save(view, "hubUsed-folha-\(scale)-\(isDark ? "escuro" : "claro")")
+        }
+    }
+
+    @Test("quem já foi esquecido fica à parte, e o toque no aviso sabe para onde ir")
+    func theForgottenStayApart() async throws {
+        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.folder)/\(HostPhrases.fileName).json")))
+        let host = HostModel(desk: PatientDesk(), phrases: phrases)
+        let demo = try #require(DemoHub(word: "hubUsed"))
+        let used = try #require(demo.news.compactMap { if case .used(let used) = $0 { used } else { nil } }.first)
+        var told: [String] = []
+        host.tellsUse = { used, title, _ in told.append("\(title) \(used.times.count)") }
+        #expect(!host.isGone(used.machine))
+        for event in [.computers(demo.computers)] + demo.news { host.hear(event) }
+        #expect(told == ["\(Words.UsedNotice.title(name: Words.DemoNames.server)) 5"] && host.usedByGone.isEmpty && !host.isGone(used.machine))
+        host.hear(.computers([try #require(DemoHub.laptop.map { HostComputer(machine: $0, name: nil, system: .mac, controls: false, waiting: false) })]))
+        #expect(host.usedByGone == [used] && host.isGone(used.machine))
+        host.hear(.used(HostUsed(machine: used.machine, name: nil, times: [])))
+        #expect(host.uses.isEmpty)
+        #expect(UseNotice.machine(of: UseNotice.id + used.machine.text) == used.machine && UseNotice.machine(of: "waits-for-authorization") == nil)
     }
 
     @Test("com o servidor calado, o Perfil cabe na janela", arguments: [1, 1.5])

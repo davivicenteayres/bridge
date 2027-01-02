@@ -170,7 +170,7 @@ func journaled(parked: Bool) throws -> BridgeConfig {
     @Test func missingProgram() async {
         let r = await ProcessRunner().run("/nonexistent/program", [], timeout: .seconds(1))
         #expect(r.exitCode == -1)
-        #expect(r.stderr.contains("não consegui rodar"))
+        #expect(r.stderr.contains("a Bridge não conseguiu abrir o"))
     }
 }
 

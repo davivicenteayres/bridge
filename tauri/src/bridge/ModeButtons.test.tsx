@@ -390,3 +390,28 @@ test("choosing in the Liberar menu closes the menu before asking, because the co
     expect(asked.run).toBeNull();
   }
 });
+
+test("a quiet button on the only computer names it, with nothing to choose between", () => {
+  const html = renderToStaticMarkup(
+    <ModeControls
+      view={known(working)}
+      agents={2}
+      prominent={false}
+      isAlone
+      progress={null}
+      running={false}
+      asking={null}
+      menuOpen={false}
+      onMenu={nothing}
+      onCloseMenu={nothing}
+      onAsk={nothing}
+      onConfirm={nothing}
+      onCancelAsk={nothing}
+      onWake={nothing}
+      onCancelRun={nothing}
+      onAnswer={nothing}
+    />,
+  );
+  expect(html).toContain("capsule small free-menu");
+  expect(html).toContain("Liberar o Windows");
+});

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import link from "../../../Tests/shared/host-link.json";
-import { AccountStore } from "./accountStore.ts";
+import { AccountStore, type Present } from "./accountStore.ts";
 import { refusalLine } from "../profile/profile.ts";
 import { readEvent, type HostDesk } from "./desk.ts";
 import type { Account, AccountEnded, AccountRequest, Met, You } from "./people.ts";
@@ -31,7 +31,11 @@ const ana: You = {
 const late = () => new Promise<void>((done) => void setTimeout(done, 60));
 const settle = () => new Promise<void>((done) => void setTimeout(done, 0));
 
-function fake(unasked: (request: AccountRequest) => Unasked | null = () => null, types = true) {
+function fake(
+  unasked: (request: AccountRequest) => Unasked | null = () => null,
+  types = true,
+  present: () => Promise<Present> = () => Promise.resolve("failed"),
+) {
   const asked: AccountRequest[] = [];
   const typed: [number, string][] = [];
   const cancelled: number[] = [];
@@ -61,6 +65,7 @@ function fake(unasked: (request: AccountRequest) => Unasked | null = () => null,
     },
   };
   const fronts: number[] = [];
+  const confirmed: number[] = [];
   const store = new AccountStore(
     desk,
     "windows",
@@ -71,13 +76,17 @@ function fake(unasked: (request: AccountRequest) => Unasked | null = () => null,
     },
     () => fronts.push(asked.length),
     20,
+    () => {
+      confirmed.push(asked.length);
+      return present();
+    },
   );
   store.hear({ kind: "you", you: ana });
   const end = async (ended: AccountEnded) => {
     store.hear({ kind: "account", errand: asked.length, what: { ended } });
     await settle();
   };
-  return { store, asked, typed, cancelled, opened, fronts, end };
+  return { store, asked, typed, cancelled, opened, fronts, confirmed, end };
 }
 
 test("entering goes by the browser, and then reads the account", async () => {
@@ -417,4 +426,39 @@ test("what is kept here and does not open is no reason to ask to enter", async (
   await settle();
   await end({ account });
   expect(store.read()).toMatchObject({ isIn: true, account, silent: null });
+});
+
+test("only a yes, or a Windows with no Hello, asks for the account to be deleted", async () => {
+  const last: Present[] = ["confirmed", "missing", "canceled", "failed"];
+  for (const said of last) {
+    const { store, asked, confirmed } = fake(undefined, true, () => Promise.resolve(said));
+    store.do({ kind: "deleteAccount", with: "github" });
+    expect(store.read()).toMatchObject({ doing: "deleteAccount", isConfirming: true });
+    expect(asked).toEqual([]);
+    await settle();
+    const goes = said === "confirmed" || said === "missing";
+    expect(confirmed).toEqual([0]);
+    expect(asked).toEqual(goes ? [{ kind: "deleteAccount", with: "github" }] : []);
+    expect(store.read().isConfirming).toBe(false);
+    expect(store.read().doing).toBe(goes ? "deleteAccount" : null);
+    const { refused } = store.read();
+    expect(refused && refusalLine(refused)).toBe(
+      said === "failed" ? "Não deu para confirmar que é você. Nada foi apagado." : null,
+    );
+  }
+});
+
+test("a box that breaks deletes nothing, and nothing else asks who is there", async () => {
+  const broken = fake(undefined, true, () => Promise.reject(new Error("closed")));
+  broken.store.do({ kind: "deleteAccount", with: "google" });
+  await settle();
+  expect(broken.asked).toEqual([]);
+  expect(broken.store.read()).toMatchObject({ doing: null, refused: { why: "notConfirmed" } });
+  for (const kind of ["cancelDeletion", "logout", "switchAccount"] as const) {
+    const { store, asked, confirmed } = fake();
+    store.do({ kind });
+    await settle();
+    expect(asked).toEqual([{ kind }]);
+    expect(confirmed).toEqual([]);
+  }
 });

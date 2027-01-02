@@ -34,6 +34,7 @@ export const targets: Record<string, Target[]> = {
   shared: ["swift", "typed"],
   speaking: ["swift", "rust", "typed"],
   terminal: ["swift", "rust"],
+  uses: ["swift", "rust", "typed"],
 };
 
 export const text = (path: string): string => readFileSync(new URL(path, root), "utf8");

@@ -192,6 +192,23 @@ fn the_photo_of_the_account_goes_to_the_screen_and_its_dots_come_back() {
 }
 
 #[test]
+fn a_use_goes_to_the_screen_and_the_host_hears_it_was_told() {
+    let used = r#"{"machine":"02","name":null,"times":[],"cut":null,"lost":null,"unread":null,"owesNotice":true}"#;
+    let script = format!(
+        r#"{READY}; echo '{{"used":{used}}}'; read told
+        [ "$told" = '{{"toldOfUse":"02"}}' ] || exit 3
+        echo '{{"computers":[]}}'; cat"#
+    );
+    let kept = Kept::with(&script, true);
+    kept.keeper.wake();
+    assert_eq!(kept.next(), Told::Ready);
+    let seen: Value = serde_json::from_str(used).unwrap();
+    assert_eq!(kept.next(), Told::Used(seen));
+    kept.keeper.told_of_use("02");
+    assert_eq!(kept.next(), Told::Computers(vec![]));
+}
+
+#[test]
 fn nothing_opens_without_a_list_until_there_is_one() {
     let kept = Kept::with(&format!("{READY}; cat"), false);
     kept.keeper.wake();

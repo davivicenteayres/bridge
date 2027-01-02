@@ -355,7 +355,7 @@ public struct BackgroundSessions: Sendable {
             let firsts = program == .claude && arguments == Self.listArguments
             guard let job = Self.windowsJob(program, commandLine: Self.windowsCommandLine(arguments), folder: folder, seatToken: seatToken, firsts: firsts)
             else {
-                return CommandResult(exitCode: -1, stderr: Words.SessionErrorsOnMac.noWindowsJob)
+                return WindowsCommands.notPrepared()
             }
             return await bridge.ssh(bridge.config.windowsHost, Self.windowsCommand, stdin: job, timeout: timeout)
         }

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 cd "$(dirname "$0")/.."
 part=${1:-all}
 only_names=${2:-}
@@ -46,7 +47,7 @@ if [ -z "$only_names" ]; then
   mkdir -p "$shots"
   log=$(mktemp -t kiwibridge-prints)
   tools=$(mktemp -d -t kiwibridge-prints-tools)
-  trap 'if [ -n "$pid" ]; then kill -9 "$pid" 2>/dev/null || true; fi; rm -f "$log"; rm -rf "$tools"' EXIT
+  trap 'if [ -n "$pid" ]; then kill -9 "$pid" 2>/dev/null || true; fi; rm -f "$log"; rm -rf "$tools"; [ -n "$whole" ] || exit 1' EXIT
   swiftc -O scripts/window-fits.swift -o "$tools/window-fits"
   swiftc -O scripts/open-list.swift -o "$tools/open-list"
   swiftc -O scripts/choose-photo.swift -o "$tools/choose-photo"
@@ -57,8 +58,8 @@ fi
 list=
 photo=
 says() {
-  "$tools/read-window" "$pid" >"$1.txt"
-  "$tools/read-picture" "$1" ${2:+"$2"} >"$1.cut.txt"
+  "$tools/read-window" "$pid" 2>&1 >"$1.txt" || return 1
+  "$tools/read-picture" "$1" ${2:+"$2"} 2>&1 >"$1.cut.txt" || return 1
   python3 scripts/find-portuguese.py "$name" "$1.txt" "$1.cut.txt" 2>&1
 }
 counterproof() {
@@ -71,7 +72,12 @@ counterproof() {
     wrong+="contraprova "
     return 0
   fi
-  echo "prints-app: a frase em português posta de propósito foi apanhada, e cortada também."
+  if caught=$(says "$tools/photo.png") || [[ $caught != *"assim não provo nada"* ]]; then
+    echo "prints-app: dei à prova uma imagem sem texto, e ela não disse que não a conseguiu ler. Disse: $caught" >&2
+    wrong+="contraprova-da-imagem "
+    return 0
+  fi
+  echo "prints-app: a frase em português posta de propósito foi apanhada, e cortada também; e uma imagem sem texto não passa."
 }
 system_speaks() {
   open -n "$app" --args --demo --section agents --demo-light --demo-language pt
@@ -200,7 +206,7 @@ shoot bridge light "bridge-mac-computer-moving-$sha.png" --demo-computer --demo-
 for form in open bring send; do
   shoot bridge light "bridge-mac-computer-$form-$sha.png" --demo-computer --demo-computer-form "$form"
 done
-for word in hub hubOther hubFull hubThree hubFive hubForget hubOne hubAway hubCut hubForgot hubStuck hubStuckAll hubBig hubBox hubNoClaude hubNobody hubOpens hubHomeForget hubHomeOff hubStopped hubAwake startAgain startAgainAll startAgainServer; do
+for word in hub hubOther hubFull hubThree hubFive hubForget hubOne hubAway hubCut hubForgot hubStuck hubStuckAll hubBig hubBox hubNoClaude hubNobody hubOpens hubHomeForget hubHomeOff hubStopped hubAwake hubUsed startAgain startAgainAll startAgainServer; do
   shoot bridge dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
 done
 for theme in light dark; do
@@ -285,3 +291,4 @@ if [ -n "$wrong" ]; then
   exit 1
 fi
 echo "prints-app: $(find "$shots" -name "*.png" | wc -l | tr -d ' ') prints da Bridge do Mac em $shots ($part), no macOS $(sw_vers -productVersion)."
+whole=yes

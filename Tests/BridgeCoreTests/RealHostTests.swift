@@ -102,6 +102,10 @@ private struct TestKeys: HostKeys, Decodable {
                 #expect(all.isEmpty)
                 continue
             }
+            if case .guests(let count) = event {
+                #expect(count == 0)
+                continue
+            }
             if case .closed = event {
                 Issue.record("fechou: \(said.withLock { $0 })")
                 break

@@ -24,7 +24,9 @@ export const demo: Demo = {
           role: "reviewer",
           project: "side-project",
           mood: "working",
-          stays: "nunca sai daqui",
+          get stays() {
+            return demoSays.neverLeaves();
+          },
         },
       ],
     },

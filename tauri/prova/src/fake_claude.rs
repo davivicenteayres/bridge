@@ -44,6 +44,8 @@ struct Agent {
     flags: Vec<String>,
     #[serde(default)]
     worktree: Option<String>,
+    #[serde(default)]
+    in_terminal: bool,
 }
 
 struct Refusal(String);
@@ -144,6 +146,7 @@ impl Fake {
     fn answer(&self, arguments: &[String]) -> Answer {
         let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
         match words.as_slice() {
+            [] => self.sit(),
             ["--version"] => {
                 let version = std::env::var(VERSION).unwrap_or_else(|_| "2.1.358".to_owned());
                 Ok(format!("{version} (Claude Code)\n"))
@@ -230,7 +233,7 @@ impl Fake {
             .map(|agent| {
                 let mut entry = json!({
                     "id": agent.id, "sessionId": agent.session, "name": agent.name, "cwd": self.shown(&agent.cwd),
-                    "kind": "background", "state": agent.state, "startedAt": agent.started_at,
+                    "kind": if agent.in_terminal { "interactive" } else { "background" }, "state": agent.state, "startedAt": agent.started_at,
                 });
                 if let Some(pid) = agent.pid {
                     entry["pid"] = json!(pid);
@@ -313,6 +316,7 @@ impl Fake {
             name: asked.values.get("--name").cloned().unwrap_or_default(),
             cwd: worktree.clone().map_or_else(here, Ok)?,
             worktree,
+            in_terminal: false,
             settings: asked.values.get("--settings").cloned(),
             mode: self.mode(&asked),
             pid: Some(process_of(&id)?),
@@ -324,6 +328,33 @@ impl Fake {
             id,
         };
         self.first(agent, asked.text)
+    }
+
+    fn sit(&self) -> Answer {
+        let started = SystemTime::now().duration_since(UNIX_EPOCH)?;
+        let id = format!("{:08x}", started.as_nanos() as u64 & 0xffff_ffff);
+        let agent = Agent {
+            session: format!("{id}-0000-4000-8000-{:012x}", started.as_millis()),
+            name: format!("terminal-{id}"),
+            cwd: here()?,
+            worktree: None,
+            in_terminal: true,
+            settings: None,
+            mode: "manual".to_owned(),
+            pid: Some(std::process::id()),
+            state: "done".to_owned(),
+            status: "idle".to_owned(),
+            waiting_for: None,
+            started_at: started.as_millis() as u64,
+            flags: Vec::new(),
+            id,
+        };
+        self.keep(&agent)?;
+        let talk = self.conversation(&agent);
+        for said in std::io::stdin().lines() {
+            self.line(&talk, &agent, "user", &said?)?;
+        }
+        self.remove(&agent.id)
     }
 
     fn mode(&self, asked: &Asked) -> String {
@@ -369,6 +400,7 @@ impl Fake {
             Some(agent) => agent,
             None => Agent {
                 worktree: None,
+                in_terminal: false,
                 id: session.chars().take(8).collect(),
                 session: session.to_owned(),
                 name: asked.values.get("--name").cloned().unwrap_or_default(),
@@ -387,6 +419,8 @@ impl Fake {
             return refuse(format!("No conversation found with session ID: {session}"));
         }
         agent.pid = Some(process_of(&agent.id)?);
+        "working".clone_into(&mut agent.state);
+        "idle".clone_into(&mut agent.status);
         self.first(agent, asked.text)
     }
 

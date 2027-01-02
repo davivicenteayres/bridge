@@ -172,6 +172,7 @@ struct RootView: View {
         } message: {
             Text(Words.Frame.lost)
         }
+        .onChange(of: host?.asksToShow, initial: true) { _, machine in if machine != nil, tab != .bridge { choose(.bridge) } }
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar {

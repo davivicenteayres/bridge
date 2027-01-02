@@ -1,5 +1,5 @@
 use crate::words::asking::asks;
-use crate::words::demo::demo_asks;
+use crate::words::demo::{demo_asks, demo_says};
 use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
@@ -143,8 +143,6 @@ pub fn moving() -> &'static str {
     asks::busy()
 }
 
-const DEMO_FAILURE: &str = "A pasta docs no Windows tem mudanças sem commit.";
-
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DemoMover {
     pub fails: bool,
@@ -203,7 +201,14 @@ impl MacMover for DemoMover {
         };
         let agents = u32::try_from(sessions.len()).ok().filter(|n| *n > 0);
         for agent in 1..=agents.unwrap_or(1) {
-            for (done, step) in ["conferindo", "mudando", "pronto"].iter().enumerate() {
+            for (done, step) in [
+                demo_says::checking(),
+                demo_says::moving(),
+                demo_says::ready(),
+            ]
+            .iter()
+            .enumerate()
+            {
                 on_event(Progress {
                     step: (*step).to_owned(),
                     done: u32::try_from(done).unwrap_or(0) + 1,
@@ -229,7 +234,7 @@ impl MacMover for DemoMover {
                             2.. if self.fails => "notTried",
                             _ => "crossed",
                         },
-                        message: (at == 1 && self.fails).then_some(DEMO_FAILURE),
+                        message: (at == 1 && self.fails).then_some(demo_says::dirty_on_windows()),
                     })
                     .collect(),
             })

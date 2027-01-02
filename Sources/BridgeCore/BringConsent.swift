@@ -8,7 +8,12 @@ public enum OwnerAnswer: Sendable, Equatable {
 }
 
 public protocol OwnerCheck: Sendable {
+    var canAsk: Bool { get }
     func confirm(reason: String) async -> OwnerAnswer
+}
+
+extension OwnerCheck {
+    public var canAsk: Bool { true }
 }
 
 public struct BringConsent: Sendable, Equatable {

@@ -13,6 +13,7 @@ use crate::join::{Accepting, Asks, LASTS_SECONDS, Proof};
 use crate::joining::JoinKeys;
 use crate::link::ToBridge;
 use crate::members::{Book, Leaving, Members, Transcript};
+use crate::names::Names;
 use crate::net::Road;
 use crate::order::is_list_text;
 use crate::roads::Bridges;
@@ -20,6 +21,7 @@ use crate::roster::tests::Folder;
 use crate::roster::{CouldNotAsk, Keys, Roster, RosterError};
 use crate::signing::NoYes;
 use crate::starting_again::{Again, MayGo};
+use crate::uses::{Uses, Went, What};
 use crate::vouching::giving::ToVouch;
 
 #[derive(Clone)]
@@ -310,6 +312,39 @@ async fn one_that_leaves_is_cut_and_out_of_the_list_on_the_disk() {
         let is_forgotten = !kept.contains("\\\"forgotten\\\":{}");
         assert_eq!(is_forgotten, how == Leaving::Forgotten);
     }
+}
+
+struct Forges;
+
+impl Confirmer for Forges {
+    async fn confirm(&self, _what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
+        Ok(vec![7; 64])
+    }
+}
+
+#[tokio::test]
+async fn a_refused_order_is_written_with_the_name_this_computer_gives() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    let uses = Uses::at(&b.folder.0, Box::new(|| NOW));
+    b.host.keep_uses(Arc::clone(&uses));
+    let names = Names::at(&b.folder.0);
+    names.give(a.keys.identity(), "one of mine").unwrap();
+    b.host.keep_names(names).await;
+    a.goes_to_meet(&b).await.unwrap();
+    let said = a.host.transcript_for_tests(b.keys.identity());
+    let line = Caller::meet(&a.endpoint, b.address.clone(), &[], said).await;
+    let line = line.unwrap();
+    assert!(matches!(line.see(&a.keys).await, Ok(Answer::Seen(_))));
+    let asked = line.act(&a.keys, Action::Message, "oi").await;
+    assert_eq!(asked, Ok(Answer::NeedsConfirmation));
+    assert!(uses.all().is_empty());
+    let forged = line.act_confirmed(&a.keys, &Forges, Action::Message, "oi");
+    assert_eq!(forged.await, Ok(Answer::Refused));
+    let all = uses.all();
+    assert_eq!((all.len(), all[0].machine), (1, a.keys.identity()));
+    assert_eq!(all[0].name.as_deref(), Some("one of mine"));
+    let line = &all[0].times[0];
+    assert_eq!((line.what, line.went), (What::Wrote, Went::Refused));
 }
 
 fn joins_again(here: &Side, proof: &Proof, name: &str) {

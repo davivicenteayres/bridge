@@ -13,6 +13,7 @@ const SHELL: &str = r#"<toast duration="long"><visual><binding template="ToastGe
 
 pub struct Notices {
     app: HSTRING,
+    tag: HSTRING,
     shown: Option<ToastNotification>,
 }
 
@@ -27,9 +28,10 @@ fn ends_at(lasts: Duration) -> windows::core::Result<IReference<DateTime>> {
 }
 
 impl Notices {
-    pub fn of(app: &str) -> Self {
+    pub fn of(app: &str, tag: &str) -> Self {
         Self {
             app: HSTRING::from(app),
+            tag: HSTRING::from(tag),
             shown: None,
         }
     }
@@ -58,6 +60,7 @@ impl Notices {
             lines.Item(at)?.AppendChild(&text)?;
         }
         let toast = ToastNotification::CreateToastNotification(&page)?;
+        toast.SetTag(&self.tag)?;
         toast.SetExpirationTime(&ends_at(lasts)?)?;
         toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(
             move |_, _| {
@@ -83,7 +86,9 @@ impl Notices {
 
     fn is_kept(&self) -> windows::core::Result<bool> {
         let history = ToastNotificationManager::History()?;
-        Ok(history.GetHistoryWithId(&self.app)?.Size()? > 0)
+        let all = history.GetHistoryWithId(&self.app)?;
+        let is_ours = |one: ToastNotification| one.Tag().is_ok_and(|tag| tag == self.tag);
+        Ok(all.into_iter().any(is_ours))
     }
 }
 
@@ -152,7 +157,8 @@ mod tests {
     #[ignore = "puts a notice on the screen: only the CI runs it"]
     fn a_notice_stays_until_it_is_taken_back_or_its_time_ends() {
         let registered = Registered::now();
-        let mut notices = Notices::of(APP);
+        let mut notices = Notices::of(APP, "a");
+        let mut another = Notices::of(APP, "b");
         let tell = |notices: &mut Notices, lasts| {
             let lasts = Duration::from_secs(lasts);
             notices.show("Título", "Corpo & <nada>", lasts, || {})
@@ -171,6 +177,13 @@ mod tests {
         assert!(becomes(1), "the one that ended does not stop the next");
         assert!(becomes(0), "which ends too");
         notices.take_back().unwrap();
+        tell(&mut notices, 290).unwrap();
+        tell(&mut another, 290).unwrap();
+        assert!(becomes(2), "each computer has its own");
+        notices.take_back().unwrap();
+        assert!(becomes(1), "and only its own is taken back");
+        another.take_back().unwrap();
+        assert!(becomes(0), "none is left");
         drop(registered);
     }
 }

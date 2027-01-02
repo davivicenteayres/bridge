@@ -38,6 +38,8 @@ pub enum Told {
     Standing(Value),
     VouchAsked(Value),
     Guests(usize),
+    Used(Value),
+    ShowsUse { machine: String },
     You(Value),
     AccountPhoto(Value),
     Closed { how: Closing, left: BTreeSet<u64> },
@@ -107,6 +109,7 @@ enum Line {
     Standing(Value),
     VouchAsked(Value),
     Guests(usize),
+    Used(Value),
     You(Value),
     AccountPhoto(Value),
 }
@@ -389,6 +392,14 @@ impl HostKeeper {
         let talk = state.talk.as_ref().filter(|talk| talk.is_ready);
         talk.and_then(|talk| talk.writes.send(line).ok())
             .ok_or(Unasked::NotOpen)
+    }
+
+    pub fn told_of_use(&self, machine: &str) {
+        let state = self.0.held();
+        if let Some(talk) = state.talk.as_ref().filter(|talk| talk.is_ready) {
+            let line = json!({"toldOfUse": machine}).to_string();
+            drop(talk.writes.send(line));
+        }
     }
 
     pub fn watch(&self, is_watched: bool) {
@@ -730,6 +741,7 @@ impl Shared {
             Line::Standing(standing) => Some(Told::Standing(standing)),
             Line::VouchAsked(asked) => Some(Told::VouchAsked(asked)),
             Line::Guests(count) => Some(Told::Guests(count)),
+            Line::Used(used) => Some(Told::Used(used)),
             Line::You(you) => Some(Told::You(you)),
             Line::AccountPhoto(photo) => Some(Told::AccountPhoto(photo)),
             Line::Settled { crossing, how } => Some(Told::Settled { crossing, how }),

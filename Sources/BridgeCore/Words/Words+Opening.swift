@@ -277,9 +277,6 @@ extension Words {
                 : "Claude Code opened a copy (\(id)) instead of resuming the agent, and the copy didn't stop: \(why)"
         }
         public static var tokenOnlyForKiwi: String { Language.now == .pt ? "o token do assento só vai pro kiwi" : "the token only goes to kiwi" }
-        public static var noWindowsJob: String {
-            Language.now == .pt ? "não consegui montar o pedido pro Windows" : "Bridge couldn't build the request for Windows"
-        }
         public static var inTime: String { Language.now == .pt ? "sem resposta em tempo" : "no answer in time" }
         public static func powerShell(code: String) -> String {
             Language.now == .pt ? "O PowerShell do Windows saiu com erro \(code)" : "PowerShell on Windows ended with error \(code)"
@@ -350,6 +347,40 @@ extension Words {
             Language.now == .pt
                 ? "A pessoa te religou pela Bridge. Continue de onde parou e confira se ficou algo pela metade."
                 : "The person resumed you from Bridge. Continue where you left off and check whether anything was left half done."
+        }
+    }
+}
+
+extension Words {
+    public enum OwnFailures {
+        public static func notOpened(program: String) -> String {
+            Language.now == .pt
+                ? "a Bridge não conseguiu abrir o \(program). Confira se ele está instalado neste computador"
+                : "Bridge couldn't open \(program). Check that it's installed on this computer"
+        }
+        public static var inputUnread: String {
+            Language.now == .pt ? "a Bridge não conseguiu ler o que ia enviar. Tente de novo" : "Bridge couldn't read what it was about to send. Try again"
+        }
+        public static var notPrepared: String {
+            Language.now == .pt
+                ? "a Bridge não conseguiu preparar o pedido. Atualize a Bridge nos dois computadores e tente de novo"
+                : "Bridge couldn't prepare the request. Update Bridge on both computers and try again"
+        }
+        public static var codeDamaged: String {
+            Language.now == .pt ? "o código chegou incompleto ou estragado. Tente de novo" : "the code arrived incomplete or damaged. Try again"
+        }
+        public static var codeUnchecked: String {
+            Language.now == .pt
+                ? "a Bridge não conseguiu conferir o código que chegou. Veja se há espaço no disco e tente de novo"
+                : "Bridge couldn't check the code that arrived. Make sure the disk has free space and try again"
+        }
+        public static func workNotKept(why: String) -> String {
+            Language.now == .pt ? "não deu para guardar as mudanças sem commit: \(why)" : "the uncommitted changes couldn't be saved: \(why)"
+        }
+        public static var macNotAnswering: String {
+            Language.now == .pt
+                ? "O Mac não conseguiu responder. Atualize a Bridge no Mac e tente de novo."
+                : "Your Mac couldn't answer. Update Bridge on your Mac and try again."
         }
     }
 }

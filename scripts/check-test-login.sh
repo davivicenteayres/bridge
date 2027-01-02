@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 cd "$(dirname "$0")/.."
 mark="bridge-test-login-never-ships"
 fail() {
@@ -17,7 +18,7 @@ case "${1:-}" in
     shipped="tauri/dist"
     [ -f "$shipped/index.html" ] || fail "não achei $shipped. Monte antes: cd tauri; bun run build"
     test_build=$(mktemp -d)
-    trap 'rm -rf "$test_build"' EXIT
+    trap 'rm -rf "$test_build"; [ -n "$whole" ] || exit 1' EXIT
     (cd tauri && NODE_ENV=development bun run build --mode development --outDir "$test_build" --logLevel error)
     ;;
   *) fail "uso: scripts/check-test-login.sh mac|windows" ;;
@@ -27,3 +28,4 @@ if grep -ralF "$mark" "$shipped"; then
   fail "o login de teste entrou na versão que vai pras pessoas, nos arquivos acima."
 fi
 echo "check-test-login: o login de teste está na versão de testes e não entra na de lançamento ($1)."
+whole=yes

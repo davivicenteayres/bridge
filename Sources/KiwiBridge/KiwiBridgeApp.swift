@@ -122,6 +122,8 @@ struct KiwiBridgeApp: App {
         if let account = host?.account, !isDemo {
             WaitingNotice.shared.begin()
             account.tellsWaiting = { WaitingNotice.shared.tell($0) }
+            UseNotice.shared.opens = { host?.showsUse(of: $0) }
+            host?.tellsUse = { UseNotice.shared.tell($0, $1, told: $2) }
         }
         host?.account?.tellGone()
         if host?.account == nil { model.homeComputer?.weAre(nil) }

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 [ "${GITHUB_ACTIONS:-}" = true ] && [ "$(uname -s)" = Linux ] || { echo "long-away: muda a rede da máquina, só corre no Linux do CI." >&2; exit 2; }
 bin=$(cd "$1" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
@@ -13,7 +14,7 @@ fail() {
   exit 1
 }
 ns() { sudo ip netns exec "$@"; }
-trap 'sudo pkill -f "$bin/" || true; rm -rf "${work:?}" || true' EXIT
+trap 'sudo pkill -f "$bin/" || true; rm -rf "${work:?}" || true; [ -n "$whole" ] || exit 1' EXIT
 
 sudo ip link add name street type bridge
 sudo ip addr add 10.88.0.1/24 dev street
@@ -100,3 +101,4 @@ ns casa setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups env HOME="$H
   || fail "a prova falhou"
 grep -q "1 passed" "$work/log/said.log" || fail "a prova não correu"
 echo "long-away: quem manda volta depois de muito tempo, noutro lugar, e liga-se sozinho."
+whole=yes

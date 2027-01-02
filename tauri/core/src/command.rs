@@ -11,7 +11,8 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::{ChildStdin, Command};
 
-use crate::log::{Area, LogHint};
+use crate::log::{self, Area, Level, LogHint};
+use crate::words::opening::{own_failures, session_errors};
 
 #[cfg(windows)]
 pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -227,7 +228,8 @@ async fn run_process(request: CommandRequest) -> CommandResult {
                 "não consegui ler a entrada de {}: {error}",
                 request.executable
             );
-            return CommandResult::failure(-1, why);
+            log::write(Level::Error, Area::App, &why);
+            return CommandResult::failure(-1, own_failures::input_unread());
         }
     };
     let mut command = Command::new(&request.executable);
@@ -260,10 +262,16 @@ async fn run_process(request: CommandRequest) -> CommandResult {
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(error) => {
-            return CommandResult::failure(
-                -1,
-                format!("não consegui rodar {}: {error}", request.executable),
-            );
+            let why = format!("não consegui rodar {}: {error}", request.executable);
+            log::write(Level::Error, Area::App, &why);
+            if let Some(folder) = &request.folder
+                && !std::path::Path::new(folder).is_dir()
+            {
+                return CommandResult::failure(-1, session_errors::folder_missing(folder));
+            }
+            let program = request.executable.rsplit(['/', '\\']).next();
+            let program = program.unwrap_or(&request.executable);
+            return CommandResult::failure(-1, own_failures::not_opened(program));
         }
     };
     if request.dies_with_bridge {
@@ -444,7 +452,7 @@ mod tests {
         assert!(
             result
                 .stderr
-                .starts_with("não consegui rodar nao-existe-este-programa: "),
+                .starts_with("a Bridge não conseguiu abrir o nao-existe-este-programa."),
             "{result:?}"
         );
         assert!(!result.timed_out);
@@ -544,7 +552,7 @@ mod tests {
         let result = ProcessRunner.run(request).await;
         assert_eq!(result.exit_code, -1);
         assert!(
-            result.stderr.starts_with("não consegui rodar "),
+            result.stderr.contains("/nao/existe/esta/pasta"),
             "{result:?}"
         );
     }

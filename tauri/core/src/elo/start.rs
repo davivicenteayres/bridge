@@ -5,12 +5,15 @@ use super::command::Start;
 use super::message::{Message, message_problem};
 use super::moves::{MacMove, MoveOutcome, unknown_answer};
 use crate::mac_view::MacView;
+use crate::words::opening::session_errors;
 
 pub fn not_offered() -> &'static str {
     start_there::not_offered()
 }
 
-pub const BAD_NAME: &str = "O nome usa só letras, números, ponto, hífen e sublinhado, até 64, e não começa com - nem com ponto.";
+pub fn bad_name() -> &'static str {
+    session_errors::invalid_name()
+}
 pub use super::approvals::{expired, refused};
 pub fn no_start() -> &'static str {
     start_there::no_start()
@@ -81,7 +84,7 @@ pub fn plan_start(view: &MacView, asked: &StartAsked) -> Result<Planned, String>
         .map(str::trim)
         .filter(|typed| !typed.is_empty());
     if name.is_some_and(|typed| !is_name(typed)) {
-        return Err(BAD_NAME.to_owned());
+        return Err(bad_name().to_owned());
     }
     let message = asked
         .message

@@ -50,6 +50,7 @@ import {
   type Place,
 } from "../shell/places.ts";
 import { placeName } from "../words/lists.ts";
+import { firstJoin } from "../words/joining.ts";
 import { buttons, tabs } from "../words/shared.ts";
 
 export type PlaceNote = {
@@ -261,6 +262,7 @@ export function BridgeTab({
   isAway = false,
   isHomeClosed = false,
   isAlone = false,
+  onJoin = null,
   keepsMine = false,
   awake = null,
   other: another = null,
@@ -279,6 +281,7 @@ export function BridgeTab({
   isAway?: boolean;
   isHomeClosed?: boolean;
   isAlone?: boolean;
+  onJoin?: (() => void) | null;
   keepsMine?: boolean;
   awake?: AwakeNote | null;
   other?: ReactNode;
@@ -311,10 +314,12 @@ export function BridgeTab({
     comingIds.length === coming.length &&
     moves.can("toWindows") &&
     !moves.running;
+  const joinsFirst = isAlone && others.length === 0 && onJoin !== null;
   const windowsButtons = (agents: AgentCount) => {
-    const prominent = button === null;
+    const prominent = button === null && !joinsFirst;
     if (modeButtons) return modeButtons(agents, prominent);
-    if (mode) return <ModeControls {...mode} agents={agents} prominent={prominent} />;
+    if (mode)
+      return <ModeControls {...mode} agents={agents} prominent={prominent} isAlone={joinsFirst} />;
     return <ModeButtons agents={agents} prominent={prominent} asks={asks} />;
   };
   const heading =
@@ -338,6 +343,11 @@ export function BridgeTab({
         };
   return (
     <Page title={heading.title} lines={[{ text: heading.line }]}>
+      {joinsFirst ? (
+        <button type="button" className="capsule primary big join-first" onClick={onJoin}>
+          {firstJoin.button()}
+        </button>
+      ) : null}
       {sees && mac ? <StuckCards cards={mac.stuck} /> : null}
       {renderHub?.({
         name: computerName(there),
@@ -427,6 +437,7 @@ export function LiveBridgeTab({
   isAway = false,
   isHomeClosed = false,
   isAlone = false,
+  onJoin = null,
   keepsMine = false,
   awake = null,
   other: another = null,
@@ -439,6 +450,7 @@ export function LiveBridgeTab({
   isAway?: boolean;
   isHomeClosed?: boolean;
   isAlone?: boolean;
+  onJoin?: (() => void) | null;
   keepsMine?: boolean;
   awake?: AwakeNote | null;
   other?: ReactNode;
@@ -462,6 +474,7 @@ export function LiveBridgeTab({
       isAway={isAway}
       isHomeClosed={isHomeClosed}
       isAlone={isAlone}
+      onJoin={onJoin}
       keepsMine={keepsMine}
       awake={awake}
       other={another}

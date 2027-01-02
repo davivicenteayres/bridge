@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
+whole=
 cd "$(dirname "$0")/.."
 failed=0
 parts="tauri-build tauri-buttons tauri-checks tauri-english tauri-login tauri-smoke tauri-update tauri-weigh"
@@ -213,6 +214,8 @@ done
 in_job tauri-buttons 'run: ./scripts/buttons-windows.ps1 -App tauri/target/release/bridge.exe -Fake tauri/target/fake/fake-claude.exe -Shots tauri/target/buttons'
 in_job tauri-buttons 'run: ./scripts/awake-windows.ps1 -App tauri/target/release/bridge.exe -FakeHost tauri/target/fake/fake-host.exe -Shots tauri/target/buttons'
 in_job mac-prints 'run: scripts/quiet-mac.sh build/to-print/fake-claude'
+in_job mac-prints 'run: scripts/presets-mac.sh build/to-print/fake-claude'
+in_job mac-prints 'scripts/terminals-mac.sh "$terminal" build/to-print/fake-claude || failed=1'
 in_job mac-english 'PRINTS_LANGUAGE: en'
 in_job mac-english 'PRINTS_TEXT_SIZE: maximo'
 english_on_mac=$(job mac-english)
@@ -356,7 +359,7 @@ pack() {
   fi
 }
 box=$(mktemp -d)
-trap 'rm -rf "$box"' EXIT
+trap 'rm -rf "$box"; [ -n "$whole" ] || exit 1' EXIT
 mkdir -p "$box/none" "$box/one" "$box/two"
 printf 'instalador de mentira\n' >"$box/one/Bridge_0.1.0_x64-setup.exe"
 printf 'outro arquivo\n' >"$box/one/Bridge_0.1.0_x64-setup.nsis.zip"
@@ -523,8 +526,40 @@ waits falha "o Wait-Page para em 30 s, e não no \$LoadSeconds" "$box/waits/good
 waits falha "o Wait-Page conta voltas com número solto" "$box/waits/good.ps1" "$box/waits/counted-wait.ps1"
 waits falha "não há Wait-Page" "$box/waits/good.ps1" "$box/waits/no-wait.ps1"
 
+ends() {
+  local want=$1 what=$2 file=$3 line got=passa
+  grep -qx 'whole=' "$file" && [ "$(tail -n 1 "$file")" = "whole=yes" ] || got=falha
+  while IFS= read -r line; do
+    case $line in
+      *"; [ -n \"\$whole\" ] || exit 1' EXIT") ;;
+      "trap finish EXIT") [ "$(sed -n '/^finish() {$/,/^}$/p' "$file" | tail -n 2 | head -n 1)" = '  [ -n "$whole" ] || exit 1' ] || got=falha ;;
+      *) got=falha ;;
+    esac
+  done < <(grep -E '^ *trap .*EXIT$' "$file")
+  if [ "$got" != "$want" ]; then
+    echo "  - o fim de um script devia dar $want e deu $got: $what"
+    failed=$((failed + 1))
+  fi
+}
+for file in $(grep -lE '^ *trap .*EXIT$' scripts/*.sh); do ends passa "$file só passa se chegar à última linha" "$file"; done
+mkdir "$box/ends"
+guard='[ -n "$whole" ] || exit 1'
+printf '%s\n' 'whole=' "trap 'rm -rf x; $guard' EXIT" 'echo feito' 'whole=yes' >"$box/ends/good.sh"
+printf '%s\n' 'whole=' 'finish() {' '  rm -rf x' "  $guard" '}' 'trap finish EXIT' 'whole=yes' >"$box/ends/good-finish.sh"
+printf '%s\n' "trap 'rm -rf x' EXIT" 'echo feito' >"$box/ends/bare.sh"
+printf '%s\n' 'whole=' "trap 'rm -rf x; $guard' EXIT" 'whole=yes' 'echo feito' >"$box/ends/early.sh"
+printf '%s\n' 'whole=' 'finish() {' '  rm -rf x' '}' 'trap finish EXIT' 'whole=yes' >"$box/ends/bare-finish.sh"
+printf '%s\n' 'whole=' "trap 'rm -rf x; $guard' EXIT" "  trap 'rm -rf y' EXIT" 'whole=yes' >"$box/ends/second.sh"
+ends passa "um trap que olha o fim" "$box/ends/good.sh"
+ends passa "uma função que olha o fim" "$box/ends/good-finish.sh"
+ends falha "um trap que só arruma" "$box/ends/bare.sh"
+ends falha "diz que acabou antes da última linha" "$box/ends/early.sh"
+ends falha "uma função que só arruma" "$box/ends/bare-finish.sh"
+ends falha "o segundo trap só arruma" "$box/ends/second.sh"
+
 if [ "$failed" -gt 0 ]; then
   echo "test-ci-rules: $failed regra(s) do CI não se comportam como o AGENTS.md diz." >&2
   exit 1
 fi
-echo "test-ci-rules: o ci-ok, a escolha dos jobs do tauri e do Mac, a Tauri só no Windows, o pacote do instalador e a espera da página do smoke seguem a regra."
+echo "test-ci-rules: o ci-ok, a escolha dos jobs do tauri e do Mac, a Tauri só no Windows, o pacote do instalador, a espera da página do smoke e o fim dos scripts seguem a regra."
+whole=yes

@@ -207,7 +207,7 @@ public struct WindowsSideFolder: Sendable {
         guard WindowsFiles.isValid(job.path), job.archive.map(WindowsFiles.isValid) ?? true,
             (job.files ?? []).allSatisfy({ SideFolder.isValid($0.path) })
         else { return CommandResult(exitCode: -1, stderr: Words.SideFiles.badWindowsPath) }
-        guard let json = try? JSONEncoder().encode(job) else { return CommandResult(exitCode: -1, stderr: Words.SideFiles.notBuilt) }
+        guard let json = try? JSONEncoder().encode(job) else { return WindowsCommands.notPrepared() }
         return await BridgeLog.doing(.ponte, "resultados no Windows: \(job.op)") {
             await files.bridge.ssh(
                 files.bridge.config.windowsHost, Self.command, stdin: Data((json.base64EncodedString() + "\n").utf8), timeout: files.timeout)

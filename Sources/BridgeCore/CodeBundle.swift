@@ -2,7 +2,7 @@ import Foundation
 
 enum CodeBundle {
     static let longestHeader = 1 << 20
-    static let refused = "o pacote do código não é um que a Bridge faça"
+    static var refused: String { Words.OwnFailures.codeDamaged }
 
     static func pack(in bundle: Data) -> Data? {
         let start = bundle.prefix(longestHeader)
@@ -21,7 +21,8 @@ enum CodeBundle {
             try? FileManager.default.removeItem(at: aside)
             try FileManager.default.createDirectory(at: aside, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         } catch {
-            return CommandResult(exitCode: 1, stderr: "não consegui conferir o pacote do código: \(error.localizedDescription)")
+            BridgeLog.write(.error, .ponte, "não consegui conferir o pacote do código: \(error.localizedDescription)")
+            return CommandResult(exitCode: 1, stderr: Words.OwnFailures.codeUnchecked)
         }
         return await git(["index-pack", "--stdin", "--fix-thin", "--fsck-objects", aside.appending(path: "code.pack").path], pack)
     }

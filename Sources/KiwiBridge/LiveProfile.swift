@@ -113,7 +113,8 @@ struct LiveProfile: View {
     }
 
     private var busy: String? {
-        account.isInBrowser ? EnterView.inBrowser : account.doing == nil ? nil : Words.ProfilePage.talking
+        if account.isConfirming { return Words.ProfileAsks.waits }
+        return account.isInBrowser ? EnterView.inBrowser : account.doing == nil ? nil : Words.ProfilePage.talking
     }
 
     var body: some View {
@@ -160,7 +161,7 @@ struct LiveProfile: View {
             photo: PhotoActs(
                 choose: { account.change(.choosePhoto($0)) }, useAccount: { account.change(.useAccountPhoto) },
                 remove: { account.change(.removePhoto) }), remove: { account.act(.wasNotMe(number: $0)) },
-            delete: { account.act(.deleteAccount(with: $0)) }, keep: { account.act(.cancelDeletion) },
+            deleteProof: { account.deleteProof }, delete: { account.act(.deleteAccount(with: $0)) }, keep: { account.act(.cancelDeletion) },
             openSite: { provider in
                 let page = provider == .github ? "https://github.com/settings/security" : "https://myaccount.google.com/security"
                 if let page = URL(string: page) { NSWorkspace.shared.open(page) }
@@ -217,6 +218,11 @@ struct LivePonte: View {
                 }
             )
             .task { account.look() }
+            .onChange(of: host.asksToShow, initial: true) { _, machine in
+                guard let machine else { return }
+                chosen = host.isGone(machine) ? ComputerHub.home : machine.text
+                host.showedUse()
+            }
             .task {
                 for await _ in NotificationCenter.default.notifications(named: NSApplication.didChangeOcclusionStateNotification).map({ _ in }) {
                     host.watchAll(isInSight)

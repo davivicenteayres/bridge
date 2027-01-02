@@ -127,8 +127,9 @@ private final class ProcessBox: Sendable {
             return nil
         }
         if let launchError {
-            let name = process.executableURL?.path ?? "?"
-            return CommandResult(exitCode: -1, stderr: "não consegui rodar \(name): \(launchError.localizedDescription)")
+            if launchError is CancellationError { return CommandResult(exitCode: -1, timedOut: state.withLock { $0.timedOut }) }
+            BridgeLog.write(.error, .app, "não consegui rodar \(executable): \(launchError.localizedDescription)")
+            return CommandResult(exitCode: -1, stderr: Words.OwnFailures.notOpened(program: (executable as NSString).lastPathComponent))
         }
         if let inPipe, let input {
             DispatchQueue.global().async { Self.feed(input, to: inPipe.fileHandleForWriting) }
