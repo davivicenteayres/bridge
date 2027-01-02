@@ -55,6 +55,19 @@ function Set-Edit([string]$start, [string]$text) {
   Wait-Until "o campo '$start' ter o que se escreveu" { $now = Find-Edit $start; $null -ne $now -and $now.Value.Current.Value -ceq $text }
 }
 
+function Push-Seen([string]$name) {
+  foreach ($element in @(Get-Elements)) {
+    $press = $null
+    try {
+      if ("$($element.Current.Name)".Trim() -cne $name) { continue }
+      if ($element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$press)) { $press.Invoke(); return $true }
+      if ($element.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$press)) { $press.Select(); return $true }
+    }
+    catch [System.Windows.Automation.ElementNotAvailableException], [System.Windows.Automation.ElementNotEnabledException] { continue }
+  }
+  return $false
+}
+
 function Open-Bridge {
   $sets = @("USERNAME=kb-person", "BRIDGE_LANGUAGE=pt", "USERPROFILE=$profileFolder", "HOMEPATH=\Users\kb-person", "APPDATA=$profileFolder\AppData\Roaming", "LOCALAPPDATA=$profileFolder\AppData\Local", "TEMP=$profileFolder\AppData\Local\Temp", "TMP=$profileFolder\AppData\Local\Temp")
   $null = Start-Process -FilePath "$place\bin\person.exe" -ArgumentList (@("$place\by-hand", "$($sets.Count)") + $sets + @("$PSScriptRoot\bridge.exe")) -WindowStyle Hidden -PassThru -RedirectStandardError "$PSScriptRoot\bridge-join-stderr.txt"
@@ -109,15 +122,17 @@ try {
   New-Item -ItemType Directory -Force -Path $known | Out-Null
   foreach ($file in "computers.json", "you.json") { Set-Content -LiteralPath (Join-Path $known $file) -Value "{}" -NoNewline }
   $app = Open-Bridge
-  Wait-Until "passar a primeira abertura" {
+  Get-Process -Name "wslsettings" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  Wait-Until "passar a primeira abertura, e chegar à Ponte" {
     $words = @(Get-Words)
     foreach ($name in @("Pular", "Começar", "Não, eu decido a cada vez")) {
-      if ($words -ccontains $name) { Push-Button $name; return $false }
+      if ($words -ccontains $name) { $null = Push-Seen $name; return $false }
     }
-    $words -ccontains "Agentes" -and $words -ccontains "Ponte"
+    if ($words -ccontains "Juntar computador") { return $true }
+    $null = Push-Seen "Ponte"
+    $false
   }
   Clear-OtherWindows $app.Id
-  Push-Button "Ponte"
 
   Start-Joining
   (Save-Window "join-1-numbers").Dispose()
