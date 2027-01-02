@@ -1,0 +1,60 @@
+name: linux-desktop
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/linux-desktop.yml
+      - scripts/linux-desktop*
+      - tauri/host/src/installing.rs
+      - tauri/host/src/keyring/tests/desktop.rs
+      - tauri/host/src/service.rs
+      - tauri/host/src/terminal.rs
+
+concurrency:
+  group: linux-desktop-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  KIWIBRIDGE_ACCOUNTS: https://bridge.internal:8443
+
+jobs:
+  desktop:
+    name: linux / joins in a desktop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: the package, as it ships, for the server of this proof
+        working-directory: tauri
+        run: |
+          rustup toolchain install
+          rustup target add x86_64-unknown-linux-musl
+          sudo apt-get update -q
+          sudo apt-get install -qy musl-tools
+          cargo build --release --locked --config host/size.toml -p bridge-host --bin bridge-host --target x86_64-unknown-linux-musl
+          ../scripts/pack-host.sh target/x86_64-unknown-linux-musl/release/bridge-host x86_64 out
+      - name: the other computer, the imitated server and the imitated claude
+        working-directory: tauri
+        run: |
+          cargo build --locked -p fake-accounts -p bridge-prova --bins
+          cargo build --locked -p bridge-host --bins
+          cargo test -p bridge-host --lib --no-run --locked
+          tests=$(cargo test -p bridge-host --lib --no-run --locked --message-format=json | jq -r 'select(.executable != null and .target.kind == ["lib"]) | .executable')
+          ../scripts/get-caddy.sh out
+          cp target/debug/{bridge-host,fake-accounts,fake-claude} out/
+          cp "$tests" out/host-tests
+      - name: a person joins by the terminal of a desktop, and leaves
+        timeout-minutes: 20
+        run: scripts/linux-desktop.sh tauri/out shots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: linux-desktop-${{ github.event.pull_request.head.sha || github.sha }}
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 7

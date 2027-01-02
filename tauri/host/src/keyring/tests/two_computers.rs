@@ -854,11 +854,11 @@ impl Copied {
     }
 }
 
-fn shown(met: &Value) -> String {
+pub(super) fn shown(met: &Value) -> String {
     text(&met["number"])
 }
 
-fn types(one: &Computer, errand: u64, number: &str) {
+pub(super) fn types(one: &Computer, errand: u64, number: &str) {
     one.tells(&json!({"typed": {"errand": errand, "number": number}}));
 }
 
