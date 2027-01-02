@@ -21,6 +21,8 @@ jobs:
           mkdir -p build/app.noindex
           ditto -x -k "$RUNNER_TEMP"/got/*/*.zip build/app.noindex
           swift --version
+          sed -i '' 's/since.map { entered(\$0, now: now, calendar: calendar) }/since.map { Self.entered($0, now: now, calendar: calendar) }/' Sources/BridgeCore/ComputerHub.swift
+          ! git diff --quiet Sources
           swift build --product kb-prova
           cd tauri && rustup toolchain install && cargo build -p bridge-prova --bin fake-claude
       - timeout-minutes: 12
