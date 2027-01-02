@@ -79,13 +79,25 @@ small {
 }
 
 .over {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
   padding: 32px;
+  color: inherit;
   background: var(--scrim);
   backdrop-filter: blur(6px);
+}
+
+.over[open] {
+  display: grid;
+  place-items: center;
+}
+
+.over::backdrop {
+  background: transparent;
 }
 
 .over-card {

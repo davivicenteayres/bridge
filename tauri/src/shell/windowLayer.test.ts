@@ -63,3 +63,14 @@ test("one place puts the window buttons on the page", () => {
   const corner = readFileSync(new URL("./WindowButtons.tsx", import.meta.url), "utf8");
   expect(corner).toContain("createPortal(buttons, layer)");
 });
+
+test("a card over everything stays above an open sheet: the browser only promises that to a modal dialog (T21912)", () => {
+  const source = fileURLToPath(new URL("..", import.meta.url));
+  const cover = readFileSync(new URL("./Cover.tsx", import.meta.url), "utf8");
+  expect(cover).toMatch(/<dialog\s+className="over"/);
+  expect(cover).toContain("shown.showModal()");
+  const covering = screens(source).filter((path) =>
+    readFileSync(path, "utf8").includes('className="over"'),
+  );
+  expect(covering.map((path) => path.slice(source.length))).toEqual([join("shell", "Cover.tsx")]);
+});
