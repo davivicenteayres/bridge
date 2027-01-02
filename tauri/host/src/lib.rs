@@ -71,5 +71,6 @@ pub mod touch;
 pub mod trust;
 #[cfg(unix)]
 pub mod updating;
+pub mod uses;
 pub mod visits;
 pub mod vouching;

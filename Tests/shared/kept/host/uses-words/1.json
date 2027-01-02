@@ -1,0 +1,20 @@
+{
+  "road": [
+    "direct",
+    "internet"
+  ],
+  "went": [
+    "done",
+    "notDone",
+    "refused",
+    "unknown"
+  ],
+  "what": [
+    "brought",
+    "opened",
+    "sawCode",
+    "stopped",
+    "took",
+    "wrote"
+  ]
+}

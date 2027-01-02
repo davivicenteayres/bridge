@@ -19,6 +19,7 @@ use crate::peers::MachineId;
 use crate::signing::{Confirmer, Joining, NoYes, OrderSigner, ToConfirm, Unsigned};
 use crate::told_names::ToldName;
 use crate::touch::Reach;
+use crate::uses::Used;
 use crate::visits::Path;
 use crate::vouching::VouchAsked;
 
@@ -74,6 +75,7 @@ pub enum ToBridge {
     Standing(Standing),
     VouchAsked(Vec<VouchAsked>),
     Guests(usize),
+    Used(Used),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -135,6 +137,7 @@ pub enum FromBridge {
     Watch(bool),
     InSight(bool),
     OpenedPhoto(OpenedPhoto),
+    ToldOfUse(MachineId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -219,6 +222,7 @@ pub struct Link {
     watched: watch::Sender<bool>,
     in_sight: watch::Sender<bool>,
     opened: watch::Sender<Option<OpenedPhoto>>,
+    told_of_use: Mutex<Option<mpsc::UnboundedSender<MachineId>>>,
     far: watch::Sender<usize>,
 }
 
@@ -252,6 +256,7 @@ impl Link {
             watched: watch::Sender::default(),
             in_sight: watch::Sender::default(),
             opened: watch::Sender::default(),
+            told_of_use: Mutex::default(),
             far: watch::Sender::default(),
         });
         link.say(&ToBridge::Ready { version: VERSION });
@@ -276,6 +281,12 @@ impl Link {
 
     pub fn opened(&self) -> watch::Receiver<Option<OpenedPhoto>> {
         self.opened.subscribe()
+    }
+
+    pub fn told_of_use(&self) -> mpsc::UnboundedReceiver<MachineId> {
+        let (tells, told) = mpsc::unbounded_channel();
+        *held(&self.told_of_use) = Some(tells);
+        told
     }
 
     pub fn far_errands(&self) -> watch::Receiver<usize> {
@@ -384,6 +395,12 @@ impl Link {
             }
             Ok(FromBridge::OpenedPhoto(opened)) => {
                 self.opened.send_replace(Some(opened));
+                true
+            }
+            Ok(FromBridge::ToldOfUse(machine)) => {
+                if let Some(tells) = &*held(&self.told_of_use) {
+                    let _gone = tells.send(machine);
+                }
                 true
             }
             Err(_) => false,

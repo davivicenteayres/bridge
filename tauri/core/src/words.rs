@@ -12,3 +12,4 @@ pub mod presets;
 pub mod settings;
 pub mod speaking;
 pub mod terminal;
+pub mod uses;
