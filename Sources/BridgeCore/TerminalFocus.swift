@@ -187,9 +187,11 @@ public enum TerminalFocus {
         struct Block: Decodable {
             var id: String
             var flavor: String?
+            var window: String?
             enum CodingKeys: String, CodingKey {
                 case id = "block_id"
                 case flavor
+                case window = "window_id"
             }
         }
         var blocks: [Block]
@@ -294,7 +296,8 @@ public struct TerminalFocuser: Sendable {
                 guard let process, process.holds(chain) else { continue }
                 let focused = await runner.run(cli, ["focus", "-s", session.id, block.id], timeout: timeout)
                 guard focused.succeeded else { return .notFound }
-                let selected = await runner.run(cli, ["do", "session.select", "session_id=\(session.id)"], timeout: timeout)
+                let window = block.window.flatMap { TerminalFocus.isRexID($0, kind: "window") ? ["window_id=\($0)"] : nil } ?? []
+                let selected = await runner.run(cli, ["do", "session.select", "session_id=\(session.id)"] + window, timeout: timeout)
                 return selected.succeeded ? .shown : .notShown
             }
         }
