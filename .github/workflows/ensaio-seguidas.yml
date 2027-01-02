@@ -1,0 +1,42 @@
+name: ensaio-seguidas
+on:
+  push:
+    branches: [ensaio-seguidas]
+permissions:
+  contents: read
+  actions: read
+env:
+  CARGO_INCREMENTAL: 0
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  windows:
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          gh run download 53211688242 -R "$GITHUB_REPOSITORY" -p 'mac-to-print-*' -D "$RUNNER_TEMP/got"
+          mkdir -p build/app.noindex
+          mv "$RUNNER_TEMP"/got/* build/to-print
+          ditto -x -k build/to-print/*.zip build/app.noindex
+          cd tauri && rustup toolchain install && cargo build -p bridge-prova --bin fake-claude --bin kb-asks
+          cp target/debug/fake-claude target/debug/kb-asks ../build/to-print/
+      - timeout-minutes: 4
+        run: scripts/disk-mac.sh build/to-print
+      - run: scripts/quiet-mac.sh
+      - run: ls -la "$HOME/Library/Application Support/KiwiBridge" 2>&1 || true
+      - timeout-minutes: 5
+        run: scripts/update-alive-mac.sh build/app.noindex/Bridge.app build/app.noindex/Bridge.app build/to-print/fake-claude
+      - timeout-minutes: 8
+        run: build/to-print/kb-asks --claude "$(scripts/get-claude.sh "$RUNNER_TEMP/claude")"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: seguidas-mac
+          path: build/prints
+          if-no-files-found: ignore
+          retention-days: 2

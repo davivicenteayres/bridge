@@ -10,6 +10,7 @@ disk=/Volumes/Bridge
 installed=/Applications/Bridge.app
 log="$HOME/Library/Logs/Bridge/bridge.log"
 claude="$HOME/.local/bin/claude"
+data="$HOME/Library/Application Support/KiwiBridge"
 pid=
 placed=
 copied=
@@ -17,7 +18,7 @@ work=$(mktemp -d)
 finish() {
   [ -z "$pid" ] || kill -9 "$pid" 2>/dev/null || true
   [ -z "$copied" ] || rm -rf "${installed:?}"
-  [ -z "$placed" ] || rm -f "$claude"
+  [ -z "$placed" ] || rm -rf "${claude:?}" "${data:?}"
   hdiutil detach -quiet -force "$disk" 2>/dev/null || true
   rm -rf "${work:?}"
 }
@@ -41,7 +42,7 @@ images=("$from"/Bridge_*.dmg)
 [ "${#images[@]}" = 1 ] && [ -s "${images[0]}" ] || fail "devia haver um .dmg em $from"
 [ -s "$from/open-on-mac.md" ] || fail "falta o texto de como abrir, ao lado do .dmg"
 [ -s "$from/fake-claude" ] || fail "falta o claude imitado em $from"
-for used in "$claude" "$HOME/.claude" "$HOME/Library/Application Support/KiwiBridge" "$log"; do
+for used in "$claude" "$HOME/.claude" "$data" "$log"; do
   [ ! -e "$used" ] || fail "esta máquina não está limpa: já há $used"
 done
 mkdir -p build/prints "$(dirname "$claude")"
