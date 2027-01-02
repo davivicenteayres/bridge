@@ -37,6 +37,7 @@ use crate::roads::{Addresses, Settler, Ways};
 use crate::roster::{Roster, has_a_list};
 use crate::starting_again::Again;
 use crate::touch::{AT_REST, State, Touch};
+use crate::uses::Uses;
 use crate::visits::Visits;
 use crate::vouching::giving::{self, Vouches};
 use crate::vouching::going::GoesWith;
@@ -364,6 +365,7 @@ async fn serve(
     }
     if let Some(folder) = &folder {
         host.keep_names(Names::at(folder)).await;
+        host.keep_uses(Uses::at(folder, Box::new(now)));
     }
     let inside = folder.as_deref().zip(bridges.clone());
     let inside = inside.map(|(folder, bridges)| {
@@ -506,6 +508,11 @@ async fn serve(
         reaches = Some(Arc::clone(&link));
         let tells = move |what| telling.unasked(&what);
         tokio::spawn(keep_telling(Arc::clone(&host), bridges.seen(), tells));
+        if let Some(uses) = host.uses() {
+            let tells = Arc::clone(&link);
+            let heard = link.told_of_use();
+            tokio::spawn(uses.keep_telling(move |what| tells.unasked(&what), heard));
+        }
         if let Some(inside) = inside.clone() {
             let tells = Arc::clone(&link);
             tokio::spawn(inside.keep_telling(move |what| tells.unasked(&what)));
@@ -706,6 +713,7 @@ mod terminal {
     use crate::door::{Door, NoAnswer, NoPlace, place};
     use crate::erasing::here::{self, Real};
     use crate::erasing::{Erased, Ground, Stays};
+    use crate::free_sudo::has_free_sudo;
     use crate::installing::{Installer, forgets_the_copy, may_leave, may_set_aside};
     use crate::keyring::{list_or_new, why_it_never_opens};
     use crate::launch::{Command, Mode, Verdict, is_privileged};
@@ -718,8 +726,10 @@ mod terminal {
         say_search, start_over, why_not, yes,
     };
     use crate::updating::{self, Done, Refused};
+    use crate::uses;
     use bridge_core::words::linux::{
-        linux_install, linux_not, linux_program, linux_start_over, linux_status, linux_uninstall,
+        linux_account, linux_install, linux_not, linux_program, linux_start_over, linux_status,
+        linux_uninstall,
     };
 
     use super::{ACCOUNTS, ask_the_logins, by_the_bridge, list_folder, now, open, say};
@@ -770,6 +780,17 @@ mod terminal {
         if let Command::Allow { .. } | Command::Folder(_) = command {
             return chosen_here(command);
         }
+        if command == Command::Used {
+            let Some(folder) = list_folder() else {
+                eprintln!("bridge-host: {}", linux_program::no_data_folder());
+                return ExitCode::FAILURE;
+            };
+            let all = uses::read(&folder, now());
+            uses::lines(&all, now())
+                .iter()
+                .for_each(|line| Out.say(line));
+            return ExitCode::SUCCESS;
+        }
         let is_joined = list_folder().is_some_and(|folder| has_a_list(&folder));
         if let Command::Install { sets_aside } = command {
             if ACCOUNTS.is_none() {
@@ -817,6 +838,12 @@ mod terminal {
             let _ = find_claude(true);
         }
         let screen = Terminal::open();
+        if cfg!(target_os = "linux")
+            && command == Command::Join
+            && runtime.block_on(has_free_sudo())
+        {
+            screen.say(linux_account::free_sudo());
+        }
         let is_over = matches!(command, Command::StartOver { .. });
         let asks_first = command == (Command::StartOver { anyway: false });
         if asks_first && !runtime.block_on(agrees_to_start_over(&screen)) {

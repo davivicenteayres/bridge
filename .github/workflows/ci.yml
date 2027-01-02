@@ -288,6 +288,10 @@ jobs:
         run: |
           chmod +x build/to-print/kb-asks
           build/to-print/kb-asks --claude "$(scripts/get-claude.sh "$RUNNER_TEMP/claude")"
+      - name: an agent is born with all that a preset made or edited in the window says
+        if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' }}
+        timeout-minutes: 4
+        run: scripts/presets-mac.sh build/to-print/fake-claude
       - name: the click on an agent goes to its tab, in the Terminal, iTerm2 and Rex, and brings any other terminal
         if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' }}
         timeout-minutes: 8

@@ -386,14 +386,28 @@ public struct DemoHub: Sendable {
     public let isAway: Bool
     public let standing: HostStanding
     public let guests: Int
+    public let opensUse: Bool
     public static let laptop = HostMachine(String(repeating: "06", count: 32))
+
+    private static func used(by one: HostComputer, isCut: Bool, now: UInt64) -> HostUsed {
+        let hour: UInt64 = 3600
+        return HostUsed(
+            machine: one.machine, name: one.name,
+            times: [
+                .init(.wrote, .direct, .done, first: now - 4 * hour, last: now - 3 * hour, count: 3),
+                .init(.opened, .direct, .done, first: now - 4 * hour, last: now - 4 * hour),
+                .init(.stopped, .internet, .notDone, first: now - 26 * hour, last: now - 26 * hour),
+                .init(.brought, .internet, .done, first: now - 27 * hour, last: now - 27 * hour),
+                .init(.opened, .internet, .refused, first: now - 50 * hour, last: now - 49 * hour, count: 2),
+            ], cut: isCut ? now - 60 * hour : nil)
+    }
 
     public init?(word: String, now: Date = .now) {
         guard
             [
                 "hub", "hubOther", "hubFull", "hubThree", "hubFive", "hubForget", "hubOne", "hubAway", "hubCut", "hubForgot", "hubStuck",
                 "hubStuckAll", "hubBig", "hubBox", "hubOrders", "hubNoClaude", "hubNobody", "hubOpens", "hubHomeForget", "hubHomeOff", "hubStopped",
-                "hubNew", "hubAwake", "startAgain", "startAgainAll", "startAgainServer",
+                "hubNew", "hubAwake", "hubUsed", "startAgain", "startAgainAll", "startAgainServer",
             ]
             .contains(word)
         else { return nil }
@@ -420,9 +434,11 @@ public struct DemoHub: Sendable {
             default: nil
             }
         showsAllStuck = word == "hubStuckAll"
-        choosesAnother = ["hubOther", "hubForget", "hubBig", "hubBox", "hubOrders", "hubCut", "hubNoClaude", "hubNobody", "hubStopped"].contains(word)
+        choosesAnother = ["hubOther", "hubForget", "hubBig", "hubBox", "hubOrders", "hubCut", "hubNoClaude", "hubNobody", "hubStopped", "hubUsed"].contains(
+            word)
         standing = word == "hubCut" ? .cut : .fine
         guests = ["hubAwake", "hubHomeOff"].contains(word) ? 2 : 0
+        opensUse = word == "hubUsed"
         asksToForget = word == "hubForget" || word == "hubHomeForget"
         isHomeOff = word == "hubHomeOff"
         forgets = word == "hubForgot"
@@ -434,7 +450,13 @@ public struct DemoHub: Sendable {
         let same = isAway || isTied || word == "hubOne" || word == "hubHomeForget" ? one(7, "Windows", .windows) : nil
         twin = same?.machine
         let server = one(2, Words.DemoNames.server, .linux)
-        let direct = server.map { [HostEvent.path(HostPath(machine: $0.machine, how: word == "hubBig" ? .internet : .direct))] } ?? []
+        let direct =
+            server.map {
+                [
+                    HostEvent.path(HostPath(machine: $0.machine, how: word == "hubBig" ? .internet : .direct)),
+                    .used(Self.used(by: $0, isCut: word == "hubUsed", now: UInt64(now.timeIntervalSince1970))),
+                ]
+            } ?? []
         guard word != "hubNew" else {
             (news, computers, links, account) = ([], [], [], [])
             return

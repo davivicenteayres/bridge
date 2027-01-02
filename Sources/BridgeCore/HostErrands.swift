@@ -92,7 +92,7 @@ public struct HostErrands: Sendable, Equatable {
     public mutating func hear(_ event: HostEvent) {
         switch event {
         case .ready, .opens, .pageRefused, .computers, .toldNames, .forgotten, .forgotYou, .gone, .path, .reach, .standing, .vouchAsked,
-            .guests, .you, .accountPhoto:
+            .guests, .used, .you, .accountPhoto:
             break
         case .news(_, .openPage), .news(_, .waitsForOther), .news(_, .waitsForTheirYes), .news(_, .met), .news(_, .waitsForAVouch): break
         case .crosses(let number, let crossing):

@@ -21,6 +21,7 @@ struct HostPanel: View {
     var asksToForget = false
     var cut: String?
     var leaves: [String] = []
+    var opensUse = false
     @State private var form: HostForm?
     @State private var isForgetting = false
 
@@ -93,6 +94,9 @@ struct HostPanel: View {
                 }
             }
             .cardGlass(in: .rect(cornerRadius: 18))
+            if let used = model.uses[computer.machine] {
+                UsedLine(used: used, name: ComputerHub.name(of: computer), opensNow: opensUse).padding(.horizontal, 16)
+            }
         }
         .task(id: computer.id) {
             await model.watch(computer) { NSApplication.shared.occlusionState.contains(.visible) }
@@ -205,16 +209,20 @@ struct AlsoInTheAccount: View {
     var show: () -> Void = {}
     var isCut = false
     var leaves: [String] = []
+    var used: HostUsed?
     @State private var isAsking = false
 
     var body: some View {
         HStack(spacing: 16) {
-            Text(
-                doing?.line
-                    ?? (isCut
-                        ? Words.Forgetting.isCut(name: "Windows") : Words.Forgetting.alsoThere(name: "Windows"))
-            )
-            .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(
+                    doing?.line
+                        ?? (isCut
+                            ? Words.Forgetting.isCut(name: "Windows") : Words.Forgetting.alsoThere(name: "Windows"))
+                )
+                .fixedSize(horizontal: false, vertical: true)
+                if let used { UsedLine(used: used, name: "Windows") }
+            }
             Spacer(minLength: 0)
             if doing != nil { Button(Words.Forgetting.show, action: show).buttonStyle(.glass) }
             Button(Words.Forgetting.begin) { isAsking = true }.buttonStyle(.glass)

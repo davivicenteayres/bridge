@@ -1973,6 +1973,45 @@
    "guests": 0
   },
   {
+   "used": {
+    "machine": "0202020202020202020202020202020202020202020202020202020202020202",
+    "name": "Some Computer",
+    "times": [
+     {
+      "what": "brought",
+      "road": "internet",
+      "went": "unknown",
+      "first": 1798000060,
+      "last": 1798000060,
+      "count": 1
+     },
+     {
+      "what": "wrote",
+      "road": "direct",
+      "went": "done",
+      "first": 1798000000,
+      "last": 1798000030,
+      "count": 2
+     }
+    ],
+    "cut": 1797000000,
+    "lost": 1797000001,
+    "unread": 1797000002,
+    "owesNotice": true
+   }
+  },
+  {
+   "used": {
+    "machine": "0101010101010101010101010101010101010101010101010101010101010101",
+    "name": null,
+    "times": [],
+    "cut": null,
+    "lost": null,
+    "unread": null,
+    "owesNotice": false
+   }
+  },
+  {
    "asks": {
     "number": 2,
     "what": {
@@ -2421,6 +2460,11 @@
      ]
     }
    }
+  }
+ ],
+ "toldOfUse": [
+  {
+   "toldOfUse": "0202020202020202020202020202020202020202020202020202020202020202"
   }
  ]
 }

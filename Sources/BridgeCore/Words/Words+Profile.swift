@@ -201,6 +201,29 @@ extension Words {
             Language.now == .pt ? "Lá, desconecte os aparelhos que não conhece." : "There, sign out everything you don't recognize."
         }
         public static var notNow: String { Language.now == .pt ? "Agora não" : "Not now" }
+        public static var confirmsMac: String {
+            Language.now == .pt
+                ? "Antes, este Mac confirma que é você, com o Touch ID ou a senha dele." : "First, this Mac confirms it's you, with Touch ID or its password."
+        }
+        public static var confirmsWindows: String {
+            Language.now == .pt ? "Antes, o Windows Hello confirma que é você." : "First, Windows Hello confirms it's you."
+        }
+        public static var noLockMac: String {
+            Language.now == .pt
+                ? "Este Mac não tem senha nem Touch ID. Só entrar de novo na conta confirma que é você."
+                : "This Mac has no password and no Touch ID. Only signing in again confirms it's you."
+        }
+        public static var noLockWindows: String {
+            Language.now == .pt
+                ? "Este Windows não tem o Windows Hello. Só entrar de novo na conta confirma que é você."
+                : "Windows Hello isn't set up on this computer. Only signing in again confirms it's you."
+        }
+        public static var reasonMac: String { Language.now == .pt ? "apagar a sua conta da Bridge" : "delete your Bridge account" }
+        public static var reasonWindows: String { Language.now == .pt ? "Apagar a sua conta da Bridge" : "Delete your Bridge account" }
+        public static var waits: String { Language.now == .pt ? "Esperando você confirmar." : "Waiting for you to confirm." }
+        public static var notPresent: String {
+            Language.now == .pt ? "Não deu para confirmar que é você. Nada foi apagado." : "Bridge couldn't confirm it's you. Nothing was deleted."
+        }
     }
 }
 

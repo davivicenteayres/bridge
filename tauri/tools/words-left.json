@@ -92,8 +92,8 @@
     ],
     "Sources/KiwiBridge/OpensWithMac.swift": ["abrir com o Mac: não deu para {}: {}"],
     "Sources/KiwiBridge/WaitingNotice.swift": [
-      "não deu para avisar que um computador espera autorização: {}",
-      "o macOS não deixou a Bridge avisar: {}"
+      "o macOS não deixou a Bridge avisar: {}",
+      "não deu para avisar ({}): {}"
     ],
     "tauri/core/src/accent.rs": [
       "Cor de destaque do Windows: {} no claro e {} no escuro.",
@@ -294,7 +294,7 @@
     "tauri/src-tauri/src/notice.rs": [
       "Um computador espera autorização, mas as notificações da Bridge estão desligadas no Windows: só a ba",
       "A notificação não abriu a janela: {why}",
-      "A notificação de quem espera autorização falhou: {why}"
+      "Uma notificação falhou: {why}"
     ],
     "tauri/src-tauri/src/settings.rs": ["Guardar o tema levou {} ms."],
     "tauri/src-tauri/src/tray.rs": [

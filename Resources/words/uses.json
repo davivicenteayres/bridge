@@ -1,0 +1,126 @@
+{
+  "usedLines": {
+    "usedAgo": {
+      "pt": "Usou este computador {when}",
+      "en": "Used this computer {when}"
+    },
+    "triedAgo": {
+      "pt": "Tentou usar este computador {when}",
+      "en": "Tried to use this computer {when}"
+    },
+    "see": {
+      "pt": "Ver o que fez",
+      "en": "See what it did"
+    },
+    "noLonger": {
+      "pt": "Não está mais na sua lista de computadores.",
+      "en": "It's no longer in your list of computers."
+    },
+    "didHere": {
+      "pt": "O que {name} fez neste computador",
+      "en": "What {name} did on this computer"
+    },
+    "aComputer": {
+      "pt": "um computador",
+      "en": "a computer"
+    },
+    "nobody": {
+      "pt": "Nenhum outro computador usou este nos últimos 90 dias.",
+      "en": "No other computer used this one in the last 90 days."
+    },
+    "staysHere": {
+      "pt": "Esta lista fica só neste computador, por 90 dias.",
+      "en": "This list stays only on this computer, for 90 days."
+    },
+    "times": {
+      "one": {
+        "pt": "{count} vez",
+        "en": "{count} time"
+      },
+      "other": {
+        "pt": "{count} vezes",
+        "en": "{count} times"
+      }
+    },
+    "direct": {
+      "pt": "direto",
+      "en": "directly"
+    },
+    "internet": {
+      "pt": "pela internet",
+      "en": "over the internet"
+    }
+  },
+  "usedWhat": {
+    "opened": {
+      "pt": "Abriu um agente",
+      "en": "Started an agent"
+    },
+    "stopped": {
+      "pt": "Parou um agente",
+      "en": "Stopped an agent"
+    },
+    "wrote": {
+      "pt": "Enviou uma mensagem",
+      "en": "Sent a message"
+    },
+    "took": {
+      "pt": "Levou um agente daqui",
+      "en": "Moved an agent from here"
+    },
+    "brought": {
+      "pt": "Trouxe um agente para cá",
+      "en": "Moved an agent here"
+    },
+    "sawCode": {
+      "pt": "Viu o código de uma pasta",
+      "en": "Looked at the code in a folder"
+    }
+  },
+  "usedWent": {
+    "done": {
+      "pt": "feito",
+      "en": "done"
+    },
+    "notDone": {
+      "pt": "não deu certo",
+      "en": "didn't work"
+    },
+    "refused": {
+      "pt": "recusado",
+      "en": "refused"
+    },
+    "unknown": {
+      "pt": "a Bridge fechou antes de saber como acabou",
+      "en": "Bridge closed before it knew how this ended"
+    }
+  },
+  "usedHoles": {
+    "cut": {
+      "pt": "Falta o mais antigo: foram pedidos demais para guardar todos.",
+      "en": "The oldest requests are missing: there were too many to keep."
+    },
+    "lost": {
+      "pt": "Pode faltar algum pedido: a Bridge não conseguiu gravar {when}.",
+      "en": "Some requests may be missing: Bridge couldn't save them {when}."
+    },
+    "unread": {
+      "pt": "Falta o que havia antes: a Bridge não conseguiu ler a lista {when}, e começou outra.",
+      "en": "What came before is missing: Bridge couldn't read the list {when} and started a new one."
+    }
+  },
+  "usedNotice": {
+    "title": {
+      "pt": "{name} usou este computador",
+      "en": "{name} used this computer"
+    },
+    "someone": {
+      "pt": "Outro computador usou este",
+      "en": "Another computer used this one"
+    },
+    "body": {
+      "pt": "Se não foi você, abra a Bridge e esqueça esse computador.",
+      "en": "If this wasn't you, open Bridge and forget that computer."
+    }
+  }
+}
