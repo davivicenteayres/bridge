@@ -73,7 +73,15 @@ fn may_differ(session: &Session) -> bool {
         && session.waiting_for.is_none()
 }
 
+fn lives_though_marked(session: &Session) -> bool {
+    session.kind == Kind::Background && session.is_alive() && session.state == Some(State::Failed)
+}
+
 pub(super) fn marked(mut sessions: Vec<Session>, home: Option<&str>) -> Vec<Session> {
+    for session in sessions.iter_mut().filter(|one| lives_though_marked(one)) {
+        let is_idle = session.status == Some(Status::Idle);
+        session.state = Some(if is_idle { State::Done } else { State::Working });
+    }
     let Some(home) = home.map(Path::new) else {
         return sessions;
     };
@@ -111,6 +119,22 @@ mod tests {
             waiting_for: None,
             started_at_ms: Some(1.0),
         }
+    }
+
+    #[test]
+    fn whoever_has_a_process_did_not_fall_even_if_the_service_marked_it() {
+        let state = |pid: Option<u32>, status: Status| {
+            let marked_by_the_service = Session {
+                state: Some(State::Failed),
+                pid,
+                status: Some(status),
+                ..idle()
+            };
+            marked(vec![marked_by_the_service], None)[0].state.clone()
+        };
+        assert_eq!(state(Some(10), Status::Idle), Some(State::Done));
+        assert_eq!(state(Some(10), Status::Busy), Some(State::Working));
+        assert_eq!(state(None, Status::Idle), Some(State::Failed));
     }
 
     #[test]

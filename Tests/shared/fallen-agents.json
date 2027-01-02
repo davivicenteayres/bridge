@@ -2,6 +2,7 @@
   {"name": "it was asking for permission", "left": "asking", "job": {"state": "working", "tempo": "blocked", "needs": "approve Read: /Users/dev/code/side-project/a.txt", "detail": "Reading ~/code/side-project/a.txt"}},
   {"name": "it had a question, and the time it kept is another", "left": "asking", "job": {"state": "working", "tempo": "idle", "needs": "Qual pasta?"}},
   {"name": "it was asking, and crashed on its own", "left": "asking", "job": {"state": "crashed", "tempo": "blocked", "needs": "approve Read: a.txt", "detail": "exit 1; respawning"}},
+  {"name": "it was asking, and the file does not say what", "left": "asking", "job": {"state": "working", "tempo": "blocked"}},
   {"name": "it was in the middle of its turn", "left": "going", "job": {"state": "working", "tempo": "active", "detail": "starting…"}},
   {"name": "its turn was over", "left": "going", "job": {"state": "working", "tempo": "idle", "detail": "fim"}},
   {"name": "its turn was over, and nothing is needed", "left": "going", "job": {"state": "working", "tempo": "idle", "needs": ""}},

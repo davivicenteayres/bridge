@@ -478,12 +478,6 @@ fn falls(ours: &[u32]) -> Answer<()> {
         return Err(format!("não mato estes processos: {ours:?}").into());
     }
     let out = if cfg!(windows) {
-        if let Some(service) = ours.first() {
-            let service = service.to_string();
-            Command::new("taskkill")
-                .args(["/F", "/PID", &service])
-                .output()?;
-        }
         let named = ours
             .iter()
             .flat_map(|pid| ["/PID".to_owned(), pid.to_string()]);
@@ -945,6 +939,13 @@ impl Proof {
             let pid = one["pid"].as_u64().and_then(|pid| pid.try_into().ok());
             ours.push(pid.ok_or_else(|| format!("{}: sem processo: {one}", fell.name))?);
         }
+        if cfg!(windows) {
+            only_in_ci()?;
+            let service = ours.first().copied().unwrap_or_default().to_string();
+            Command::new("taskkill")
+                .args(["/F", "/PID", &service])
+                .output()?;
+        }
         falls(&ours)?;
         held(&self.shared).slow.clear();
         let config = self.config.as_deref().ok_or("sem a pasta da prova")?;
@@ -1008,8 +1009,12 @@ impl Proof {
                     .collect()
             })
             .unwrap_or_default();
-        for (fell, place, _) in &open {
-            println!("no fim, {}: {}", fell.name, self.listed(fell.name, place)?);
+        for (fell, ..) in &open {
+            println!(
+                "no fim, {}: {}",
+                fell.name,
+                self.listed(fell.name, &self.root.join("caiu-pede"))?
+            );
         }
         println!("continua na lista do Religar: {kept:?}");
         for (_, _, one) in &open {

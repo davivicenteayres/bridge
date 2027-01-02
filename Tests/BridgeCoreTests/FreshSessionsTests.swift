@@ -66,6 +66,15 @@ import Testing
         var job: Job
     }
 
+    @Test(arguments: [SessionDevice.mac, .windows])
+    func whoeverHasAProcessDidNotFallEvenIfTheServiceMarkedIt(device: SessionDevice) async throws {
+        let none = try jobs(needs: nil)
+        let marked = Self.idle.replacing(#""state":"blocked""#, with: #""state":"failed""#)
+        #expect(await shown(device, marked, jobs: none) == .waiting)
+        #expect(await shown(device, marked.replacing(#""status":"idle""#, with: #""status":"busy""#), jobs: none) == .working)
+        #expect(await shown(device, marked.replacing(#""pid":13196,"#, with: ""), jobs: none) == .failed)
+    }
+
     static let working = idle.replacing(#""state":"blocked""#, with: #""state":"working""#)
 
     @Test func anAgentWithNothingLeftToDoIsNotWorking() async throws {

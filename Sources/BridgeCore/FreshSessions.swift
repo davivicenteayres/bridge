@@ -55,11 +55,14 @@ extension BackgroundSessions {
         let fresh = device == .windows ? Self.ids(after: Self.freshPrefix, in: output) : []
         let over = device == .windows ? Self.ids(after: Self.overPrefix, in: output) : []
         return sessions.map { session in
+            var session = session
+            if session.kind == .background, session.isAlive, session.state == .failed {
+                session.state = session.status == .idle ? .done : .working
+            }
             let (mayBeFresh, mayBeStuck) = (Self.mayBeFresh(session), Self.mayBeStuck(session))
             guard mayBeFresh || mayBeStuck, let id = session.shortID else { return session }
             let asking: Asking? = device == .mac && mayBeFresh ? Self.read(id, in: config.macJobs) : nil
             let job: Job? = device == .mac && mayBeStuck ? Self.read(id, in: config.macJobs) : nil
-            var session = session
             if mayBeFresh, asking?.needs == Self.firstNeed || fresh.contains(id) {
                 session.state = .fresh
             } else if mayBeStuck, job?.isOver == true || over.contains(id) {
