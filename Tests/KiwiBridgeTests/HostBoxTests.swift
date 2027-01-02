@@ -124,7 +124,10 @@ struct HostBoxTests {
     func noPhraseIsOurFailure() async throws {
         for request in [HostRequest.forget(server.machine), .deleteAccount(with: .github), .logout] {
             #expect(opened(by: request) == nil)
-            let (model, box) = try await box(request) { $0.account?.act(request) }
+            let (model, box) = try await box(request) { model in
+                model.account?.presence = DemoOwnerCheck(holds: false, declines: false)
+                model.account?.act(request)
+            }
             let (confirmed, phrases, log) = await confirm(box, with: model)
             #expect(confirmed == .failed && phrases.isEmpty && log == ["a caixa do Touch ID falhou: o pedido não tem frase."])
         }
