@@ -9,6 +9,8 @@ export const demoNames = {
   tower: (): string => (now() === "pt" ? "Torre" : "Tower"),
   workMac: (): string => (now() === "pt" ? "Mac do trabalho" : "Work Mac"),
   livingRoomMac: (): string => (now() === "pt" ? "Mac da sala" : "Living room Mac"),
+  bikeShop: (): string =>
+    now() === "pt" ? "loja-de-bicicletas-painel-novo-b" : "bike-shop-new-dashboard-b",
 };
 
 export const demoSays = {
@@ -76,4 +78,41 @@ export const demoAsks = {
       : "The paused agents resume on your Mac.",
   nothingChanges: (): string =>
     now() === "pt" ? "Demonstração: nada muda no Mac." : "Demo: nothing changes on your Mac.",
+};
+
+export const demoCards = {
+  parks: ({ names }: { names: string }): string =>
+    now() === "pt" ? `Estaciona 2 agentes: ${names}.` : `Pauses 2 agents: ${names}.`,
+  staysFree: (): string =>
+    now() === "pt"
+      ? "O Mac fica livre até você religar."
+      : "Everything on your Mac stays paused until you resume.",
+  toAgent: ({ name }: { name: string }): string =>
+    now() === "pt"
+      ? `Enviar uma mensagem ao agente ${name} no Mac`
+      : `Send a message to agent ${name} on your Mac`,
+  folder: ({ folder }: { folder: string }): string =>
+    now() === "pt" ? `Pasta: ${folder}` : `Folder: ${folder}`,
+  skips: ({ name }: { name: string }): string =>
+    now() === "pt"
+      ? `Preset: ${name} (age sem pedir confirmação)`
+      : `Preset: ${name} (works without asking for confirmation)`,
+  size: ({ total }: { total: string }): string =>
+    now() === "pt" ? `Mensagem de ${total} caracteres` : `Message of ${total} characters`,
+  named: ({ name }: { name: string }): string =>
+    now() === "pt" ? `Nome: ${name}` : `Name: ${name}`,
+  firstMessage: ({ total }: { total: string }): string =>
+    now() === "pt"
+      ? `Com mensagem inicial, de ${total} caracteres`
+      : `With a first message of ${total} characters`,
+  review: (): string =>
+    now() === "pt"
+      ? "Oi! Revisa o projeto e me diz o que falta."
+      : "Hi! Review the project and tell me what's missing.",
+  reviewStep: ({ step }: { step: string }): string =>
+    now() === "pt"
+      ? `${step}. Confere a parte ${step} e anota o que achar.`
+      : `${step}. Check part ${step} and write down what you find.`,
+  messageEnd: (): string => (now() === "pt" ? "Fim da mensagem." : "End of the message."),
+  lastStep: (): string => (now() === "pt" ? "Retomando no Mac" : "Resuming on your Mac"),
 };

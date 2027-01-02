@@ -2,7 +2,7 @@
 set -euo pipefail
 needs=${NEEDS:-}
 always="changes static"
-optional="mac mac-prints tauri-build tauri-buttons tauri-checks tauri-login tauri-smoke tauri-update tauri-weigh prints host host-mac"
+optional="mac mac-prints mac-english tauri-build tauri-buttons tauri-checks tauri-english tauri-login tauri-smoke tauri-update tauri-weigh prints host host-mac"
 if ! names=$(jq -r 'keys | join(" ")' <<<"$needs" 2>/dev/null); then
   echo "ci-ok: não entendi a lista de jobs." >&2
   exit 1
@@ -27,7 +27,7 @@ decided=$(said tauri)
 for job in $optional; do
   result=$(jq -r --arg job "$job" '.[$job].result' <<<"$needs")
   area=tauri
-  case $job in mac | mac-prints) area=mac ;; esac
+  case $job in mac | mac-prints) area=mac ;; mac-english) area=english ;; esac
   case $result in
     success) ;;
     skipped)
@@ -44,7 +44,7 @@ for job in $optional; do
 done
 if [ "$decided" = "true" ]; then
   for job in $optional; do
-    case $job in mac | mac-prints) continue ;; esac
+    case $job in mac | mac-prints | mac-english) continue ;; esac
     if [ "$(jq -r --arg job "$job" '.[$job].result' <<<"$needs")" != "success" ]; then
       echo "ci-ok: o PR mexe no tauri e o job $job não passou." >&2
       bad=1

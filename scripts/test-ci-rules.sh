@@ -2,12 +2,13 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 failed=0
-parts="tauri-build tauri-buttons tauri-checks tauri-login tauri-smoke tauri-update tauri-weigh"
+parts="tauri-build tauri-buttons tauri-checks tauri-english tauri-login tauri-smoke tauri-update tauri-weigh"
 needs() {
   jq -n --arg changes "$1" --arg decided "$2" --arg tauri "$3" --arg mac "${4:-success}" --arg prints "${5:-$3}" --arg wants "${6-true}" --arg parts "$parts" '{
-    changes: {result: $changes, outputs: ((if $decided == "" then {} else {tauri: $decided} end) + (if $wants == "" then {} else {mac: $wants} end))},
+    changes: {result: $changes, outputs: ((if $decided == "" then {} else {tauri: $decided} end) + (if $wants == "" then {} else {mac: $wants} end) + {english: "false"})},
     mac: {result: $mac, outputs: {prints: "success"}},
     "mac-prints": {result: $mac, outputs: {}},
+    "mac-english": {result: "skipped", outputs: {}},
     prints: {result: $prints, outputs: {}},
     host: {result: $tauri, outputs: {}},
     "host-mac": {result: $tauri, outputs: {}},
@@ -60,6 +61,15 @@ done
 for result in failure cancelled skipped; do
   ok falha "só as outras imagens do Mac deram $result" "$(needs success true success | jq --arg result "$result" '."mac-prints".result = $result')"
 done
+english() {
+  needs success true success | jq --arg asked "$1" --arg result "$2" '.changes.outputs.english = $asked | ."mac-english".result = $result'
+}
+ok passa "as telas do Mac em inglês, pedidas e verdes" "$(english true success)"
+ok falha "as telas do Mac em inglês, pedidas e puladas" "$(english true skipped)"
+ok falha "as telas do Mac em inglês puladas sem o changes dizer nada" "$(english "" skipped)"
+for result in failure cancelled; do
+  ok falha "as telas do Mac em inglês deram $result" "$(english true "$result")"
+done
 ok falha "falta um job" "$(needs success true success | jq 'del(.mac)')"
 ok falha "os dois jobs antigos no lugar do mac" "$(needs success true success | jq '.unit = .mac | .app = .mac | del(.mac)')"
 ok falha "job a mais" "$(needs success true success | jq '.novo = {result: "success", outputs: {}}')"
@@ -81,7 +91,7 @@ changed false "pasta com nome parecido" $'docs/tauri/notas.md\nSources/tauri.swi
 changed true "um arquivo do tauri" $'README.md\ntauri/core/src/lib.rs\n'
 changed true "última linha sem fim de linha" 'tauri/package.json'
 for file in .github/workflows/ci.yml scripts/login-windows.ps1 scripts/window-hands.ps1 scripts/first-agent-windows.ps1 scripts/get-caddy.sh scripts/ci-accounts.sh scripts/smoke-tauri.ps1 scripts/test-console-of.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/warm-tauri.ps1 scripts/test-weigh.ps1 \
-  scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/erase-windows.ps1 scripts/update-windows.ps1 scripts/test-ruler.ps1 scripts/regua-windows.json \
+  scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/erase-windows.ps1 scripts/english-windows.ps1 scripts/find-portuguese.py scripts/demo-in-portuguese.json scripts/update-windows.ps1 scripts/test-ruler.ps1 scripts/regua-windows.json \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
   scripts/check-test-login.sh scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/check-app-commands.sh scripts/side-by-side.py scripts/prints-app.sh scripts/ci-mac-prints.sh scripts/ci-mac-proof.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
   Tests/shared/log-scrub.tsv Resources/demo-story.json Resources/themes.json Resources/text-sizes.json Resources/first-open.json Resources/words/host.json Tests/shared/first-open.tsv; do
@@ -167,7 +177,7 @@ grep -q 'mac-tree' <<<"$mac_body" && broken "a prova mac-tree só sai depois dos
 grep -B3 'the tree that passed' <<<"$tree_body" | grep -qx '        run: test "$MAC" = success' || broken "logo antes da prova, o mac / prints confere que o mac / tests and app passou"
 grep -qx '          MAC: ${{ needs.mac.result }}' <<<"$tree_body" || broken "o mac / prints lê o resultado do mac / tests and app"
 grep -qx "    if: \${{ !cancelled() \&\& needs.changes.outputs.mac == 'true' \&\& needs.mac.outputs.app == 'success' }}" <<<"$tree_body" || broken "o mac / prints corre quando o app ficou montado, mesmo com um teste vermelho"
-grep -q '^    runs-on: macos-26$' <<<"$tree_body" && grep -q '^    timeout-minutes: 30$' <<<"$tree_body" || broken "as outras imagens do Mac são tiradas numa macos-26 comum, e em 30 min no máximo"
+grep -q '^    runs-on: macos-26$' <<<"$tree_body" && grep -q '^    timeout-minutes: 30$' <<<"$tree_body" || broken "as outras imagens do Mac são tiradas numa macos-26 comum, e em 30 min no máximo (T12911)"
 grep -q 'continue-on-error' <<<"$tree_body" && broken "nenhum passo do mac / prints esconde a falha"
 grep -qx '        run: scripts/prints-app.sh rest' <<<"$tree_body" || broken "o mac / prints tira as imagens que o mac / tests and app não tira"
 names=$(for part in pairs rest; do SMOKE_SHA=abcdef1 scripts/prints-app.sh "$part" names; done | sort)
@@ -202,6 +212,16 @@ for run in ./scripts/test-console-of.ps1 "./scripts/smoke-tauri.ps1 10 -Demo -Tr
 done
 in_job tauri-buttons 'run: ./scripts/buttons-windows.ps1 -App tauri/target/release/bridge.exe -Fake tauri/target/fake/fake-claude.exe -Shots tauri/target/buttons'
 in_job mac-prints 'run: scripts/quiet-mac.sh'
+in_job mac-english 'PRINTS_LANGUAGE: en'
+in_job mac-english 'PRINTS_TEXT_SIZE: maximo'
+english_on_mac=$(job mac-english)
+grep -q '^    runs-on: macos-26$' <<<"$english_on_mac" && grep -qF "    if: \${{ !cancelled() && needs.changes.outputs.english == 'true' && needs.mac.outputs.app == 'success' }}" <<<"$english_on_mac" || broken "o mac / english só corre a pedido, numa macos-26 comum, com o app já montado (T20106)"
+grep -q 'PRINTS_LANGUAGE' <<<"$(job mac-prints)" && broken "o mac / prints não espera pelas telas em inglês (T20106)"
+grep -qF "      english: \${{ github.event_name == 'workflow_dispatch' && inputs.english }}" <<<"$(job changes)" || broken "só um pedido à mão liga o mac / english (T20106)"
+in_job tauri-english 'run: ./scripts/english-windows.ps1 -App tauri/target/release/bridge.exe -Shots tauri/target/english -Size ${{ matrix.size }}'
+in_job static 'run: scripts/test-find-portuguese.sh'
+in_job static 'run: scripts/test-check-private-paths.sh && scripts/check-private-paths.sh'
+in_job tauri-english 'size: [padrao, maximo]'
 in_job tauri-update 'run: ./scripts/update-windows.ps1 -Before $env:BEFORE'
 in_job tauri-update "run: ./scripts/first-agent-windows.ps1 -Claude tauri/target/fake/fake-claude.exe -Shots tauri/target/first-agent"
 in_job tauri-update 'run: ./scripts/erase-windows.ps1'
@@ -217,7 +237,7 @@ traced=$(job tauri-smoke | grep -oE '^        run: ./scripts/(smoke|trace)-tauri
 [ "$traced" = "smoke-tauri.ps1 10 -Demo -Tray|trace-tauri.ps1 -WarmUp -TurnOnMotion|trace-tauri.ps1 -TurnOnMotion|trace-tauri.ps1 -Glass mica -TurnOnMotion|trace-tauri.ps1 -Glass acrylic -TurnOnMotion|" ] || broken "depois do smoke vem um trace de aquecimento, um só, e os três que contam: a primeira passagem de uma máquina é lenta (T12911): $traced"
 grep -q 'trace-tauri' <<<"$(job tauri-weigh)" && broken "o peso e o trace nunca dividem a mesma máquina (T12911)"
 grep -q 'weigh-tauri' <<<"$(job tauri-smoke)" && broken "o peso e o trace nunca dividem a mesma máquina (T12911)"
-[ "$ci_ok_needs" = "    needs: [changes, static, mac, mac-prints, ${parts// /, }, prints, host, host-mac]" ] || broken "o ci-ok espera changes, static, mac, mac-prints, cada parte do tauri, prints, host e host-mac: $ci_ok_needs"
+[ "$ci_ok_needs" = "    needs: [changes, static, mac, mac-prints, mac-english, ${parts// /, }, prints, host, host-mac]" ] || broken "o ci-ok espera changes, static, mac, mac-prints, mac-english, cada parte do tauri, prints, host e host-mac: $ci_ok_needs"
 [ "$(job ci-ok | grep '^    if:')" = "    if: always()" ] || broken "o ci-ok roda sempre (if: always()): pulado, o GitHub conta como aprovado (T12215)"
 host_job=$(job host)
 grep -q '^    runs-on: ubuntu-latest$' <<<"$host_job" || broken "o anfitrião também roda no Linux, que é onde vai viver (T13437)"
@@ -294,7 +314,7 @@ grep -q '^    runs-on: ubuntu-latest$' <<<"$(job static)" || broken "o repo / st
 grep -q 'swift' <<<"$(job static)" && broken "o repo / static não usa Swift: o que precisa dele fica no mac / tests and app (T12023)"
 grep -q '^    runs-on: ubuntu-latest$' <<<"$(job prints)" || broken "o prints / pairs só cola imagens e roda num Linux: cada PR pede uma vaga de Mac, não duas (T12911)"
 on_mac=$(awk '/^  [a-z-]+:$/ { name = $1; sub(":", "", name) } /^    runs-on: (macos|xcode)/ { print name }' "$yml" | sort | tr '\n' ' ')
-[ "$on_mac" = "host-mac mac mac-prints " ] || broken "só três jobs pedem máquina de Mac: o mac / tests and app, e numa máquina comum o host / mac e o mac / prints (T12911, T17159): $on_mac"
+[ "$on_mac" = "host-mac mac mac-english mac-prints " ] || broken "só quatro jobs pedem máquina de Mac: o mac / tests and app, e numa máquina comum o host / mac, o mac / prints e, só a pedido, o mac / english (T12911, T17159, T20106): $on_mac"
 mac_job=$(job mac)
 [ "$(grep -c 'DEVELOPER_DIR:' "$yml")" = 1 ] && grep -qE '^      DEVELOPER_DIR: /Applications/Xcode_[0-9.]+\.app/Contents/Developer$' <<<"$mac_job" || broken "o DEVELOPER_DIR vale só no mac / tests and app, e fixa o Xcode"
 grep -qF '      prints: ${{ steps.prints_mac.outcome }}' <<<"$mac_job" || broken "o mac / tests and app diz ao prints / pairs se gravou os prints"

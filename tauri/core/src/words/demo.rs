@@ -50,6 +50,13 @@ pub mod demo_names {
             Language::En => "Living room Mac",
         }
     }
+    #[must_use]
+    pub fn bike_shop() -> &'static str {
+        match language::now() {
+            Language::Pt => "loja-de-bicicletas-painel-novo-b",
+            Language::En => "bike-shop-new-dashboard-b",
+        }
+    }
 }
 
 pub mod demo_says {
@@ -206,6 +213,95 @@ pub mod demo_asks {
         match language::now() {
             Language::Pt => "Demonstração: nada muda no Mac.",
             Language::En => "Demo: nothing changes on your Mac.",
+        }
+    }
+}
+
+pub mod demo_cards {
+    use crate::language::{self, Language};
+
+    #[must_use]
+    pub fn parks(names: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("Estaciona 2 agentes: {names}."),
+            Language::En => format!("Pauses 2 agents: {names}."),
+        }
+    }
+    #[must_use]
+    pub fn stays_free() -> &'static str {
+        match language::now() {
+            Language::Pt => "O Mac fica livre até você religar.",
+            Language::En => "Everything on your Mac stays paused until you resume.",
+        }
+    }
+    #[must_use]
+    pub fn to_agent(name: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("Enviar uma mensagem ao agente {name} no Mac"),
+            Language::En => format!("Send a message to agent {name} on your Mac"),
+        }
+    }
+    #[must_use]
+    pub fn folder(folder: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("Pasta: {folder}"),
+            Language::En => format!("Folder: {folder}"),
+        }
+    }
+    #[must_use]
+    pub fn skips(name: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("Preset: {name} (age sem pedir confirmação)"),
+            Language::En => format!("Preset: {name} (works without asking for confirmation)"),
+        }
+    }
+    #[must_use]
+    pub fn size(total: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("Mensagem de {total} caracteres"),
+            Language::En => format!("Message of {total} characters"),
+        }
+    }
+    #[must_use]
+    pub fn named(name: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("Nome: {name}"),
+            Language::En => format!("Name: {name}"),
+        }
+    }
+    #[must_use]
+    pub fn first_message(total: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("Com mensagem inicial, de {total} caracteres"),
+            Language::En => format!("With a first message of {total} characters"),
+        }
+    }
+    #[must_use]
+    pub fn review() -> &'static str {
+        match language::now() {
+            Language::Pt => "Oi! Revisa o projeto e me diz o que falta.",
+            Language::En => "Hi! Review the project and tell me what's missing.",
+        }
+    }
+    #[must_use]
+    pub fn review_step(step: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("{step}. Confere a parte {step} e anota o que achar."),
+            Language::En => format!("{step}. Check part {step} and write down what you find."),
+        }
+    }
+    #[must_use]
+    pub fn message_end() -> &'static str {
+        match language::now() {
+            Language::Pt => "Fim da mensagem.",
+            Language::En => "End of the message.",
+        }
+    }
+    #[must_use]
+    pub fn last_step() -> &'static str {
+        match language::now() {
+            Language::Pt => "Retomando no Mac",
+            Language::En => "Resuming on your Mac",
         }
     }
 }

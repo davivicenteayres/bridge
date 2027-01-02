@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+work=$(mktemp -d)
+trap 'rm -rf "${work:?}"' EXIT
+broken=0
+filler=$'Agents\nLink\nPresets\nHistory\nSettings\nAdd folder…\n'
+check() {
+  local wants=$1 what=$2 seen=$3 cut=${4:-}
+  printf '%s%s\n' "$filler" "$seen" >"$work/seen.txt"
+  printf '%b' "$cut" >"$work/cut.txt"
+  local said
+  if said=$(python3 scripts/find-portuguese.py tela "$work/seen.txt" "$work/cut.txt" 2>&1); then said="nada"; fi
+  [[ $said == *"$wants"* ]] || { echo "  - $what: devia dizer '$wants' e disse '$said'" >&2; broken=$((broken + 1)); }
+}
+check nada "uma tela em inglês passa" "Erase Bridge's data on this computer"
+check nada "o nome da língua pode ficar em português" "Português"
+check nada "nomes que são iguais nas duas" "Mac"
+check nada "o nome da língua colado a outros botões" "LanguageSystemPortuguêsEnglish"
+check "tem palavras em português: trabalho" "um nome desses não esconde o resto" "Mac do trabalho"
+check "tem palavras em português: computador, esquecer" "uma frase em português" "Esquecer computador"
+check "tem palavras em português: hoje" "uma palavra solta, em minúsculas e sem acento" "hoje"
+check "tem letras do português" "uma palavra com acento que o app não conhece" "maçã"
+check "'Pause all' está cortado: não cabe na largura · DIV" "o que a página diz que está cortado" "Pause all" 'Pause all\tnão cabe na largura\tDIV\n'
+check "'Pause all the agents' está cortado" "as reticências que o macOS pôs" "Pause all the agents" 'Pause all th...\n'
+check "'Pause all the agents' está cortado" "as reticências a meio" "Pause all the agents" 'Pause…agents\n'
+check "'Pause all the agents' está cortado" "de dois textos que começam igual, o mais curto" $'Pause all the agents, 3 running\nPause all the agents' 'Pause all th...\n'
+check nada "as reticências que são do texto" "Pause all" 'Add folder...\n'
+check nada "uma letra que a leitura da imagem confunde" "Pause all" 'Add fo1der…\n'
+python3 scripts/find-portuguese.py --phrases
+cp -R Resources/words "$work/words"
+python3 - "$work/words/demo.json" <<'PY'
+import json, sys
+kept = json.load(open(sys.argv[1]))
+kept["demoCards"]["folder"]["en"] = kept["demoCards"]["folder"]["pt"]
+json.dump(kept, open(sys.argv[1], "w"))
+PY
+said=$(python3 scripts/find-portuguese.py --phrases "$work/words" 2>&1) && said="nada"
+[[ $said == *"o inglês 'Pasta: {folder}' tem palavras em português: pasta"* ]] || { echo "  - uma frase por traduzir nos JSON: disse '$said'" >&2; broken=$((broken + 1)); }
+[ "$broken" = 0 ] || { echo "test-find-portuguese: $broken caso(s) errado(s)." >&2; exit 1; }
+echo "test-find-portuguese: acusa português e texto cortado, e deixa passar o que é mesmo inglês."

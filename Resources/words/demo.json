@@ -27,6 +27,10 @@
     "livingRoomMac": {
       "pt": "Mac da sala",
       "en": "Living room Mac"
+    },
+    "bikeShop": {
+      "pt": "loja-de-bicicletas-painel-novo-b",
+      "en": "bike-shop-new-dashboard-b"
     }
   },
   "demoSays": {
@@ -111,6 +115,56 @@
     "nothingChanges": {
       "pt": "Demonstração: nada muda no Mac.",
       "en": "Demo: nothing changes on your Mac."
+    }
+  },
+  "demoCards": {
+    "parks": {
+      "pt": "Estaciona 2 agentes: {names}.",
+      "en": "Pauses 2 agents: {names}."
+    },
+    "staysFree": {
+      "pt": "O Mac fica livre até você religar.",
+      "en": "Everything on your Mac stays paused until you resume."
+    },
+    "toAgent": {
+      "pt": "Enviar uma mensagem ao agente {name} no Mac",
+      "en": "Send a message to agent {name} on your Mac"
+    },
+    "folder": {
+      "pt": "Pasta: {folder}",
+      "en": "Folder: {folder}"
+    },
+    "skips": {
+      "pt": "Preset: {name} (age sem pedir confirmação)",
+      "en": "Preset: {name} (works without asking for confirmation)"
+    },
+    "size": {
+      "pt": "Mensagem de {total} caracteres",
+      "en": "Message of {total} characters"
+    },
+    "named": {
+      "pt": "Nome: {name}",
+      "en": "Name: {name}"
+    },
+    "firstMessage": {
+      "pt": "Com mensagem inicial, de {total} caracteres",
+      "en": "With a first message of {total} characters"
+    },
+    "review": {
+      "pt": "Oi! Revisa o projeto e me diz o que falta.",
+      "en": "Hi! Review the project and tell me what's missing."
+    },
+    "reviewStep": {
+      "pt": "{step}. Confere a parte {step} e anota o que achar.",
+      "en": "{step}. Check part {step} and write down what you find."
+    },
+    "messageEnd": {
+      "pt": "Fim da mensagem.",
+      "en": "End of the message."
+    },
+    "lastStep": {
+      "pt": "Retomando no Mac",
+      "en": "Resuming on your Mac"
     }
   }
 }

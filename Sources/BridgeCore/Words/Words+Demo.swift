@@ -7,6 +7,7 @@ extension Words {
         public static var tower: String { Language.now == .pt ? "Torre" : "Tower" }
         public static var workMac: String { Language.now == .pt ? "Mac do trabalho" : "Work Mac" }
         public static var livingRoomMac: String { Language.now == .pt ? "Mac da sala" : "Living room Mac" }
+        public static var bikeShop: String { Language.now == .pt ? "loja-de-bicicletas-painel-novo-b" : "bike-shop-new-dashboard-b" }
     }
 }
 
@@ -53,5 +54,34 @@ extension Words {
         }
         public static var resume: String { Language.now == .pt ? "Os agentes guardados voltam a rodar no Mac." : "The paused agents resume on your Mac." }
         public static var nothingChanges: String { Language.now == .pt ? "Demonstração: nada muda no Mac." : "Demo: nothing changes on your Mac." }
+    }
+}
+
+extension Words {
+    public enum DemoCards {
+        public static func parks(names: String) -> String { Language.now == .pt ? "Estaciona 2 agentes: \(names)." : "Pauses 2 agents: \(names)." }
+        public static var staysFree: String {
+            Language.now == .pt ? "O Mac fica livre até você religar." : "Everything on your Mac stays paused until you resume."
+        }
+        public static func toAgent(name: String) -> String {
+            Language.now == .pt ? "Enviar uma mensagem ao agente \(name) no Mac" : "Send a message to agent \(name) on your Mac"
+        }
+        public static func folder(folder: String) -> String { Language.now == .pt ? "Pasta: \(folder)" : "Folder: \(folder)" }
+        public static func skips(name: String) -> String {
+            Language.now == .pt ? "Preset: \(name) (age sem pedir confirmação)" : "Preset: \(name) (works without asking for confirmation)"
+        }
+        public static func size(total: String) -> String { Language.now == .pt ? "Mensagem de \(total) caracteres" : "Message of \(total) characters" }
+        public static func named(name: String) -> String { Language.now == .pt ? "Nome: \(name)" : "Name: \(name)" }
+        public static func firstMessage(total: String) -> String {
+            Language.now == .pt ? "Com mensagem inicial, de \(total) caracteres" : "With a first message of \(total) characters"
+        }
+        public static var review: String {
+            Language.now == .pt ? "Oi! Revisa o projeto e me diz o que falta." : "Hi! Review the project and tell me what's missing."
+        }
+        public static func reviewStep(step: String) -> String {
+            Language.now == .pt ? "\(step). Confere a parte \(step) e anota o que achar." : "\(step). Check part \(step) and write down what you find."
+        }
+        public static var messageEnd: String { Language.now == .pt ? "Fim da mensagem." : "End of the message." }
+        public static var lastStep: String { Language.now == .pt ? "Retomando no Mac" : "Resuming on your Mac" }
     }
 }

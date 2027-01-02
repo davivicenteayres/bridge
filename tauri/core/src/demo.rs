@@ -22,6 +22,7 @@ use crate::presets::PresetStore;
 use crate::sessions::{SaysSent, Sessions};
 use crate::stamp::Stamp;
 use crate::terminal_window::{Desktop, Process, TopWindow};
+use crate::words::demo::{demo_cards, demo_names};
 
 pub const DEMO_FLAG: &str = "--demo";
 pub const DEMO_CLAUDE: &str = "claude";
@@ -509,7 +510,6 @@ pub fn wants_demo_failed<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) 
 
 pub const DEMO_READY_FLAG: &str = "--demo-ready";
 pub const DEMO_NAMES_FLAG: &str = "--demo-names";
-const ALIKE_NAME: &str = "loja-de-bicicletas-painel-novo-b";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DemoTale {
@@ -788,7 +788,7 @@ impl DemoMac {
         MacStuckCrossing {
             agent: "b2".to_owned(),
             session: "e2674301-0000-4000-8000-000000000000".to_owned(),
-            last_step: Some("Retomando no Mac".to_owned()),
+            last_step: Some(demo_cards::last_step().to_owned()),
             partly_undone: true,
             seconds: 600,
         }
@@ -931,7 +931,7 @@ impl DemoRunner {
             .into_inner()
             .unwrap_or_else(PoisonError::into_inner);
         for (index, session) in sessions.iter_mut().enumerate() {
-            session.name = format!("{ALIKE_NAME}{}", index + 1);
+            session.name = format!("{}{}", demo_names::bike_shop(), index + 1);
         }
         Self {
             computer: self.computer,
@@ -1514,7 +1514,7 @@ mod tests {
             .expect("the demo Mac sends its settings");
         assert_eq!(settings.live_crossing, told.live_crossing);
         assert_eq!(settings.stay_here, Some(told.stay_here.clone()));
-        assert_eq!(told.stay_here, vec!["notas-pessoais".to_owned()]);
+        assert_eq!(told.stay_here, vec!["personal-notes".to_owned()]);
         let folders: Vec<(String, String)> = settings
             .project_folders
             .into_iter()
@@ -1540,12 +1540,12 @@ mod tests {
         let pair = |name: &str, folder: &str| (name.to_owned(), folder.to_owned());
         let usual = [
             pair("web-server-exp", "web-server"),
-            pair("notas", "side-project"),
+            pair("notes", "side-project"),
         ];
         assert_eq!(shown(&[]), usual);
         let shared = [
             pair("web-server-exp", "web-server"),
-            pair("notas", "web-server"),
+            pair("notes", "web-server"),
         ];
         assert_eq!(shown(&[DEMO_SHARED_FOLDER_FLAG]), shared);
         let more = [pair("docs-b1", "docs"), pair("docs-b2", "docs")];

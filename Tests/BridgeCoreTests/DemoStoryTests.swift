@@ -13,13 +13,13 @@ import Testing
 
     @Test func theSwiftReadsTheSameStoryAsTheTauri() {
         #expect(story.windows.map(\.name) == ["side-project-b1", "side-project-b2", "web-server-rev", "web-server-exp", "docs-b3"])
-        #expect(story.mac.map(\.name) == ["web-server-exp", "notas", "docs-b1", "docs-b2"])
-        #expect(story.told(on: .mac).map(\.name) == ["web-server-exp", "notas"])
+        #expect(story.mac.map(\.name) == ["web-server-exp", "notes", "docs-b1", "docs-b2"])
+        #expect(story.told(on: .mac).map(\.name) == ["web-server-exp", "notes"])
     }
 
     @Test func theMacSettingsAreTheOnesTheTauriShowsForTheMac() {
         #expect(story.liveCrossing)
-        #expect(story.stayHere(at: now).entries.map(\.path) == ["/Users/dev/code/notas-pessoais"])
+        #expect(story.stayHere(at: now).entries.map(\.path) == ["/Users/dev/code/personal-notes"])
         #expect(story.stayHere(at: now).entries.map(\.addedAt) == [now])
         #expect(story.projectFolders == ["side-project": "/Users/dev/code/side-project", "work/web-server": "/Users/dev/code/web-server"])
         let sent = EloOut.Settings(
@@ -32,7 +32,7 @@ import Testing
 
     @Test func anAgentKeepsTheStateOfItsSession() {
         let sessions = story.sessions(on: .mac, now: now)
-        let notes = sessions.first { $0.name == "notas" }.flatMap { Agent(terminalSession: $0) }
+        let notes = sessions.first { $0.name == "notes" }.flatMap { Agent(terminalSession: $0) }
         #expect(notes?.isInTerminal == true)
         #expect(notes?.shown == .working)
         #expect(story.agents(on: .windows, now: now).map(\.shown) == [.working, .needsYou])

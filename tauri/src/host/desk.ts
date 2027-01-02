@@ -216,7 +216,7 @@ export const demoList: HostList = {
     agentOf("1", "web-server-b1", "web-server", "working"),
     agentOf("2", "web-server-rev", "web-server", "waiting"),
     agentOf("3", "docs-b2", "docs", "needsYou"),
-    agentOf("4", "docs-notas", "docs", "waiting", true),
+    agentOf("4", "docs-notes", "docs", "waiting", true),
   ],
   presets: [
     { kind: "claude", id: "builder", name: "Builder", skipsPermissions: true },
@@ -235,7 +235,7 @@ const unheard: (event: HostEvent) => void = () => {};
 const demoCode: HostCode = {
   branch: "main",
   seen: "ab".repeat(20),
-  new: ["docs/plano.md"],
+  new: ["docs/plan.md"],
   moreNew: 0,
   others: 2,
   folder: "side-project",
@@ -267,7 +267,7 @@ const demoOrders: OrdersAsked = {
       lines: demoLines(
         "comes",
         "{",
-        '  "mcpServers": { "notas": { "command": "notas-mcp" } }',
+        '  "mcpServers": { "notes": { "command": "notes-mcp" } }',
         "}",
       ),
       come: 3,

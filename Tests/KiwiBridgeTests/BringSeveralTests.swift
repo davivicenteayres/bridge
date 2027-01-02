@@ -77,7 +77,7 @@ import Testing
         }
         let said = model.sharingOnMac
         #expect(said.count == 2)
-        #expect(said[0].hasPrefix("O notas também trabalha na pasta do side-project-b1 e do side-project-b2 e fica no Mac."), "\(said)")
+        #expect(said[0].hasPrefix("O notes também trabalha na pasta do side-project-b1 e do side-project-b2 e fica no Mac."), "\(said)")
     }
 
     @Test(arguments: [3, 5]) func whoeverIsRefusedDoesNotHoldTheOthers(count: Int) async throws {

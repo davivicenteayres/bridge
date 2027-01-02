@@ -64,7 +64,7 @@ public struct DemoStory: Sendable, Equatable, Decodable {
     public static let readyFlag = "--demo-ready"
     public static let namesFlag = "--demo-names"
     public static let sharedFolderFlag = "--demo-shared-folder"
-    public static let alikeName = "loja-de-bicicletas-painel-novo-b"
+    public static var alikeName: String { Words.DemoNames.bikeShop }
     static let ready = "ready"
 
     public func told(by arguments: [String]) -> DemoStory {
