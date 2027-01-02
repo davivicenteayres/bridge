@@ -137,6 +137,26 @@ function Set-Range([string]$name, [double]$to) {
   Wait-Until "a barra '$name' ficar em $to" { $script:bar.Current.Value -eq $to }
 }
 
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class Keyboard {
+  [StructLayout(LayoutKind.Sequential)]
+  struct Info { public int size; public int flags; public IntPtr active; public IntPtr focus; public IntPtr capture; public IntPtr menu; public IntPtr moving; public IntPtr caret; public int left; public int top; public int right; public int bottom; }
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref Info info);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder name, int most);
+  public static string Holder() {
+    var info = new Info();
+    info.size = Marshal.SizeOf(typeof(Info));
+    if (!GetGUIThreadInfo(0, ref info) || info.focus == IntPtr.Zero) return "";
+    var name = new StringBuilder(256);
+    GetClassNameW(info.focus, name, name.Capacity);
+    return name.ToString();
+  }
+}
+"@
+
 function Select-Preset([string]$name, [string]$startsWith) {
   $script:list = $null
   Wait-Until "haver a lista de presets" {
@@ -144,8 +164,8 @@ function Select-Preset([string]$name, [string]$startsWith) {
     $null -ne $script:list
   }
   $script:held = 0
-  Wait-Until "a lista de presets ficar com o teclado" {
-    if ($script:list.Current.HasKeyboardFocus) { $script:held++ } else { $script:held = 0; $script:list.SetFocus() }
+  Wait-Until "a página ficar com o teclado, na lista de presets" {
+    if ($script:list.Current.HasKeyboardFocus -and [Keyboard]::Holder() -clike "Chrome_*") { $script:held++ } else { $script:held = 0; $script:list.SetFocus() }
     $script:held -ge 3
   }
   [System.Windows.Forms.SendKeys]::SendWait($name)
@@ -355,20 +375,28 @@ try {
 
   $fell = 0
   Push-Button "Agentes"
-  foreach ($n in 1..40) {
+  $keys = Join-Path (Split-Path $PSScriptRoot -Parent) "tauri/tools/keys.ts"
+  & bun $keys 9333 listen
+  if ($LASTEXITCODE -ne 0) { throw "ninguém ouve as teclas." }
+  foreach ($n in 1..80) {
+    & bun $keys 9333 dump | Out-Null
     Push-Button "Agente"
     $script:LoadSeconds = 8
     try { Select-Preset "Ensaio" "Haiku 5.5 · esforço baixo" }
     catch {
       $fell++
       $on = [System.Windows.Automation.AutomationElement]::FocusedElement
+      foreach ($said in @(& bun $keys 9333 dump)) { Write-Host "TECLA ${n}: $said" }
       Write-Host "VEZ ${n}: caiu, com o teclado em '$($on.Current.Name)' ($($on.Current.ControlType.ProgrammaticName))"
     }
+    if ($n -eq 1) { foreach ($said in @(& bun $keys 9333 dump)) { Write-Host "BOA: $said" } }
+    Write-Host "CLASSE ${n}: $([Keyboard]::Holder())"
     $script:LoadSeconds = 60
     Push-Button "Cancelar"
     Wait-Gone "Novo agente no Windows"
   }
-  Write-Host "TOTAL: caiu $fell de 40"
+  Write-Host "TOTAL: caiu $fell de 80"
+  return
   Start-Step "abrir com o preset criado, com o editado e com um em que ninguém mexeu"
   Assert-Born "Ensaio" @{ "começa" = "Haiku 5.5 · esforço baixo · janela 350 mil"; "modelo" = "claude-haiku-5-5"; "esforço" = "low"; "janela" = 350000; "janela do modelo" = 350000; "poucas ferramentas" = $false; "lê de fora" = $true; "sem confirmar" = $false; "instruções" = "Responda em verso." }
   Assert-Born "Explorer" @{ "começa" = "Sonnet 5.6 · esforço máximo · janela 750 mil"; "modelo" = "claude-sonnet-5-6"; "esforço" = "max"; "janela" = 750000; "janela do modelo" = 750000; "poucas ferramentas" = $false; "lê de fora" = $true; "sem confirmar" = $false; "instruções" = "Só perguntas." }

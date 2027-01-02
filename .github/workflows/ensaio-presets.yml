@@ -11,10 +11,15 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 8
       matrix:
-        which: [buttons-old]
+        which: [buttons-windows]
         time: [1, 2, 3, 4, 5, 6]
+        include:
+          - which: buttons-old
+            time: 7
+          - which: buttons-old
+            time: 8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
