@@ -108,6 +108,18 @@ function Install-ByHand {
       if ($ticked -ne [System.Windows.Automation.ToggleState]::On) { throw "abrir a Bridge no fim devia vir marcado, e está $ticked." }
       if ($pages -lt 3) { throw "o instalador só mostrou $pages páginas." }
       Push-Button "Finish"
+      for ($look = 1; $look -le 20 -and -not $setup.HasExited; $look++) {
+        Start-Sleep -Seconds 1
+        $setup.Refresh()
+        if ($look % 5 -eq 0) {
+          $there = @(Get-OtherWindows 0 | ForEach-Object { $_.Said }) -join ", "
+          Write-Host "instalador, $look s depois de Finish: responde $($setup.Responding), Bridge a correr $(@(Get-Process -Name bridge -ErrorAction SilentlyContinue).Count), janelas $there"
+        }
+      }
+      if (-not $setup.HasExited) {
+        Write-Host "instalador: aperto Finish outra vez"
+        Push-Button "Finish"
+      }
       return
     }
     Push-Button $next
