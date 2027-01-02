@@ -1320,6 +1320,35 @@ fn started_args(runner: &FakeRunner) -> Vec<Vec<String>> {
         .collect()
 }
 
+#[test]
+fn the_page_reads_every_outcome_exactly_as_it_is_told() {
+    let started = |seen, note: Option<&str>| OpenOutcome::Started {
+        name: "b1".to_owned(),
+        note: note.map(str::to_owned),
+        short_id: "7c5dcf5d".to_owned(),
+        seen,
+    };
+    let person = |step, tried, command: Option<&str>| OpenOutcome::NeedsPerson {
+        step,
+        tried,
+        command: command.map(str::to_owned),
+    };
+    let told = [
+        started(Up::Running, None),
+        started(Up::NotYet, Some("Ele abriu sem isso.")),
+        started(Up::Failed, None),
+        started(Up::Unseen, None),
+        person(PersonStep::TrustFolder, true, Some("claude")),
+        person(PersonStep::AcceptBypass, false, None),
+        OpenOutcome::refused("Escolha uma pasta.".to_owned()),
+    ];
+    let shared = include_str!("../../../../Tests/shared/open-outcomes.json");
+    assert_eq!(
+        serde_json::to_value(told).unwrap(),
+        serde_json::from_str::<serde_json::Value>(shared).unwrap()
+    );
+}
+
 #[tokio::test]
 async fn opening_goes_in_the_background_with_the_preset_the_name_and_the_invite_last() {
     let preset = builder();

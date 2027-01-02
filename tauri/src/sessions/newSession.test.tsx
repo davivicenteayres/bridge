@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import outcomes from "../../../Tests/shared/open-outcomes.json";
 import { renderToStaticMarkup } from "react-dom/server";
 import { choices, preset } from "../presets/fixtures.ts";
 import { NewSessionCard } from "./NewSessionSheet.tsx";
@@ -59,6 +60,10 @@ function card(sheet: Sheet): string {
     ),
   );
 }
+
+test("every outcome the core tells is read", () => {
+  for (const told of outcomes) expect(parseOutcome(told) as unknown).toEqual(told);
+});
 
 test("the outcome from the core is read whole, or not at all", () => {
   const started = { outcome: "started", shortId: "7c5dcf5d", seen: "running" } as const;
