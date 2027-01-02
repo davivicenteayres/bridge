@@ -12,8 +12,7 @@ extension BackgroundSessions {
 
     struct Job: Decodable {
         struct InFlight: Decodable {
-            var tasks, queued: Int
-            var drainableMonitors: Int?
+            var tasks, queued, drainableMonitors: Int?
         }
 
         struct Child: Decodable {}
@@ -24,7 +23,7 @@ extension BackgroundSessions {
 
         var isOver: Bool {
             guard tempo == "idle", let inFlight, children?.isEmpty != false else { return false }
-            return inFlight.tasks == 0 && inFlight.queued == 0 && (inFlight.drainableMonitors ?? 0) == 0
+            return [inFlight.tasks, inFlight.queued, inFlight.drainableMonitors].allSatisfy { ($0 ?? 0) == 0 }
         }
     }
 

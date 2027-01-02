@@ -43,8 +43,7 @@ import Testing
     struct Finished: Decodable {
         struct Job: Codable {
             struct InFlight: Codable {
-                var tasks, queued: Int
-                var drainableMonitors: Int?
+                var tasks, queued, drainableMonitors: Int?
                 var kinds: [String]
             }
 

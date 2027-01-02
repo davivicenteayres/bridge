@@ -24,15 +24,17 @@ struct Job {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct InFlight {
-    tasks: u64,
-    queued: u64,
+    tasks: Option<u64>,
+    queued: Option<u64>,
     drainable_monitors: Option<u64>,
 }
 
 impl Job {
     fn is_over(&self) -> bool {
         let nothing_left = self.in_flight.as_ref().is_some_and(|left| {
-            left.tasks == 0 && left.queued == 0 && left.drainable_monitors.unwrap_or(0) == 0
+            [left.tasks, left.queued, left.drainable_monitors]
+                .iter()
+                .all(|count| count.unwrap_or(0) == 0)
         });
         let no_children = self
             .children

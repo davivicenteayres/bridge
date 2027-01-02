@@ -454,7 +454,7 @@ public struct BackgroundSessions: Sendable {
             try { $j = Get-Content -LiteralPath (Join-Path $d.FullName 'state.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { continue }
             if ($j.needs -ceq '\(firstNeed)') { $first += $d.Name }
             $f = $j.inFlight
-            if ($j.tempo -ceq 'idle' -and $f.tasks -eq 0 -and $f.queued -eq 0 -and -not $f.drainableMonitors -and -not $j.children) { $over += $d.Name }
+            if ($j.tempo -ceq 'idle' -and $f -and -not $f.tasks -and -not $f.queued -and -not $f.drainableMonitors -and -not $j.children) { $over += $d.Name }
           }
           [Console]::Out.Write('\(freshPrefix)' + ($first -join ',') + "`n\(overPrefix)" + ($over -join ',') + "`n")
         }
