@@ -96,6 +96,31 @@ export function warmUpSummary(report: Report): string {
   ].join("\n");
 }
 
+const SHEET_STEPS = ["abrir a folha Novo agente", "fechar a folha", "apertar Parar", "Cancelar"];
+
+export function springSummary(report: Report): string {
+  const sheets = report.steps.filter((each) => SHEET_STEPS.includes(each.step));
+  return [
+    "### As folhas com a mola, forçada nesta máquina sem placa gráfica",
+    "",
+    "| Passo | Quadros tarde | Até o fim da animação (ms) |",
+    "|---|---|---|",
+    ...sheets.map((each) => `| ${each.step} | ${each.droppedFrames} | ${each.settledMs} |`),
+    "",
+    "Não reprova: a mola não foi medida numa placa gráfica. Sem placa, a Bridge abre as folhas logo.",
+    "",
+  ].join("\n");
+}
+
+export function springProblems(report: Report): string[] {
+  const moved = report.steps.filter(
+    (each) => SHEET_STEPS.includes(each.step) && each.settledMs >= 250,
+  );
+  return moved.length === SHEET_STEPS.length
+    ? []
+    : [`a mola devia andar nas ${SHEET_STEPS.length} vezes, e andou em ${moved.length}.`];
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

@@ -6,6 +6,8 @@ import {
   parseGlass,
   parseReport,
   reportFromLog,
+  springProblems,
+  springSummary,
   summary,
   taskPlace,
   warmUpSummary,
@@ -130,6 +132,23 @@ test("the warm-up writes its numbers for the run summary, and what would be over
   expect(warmUpSummary(good)).toContain("Nenhum número passou do teto.");
   const slow = { ...good, steps: good.steps.map((each) => ({ ...each, ms: 80 })) };
   expect(warmUpSummary(slow)).toContain("Passaria do teto em: aba Ponte levou 80 ms");
+});
+
+test("the forced spring says what was not measured, and it has to have moved all four times", () => {
+  const sheets = ["abrir a folha Novo agente", "fechar a folha", "apertar Parar", "Cancelar"];
+  const moved = {
+    ...good,
+    droppedFrames: 32,
+    steps: sheets.map((step) => ({ step, ms: 24, scriptMs: 8, settledMs: 310, droppedFrames: 8 })),
+  };
+  expect(springProblems(moved)).toEqual([]);
+  expect(springSummary(moved)).toContain("| fechar a folha | 8 | 310 |");
+  expect(springSummary(moved)).toContain("a mola não foi medida numa placa gráfica");
+  const still = {
+    ...moved,
+    steps: moved.steps.map((each, at) => (at === 1 ? { ...each, settledMs: 24 } : each)),
+  };
+  expect(springProblems(still)).toEqual(["a mola devia andar nas 4 vezes, e andou em 3."]);
 });
 
 test("an empty route never passes", () => {
