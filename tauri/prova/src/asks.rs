@@ -568,10 +568,11 @@ impl Proof {
             let offered = held(&self.shared).tools.clone();
             if !offered.is_empty() && !offered.iter().any(|tool| tool == case.act.tool()) {
                 println!(
-                    "  --  {}: este Claude não tem {}",
+                    "FALHA {}: este Claude não tem {}, e sem isso nada fica provado",
                     case.says(),
                     case.act.tool()
                 );
+                wrong += 1;
                 continue;
             }
             match self.run(case, &name) {
