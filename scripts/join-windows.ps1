@@ -140,6 +140,14 @@ try {
     [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
     Wait-Until "o apelido chegar ao outro computador" { (Invoke-Terminal "knows").Contains($nickname) }
     (Save-Window "join-7-nickname-there").Dispose()
+    Wait-Until "o Perfil dizer que o outro tem ponte" {
+      $null = Push-Seen "Ponte"
+      Start-Sleep -Seconds 1
+      $null = Push-Seen "Perfil"
+      Start-Sleep -Seconds 3
+      Test-Words { "$_" -cmatch "^linux-so-terminalEntrou hoje.*com ponte$" }
+    }
+    (Save-Window "join-8-profile").Dispose()
     Write-Host "join-windows: o apelido mudado na janela do Windows chega a outro computador que manda. Esse outro é o programa da Bridge num Linux, que na prova faz de computador com janela."
     return
   }
