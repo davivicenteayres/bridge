@@ -155,7 +155,7 @@ public enum EloOut {
             return String(decoding: try encoder.encode(value), as: UTF8.self)
         } catch {
             // Our own result types always encode; if one ever doesn't, the Windows still gets an answer.
-            return #"{"elo":1,"type":"response","ok":false,"error":{"code":"failed","message":"O Mac não conseguiu montar a resposta."}}"#
+            return #"{"elo":1,"type":"response","ok":false,"error":{"code":"failed","message":"\#(Words.OwnFailures.macNotAnswering)"}}"#
         }
     }
 

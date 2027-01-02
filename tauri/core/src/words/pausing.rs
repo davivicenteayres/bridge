@@ -670,13 +670,6 @@ pub mod parking {
         }
     }
     #[must_use]
-    pub fn not_built() -> &'static str {
-        match language::now() {
-            Language::Pt => "não consegui montar o pedido pro Windows",
-            Language::En => "Bridge couldn't build the request for Windows",
-        }
-    }
-    #[must_use]
     pub fn no_connection() -> &'static str {
         match language::now() {
             Language::Pt => "sem conexão",

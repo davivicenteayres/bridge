@@ -269,7 +269,7 @@ public struct NativeCrossingOps: CrossingOps {
                 ], in: folder) : added
         guard committed.succeeded else {
             _ = await windows.git(["reset", "-q"], in: folder)
-            throw .failed(.commitWork, "o commit WIP falhou: \(MacCrossingSide.why(committed))")
+            throw .failed(.commitWork, Words.OwnFailures.workNotKept(why: MacCrossingSide.why(committed)))
         }
         let wip = try await sha(["rev-parse", "HEAD"], in: folder, .commitWork)
         return CodeSnapshot(branch: branch, base: base, wip: wip)

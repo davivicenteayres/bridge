@@ -795,13 +795,6 @@ pub mod session_errors_on_mac {
         }
     }
     #[must_use]
-    pub fn no_windows_job() -> &'static str {
-        match language::now() {
-            Language::Pt => "não consegui montar o pedido pro Windows",
-            Language::En => "Bridge couldn't build the request for Windows",
-        }
-    }
-    #[must_use]
     pub fn in_time() -> &'static str {
         match language::now() {
             Language::Pt => "sem resposta em tempo",
@@ -970,6 +963,74 @@ pub mod paused_agents {
             Language::En => {
                 "The person resumed you from Bridge. Continue where you left off and check whether anything was left half done."
             }
+        }
+    }
+}
+
+pub mod own_failures {
+    use crate::language::{self, Language};
+
+    #[must_use]
+    pub fn not_opened(program: &str) -> String {
+        match language::now() {
+            Language::Pt => format!(
+                "a Bridge não conseguiu abrir o {program}. Confira se ele está instalado neste computador"
+            ),
+            Language::En => format!(
+                "Bridge couldn't open {program}. Check that it's installed on this computer"
+            ),
+        }
+    }
+    #[must_use]
+    pub fn input_unread() -> &'static str {
+        match language::now() {
+            Language::Pt => "a Bridge não conseguiu ler o que ia enviar. Tente de novo",
+            Language::En => "Bridge couldn't read what it was about to send. Try again",
+        }
+    }
+    #[must_use]
+    pub fn not_prepared() -> &'static str {
+        match language::now() {
+            Language::Pt => {
+                "a Bridge não conseguiu preparar o pedido. Atualize a Bridge nos dois computadores e tente de novo"
+            }
+            Language::En => {
+                "Bridge couldn't prepare the request. Update Bridge on both computers and try again"
+            }
+        }
+    }
+    #[must_use]
+    pub fn code_damaged() -> &'static str {
+        match language::now() {
+            Language::Pt => "o código chegou incompleto ou estragado. Tente de novo",
+            Language::En => "the code arrived incomplete or damaged. Try again",
+        }
+    }
+    #[must_use]
+    pub fn code_unchecked() -> &'static str {
+        match language::now() {
+            Language::Pt => {
+                "a Bridge não conseguiu conferir o código que chegou. Veja se há espaço no disco e tente de novo"
+            }
+            Language::En => {
+                "Bridge couldn't check the code that arrived. Make sure the disk has free space and try again"
+            }
+        }
+    }
+    #[must_use]
+    pub fn work_not_kept(why: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("não deu para guardar as mudanças sem commit: {why}"),
+            Language::En => format!("the uncommitted changes couldn't be saved: {why}"),
+        }
+    }
+    #[must_use]
+    pub fn mac_not_answering() -> &'static str {
+        match language::now() {
+            Language::Pt => {
+                "O Mac não conseguiu responder. Atualize a Bridge no Mac e tente de novo."
+            }
+            Language::En => "Your Mac couldn't answer. Update Bridge on your Mac and try again.",
         }
     }
 }

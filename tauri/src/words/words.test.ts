@@ -16,7 +16,7 @@ import {
   type Pair,
   type Phrase,
 } from "../../tools/words.ts";
-import { allowed, grown, left, leftIn } from "../../tools/words-left.ts";
+import { allowed, apartFrom, left, leftIn, reasons } from "../../tools/words-left.ts";
 import { clock, day, now, speak, speaks, spokenOf } from "./language.ts";
 
 afterEach(() => speak("pt"));
@@ -110,12 +110,25 @@ test("nobody keeps a phrase that no screen says", () => {
   }
 });
 
-test("text in Portuguese outside Resources/words only gets less", () => {
-  expect(grown(left(), allowed())).toEqual([]);
-  expect(grown({ a: 2, b: 1, c: 1 }, { a: 1, b: 1 })).toEqual(["a: 1 -> 2", "c: 0 -> 1"]);
+test("text in Portuguese outside Resources/words is only what nobody sees, each with its reason", () => {
+  expect(apartFrom(left(), allowed())).toEqual({ added: [], gone: [] });
+  const known = Object.values(allowed()).flatMap((kept) =>
+    Object.entries(kept).flatMap(([file, texts]) => texts.map((one) => `${file}: ${one}`)),
+  );
+  expect(Object.keys(allowed())).toEqual([...reasons]);
+  expect(new Set(known).size).toBe(known.length);
 });
 
-test("the count sees every way of writing a phrase, and nothing else", () => {
+test("a text swapped for another is told by name, even when the count stays", () => {
+  const kept = { log: { "a.rs": ["Fechou."] }, inside: {}, code: {}, terminal: {} };
+  expect(apartFrom({ "a.rs": ["4 parados"] }, kept)).toEqual({
+    added: ["a.rs: 4 parados"],
+    gone: ["a.rs: Fechou."],
+  });
+  expect(apartFrom({ "b.rs": ["Fechou."] }, kept).added).toEqual(["b.rs: Fechou."]);
+});
+
+test("the search sees every way of writing a phrase, and nothing else", () => {
   const seen: [string, string, number][] = [
     ["a.ts", 'const a = "Não há agente";', 1],
     ["a.ts", "const a = `Chegou ${name} aqui`;", 1],
@@ -131,17 +144,22 @@ test("the count sees every way of writing a phrase, and nothing else", () => {
     ["a.rs", 'let a = \'"\'; let b = "Não há";', 1],
     ["a.rs", 'fn a<\'a>() {}\nlet b = "two words";\n#[cfg(test)]\nmod tests { "Não há" }', 0],
     ["a.ts", 'const a = "no agents here"; // não há', 0],
-    ["a.ts", 'const a = "computador";', 0],
+    ["a.ts", 'const a = "computador";', 1],
     ["a.ts", 'const a = "Esquecer…";', 1],
     ["a.ts", 'const a = "Escuro";', 1],
     ["a.ts", 'const a = "Entregue.";', 1],
     ["a.ts", 'const a = "Achei o Claude em {}.";', 1],
+    ["a.ts", 'const a = "5 de 5";', 1],
+    ["a.rs", 'let a = "4 parados";', 1],
+    ["a.swift", 'let a = "4 rodando, 1 dormindo"', 1],
+    ["a.swift", 'let a = "-o"', 0],
+    ["a.ts", 'invoke("elo_state");', 0],
     ["a.ts", 'const a = "Touch ID";', 0],
     ["a.ts", 'const a = "ArrowLeft";', 0],
     ["a.ts", 'const a = "./Forget.tsx";', 0],
     ["a.rs", '#[cfg(test)]\nmod tests;\nlet a = "Digite 1 ou 2.";', 1],
   ];
-  for (const [file, code, count] of seen) expect(leftIn(code, file), code).toBe(count);
+  for (const [file, code, count] of seen) expect(leftIn(code, file), code).toHaveLength(count);
 });
 
 const holding = (said: string) => apart(`const a = "${said}";`, "a.ts");

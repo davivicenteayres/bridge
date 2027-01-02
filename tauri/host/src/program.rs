@@ -143,7 +143,7 @@ fn erases(how: Erase) -> ExitCode {
         return ExitCode::from(Verdict::Privileged.exit_code());
     }
     let Some(ground) = data_folder().map(here::ground) else {
-        eprintln!("bridge-host: não achei a pasta de dados deste usuário.");
+        eprintln!("bridge-host: {}", linux_program::no_data_folder());
         return ExitCode::FAILURE;
     };
     let outside = Real { accounts: ACCOUNTS };

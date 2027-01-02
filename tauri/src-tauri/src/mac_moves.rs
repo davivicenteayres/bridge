@@ -13,8 +13,6 @@ use tauri::ipc::Channel;
 use crate::agents::Agents;
 use crate::elo::Elo;
 
-pub const NOT_A_MOVE: &str = "A tela pediu uma ação que o Mac não tem.";
-
 #[derive(Default)]
 pub struct Moves {
     gate: MoveGate,
@@ -58,7 +56,8 @@ pub async fn mac_move(
             .map(|session| MacMove::asked(kind, Some(session)))
             .collect()
     };
-    let kinds = kinds.ok_or_else(|| NOT_A_MOVE.to_owned())?;
+    let kinds = kinds
+        .ok_or_else(|| bridge_core::words::opening::own_failures::not_prepared().to_owned())?;
     let view = mac.view();
     let mut asked = Vec::new();
     for one in kinds {

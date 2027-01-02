@@ -29,6 +29,13 @@ extension Words {
         public static var free: String {
             Language.now == .pt ? "O Windows está livre · 26,6 GB livres de 31,8 GB" : "Everything on Windows is paused · 26.6 GB free of 31.8 GB"
         }
+        public static var neverLeaves: String { Language.now == .pt ? "nunca sai daqui" : "it never leaves this computer" }
+        public static var dirtyOnWindows: String {
+            Language.now == .pt ? "A pasta docs no Windows tem mudanças sem commit." : "The docs folder on Windows has uncommitted changes."
+        }
+        public static var checking: String { Language.now == .pt ? "conferindo" : "checking" }
+        public static var moving: String { Language.now == .pt ? "mudando" : "moving" }
+        public static var ready: String { Language.now == .pt ? "pronto" : "done" }
     }
 }
 

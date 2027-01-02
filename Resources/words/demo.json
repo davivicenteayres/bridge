@@ -73,6 +73,26 @@
     "free": {
       "pt": "O Windows está livre · 26,6 GB livres de 31,8 GB",
       "en": "Everything on Windows is paused · 26.6 GB free of 31.8 GB"
+    },
+    "neverLeaves": {
+      "pt": "nunca sai daqui",
+      "en": "it never leaves this computer"
+    },
+    "dirtyOnWindows": {
+      "pt": "A pasta docs no Windows tem mudanças sem commit.",
+      "en": "The docs folder on Windows has uncommitted changes."
+    },
+    "checking": {
+      "pt": "conferindo",
+      "en": "checking"
+    },
+    "moving": {
+      "pt": "mudando",
+      "en": "moving"
+    },
+    "ready": {
+      "pt": "pronto",
+      "en": "done"
     }
   },
   "demoAsks": {

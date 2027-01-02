@@ -570,9 +570,6 @@ extension Words {
             Language.now == .pt ? "O Windows respondeu num formato que não conheço." : "Windows answered in a format Bridge can't read."
         }
         public static var badWindowsPath: String { Language.now == .pt ? "caminho inválido pro Windows" : "invalid path for Windows" }
-        public static var notBuilt: String {
-            Language.now == .pt ? "não consegui montar o pedido pro Windows" : "Bridge couldn't build the request for Windows"
-        }
         public static var linkInTheWay: String {
             Language.now == .pt
                 ? "Há um atalho no lugar de uma pasta dos resultados no Windows." : "There is a shortcut where a results folder should be on Windows."
