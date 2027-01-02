@@ -408,7 +408,7 @@ mod tests {
 
     #[test]
     fn a_stop_names_only_a_step_of_the_route() -> Result<(), String> {
-        let stop: TraceStop = serde_json::from_str(r#"{"at":"step","index":2}"#)
+        let stop: TraceStop = serde_json::from_str(r#"{"at":"step","index":4}"#)
             .map_err(|error| error.to_string())?;
         assert_eq!(
             stopped_line(stop)?,
@@ -431,7 +431,7 @@ mod tests {
     #[test]
     fn the_route_goes_through_presets_and_a_theme_and_comes_back_to_agents() {
         assert_eq!(
-            ROUTE[6..],
+            ROUTE[8..],
             [
                 "aba Presets",
                 "escolher outro preset",
@@ -442,7 +442,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            stopped_line(TraceStop::Step { index: 7 }),
+            stopped_line(TraceStop::Step { index: 9 }),
             Ok("Fluidez parou: o roteiro parou em \"escolher outro preset\": o botão não estava na tela, ou a mudança ou o fim da animação não veio em 5 s.".to_owned())
         );
     }
