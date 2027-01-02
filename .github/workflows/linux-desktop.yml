@@ -1,6 +1,8 @@
 name: linux-desktop
 on:
   workflow_dispatch:
+  push:
+    branches: [ensaio-T22543-junta]
   pull_request:
     paths:
       - .github/workflows/linux-desktop.yml
