@@ -657,6 +657,53 @@ async fn waking_stops_a_copy_and_says_the_session_was_already_running() {
 }
 
 #[tokio::test]
+async fn waking_by_hand_decides_by_the_list_it_just_read() {
+    let blocked = WIN_ASLEEP.replace(r#""state":"done""#, r#""state":"blocked""#);
+    let blocked: &'static str = Box::leak(blocked.into_boxed_str());
+    for (before, says) in [(blocked, 3), (WIN_ASLEEP, 4)] {
+        let list: &'static [&'static str] = Box::leak(Box::new([before]));
+        let (sessions, runner) = windows(resuming(list, &[WIN_IDLE], WOKE));
+        let woken = sessions.wake_by_hand(WIN_SESSION).await;
+        assert!(matches!(woken, Ok(Woken::Back(_))), "{woken:?}");
+        let calls = runner.calls();
+        let resume = calls.iter().find(|call| !is_list(call)).unwrap();
+        assert_eq!(claude_arguments(resume).len(), says, "{before}");
+    }
+
+    let (sessions, runner) = windows(|_| CommandResult::failure(1, "sem daemon"));
+    assert!(sessions.wake_by_hand(WIN_SESSION).await.is_err());
+    assert_eq!(runner.calls().len(), 1);
+
+    let (sessions, runner) = windows(resuming(&[], &[WIN_IDLE], WOKE));
+    assert_eq!(
+        sessions.wake_by_hand(WIN_SESSION).await,
+        Err(SessionError::NotFound(WIN_SESSION.to_owned()))
+    );
+    assert_eq!(runner.calls().len(), 1);
+}
+
+#[tokio::test]
+async fn a_copy_woken_by_hand_is_stopped_only_when_the_agent_is_running() {
+    let (sessions, _) = windows(resuming(&[WIN_ASLEEP], &[WIN_IDLE, WIN_COPY], COPIED));
+    assert!(matches!(
+        sessions.wake_by_hand(WIN_SESSION).await,
+        Ok(Woken::AlreadyRunning(Some(CopyStop { problem: None, .. })))
+    ));
+
+    let (sessions, runner) = windows(resuming(&[WIN_ASLEEP], &[WIN_ASLEEP, WIN_COPY], COPIED));
+    assert!(matches!(
+        sessions.wake_by_hand(WIN_SESSION).await,
+        Ok(Woken::Back(copy)) if copy.is_copy() && copy.short_id == "c9f0f45b"
+    ));
+    assert!(
+        !runner
+            .calls()
+            .iter()
+            .any(|call| claude_arguments(call).first().map(String::as_str) == Some("stop"))
+    );
+}
+
+#[tokio::test]
 async fn a_copy_while_the_session_is_stopped_is_the_one_that_came_back() {
     let (sessions, runner) = windows(resuming(&[], &[WIN_STOPPED, WIN_COPY], COPIED));
     let mut request = resume_of(WIN_SESSION, Some("C:\\Users\\dev\\code\\side-project"));
@@ -710,6 +757,17 @@ fn opened_as(state: &str) -> String {
 }
 
 async fn seen_after(looks_within: u64, lists: Vec<CommandResult>) -> (Up, usize) {
+    seen_with(
+        SessionsConfig {
+            seen_within: std::time::Duration::from_millis(looks_within),
+            ..SessionsConfig::default()
+        },
+        lists,
+    )
+    .await
+}
+
+async fn seen_with(config: SessionsConfig, lists: Vec<CommandResult>) -> (Up, usize) {
     let looks = AtomicUsize::new(0);
     let (sessions, runner) = mac(move |call| {
         if is_list(call) {
@@ -721,8 +779,7 @@ async fn seen_after(looks_within: u64, lists: Vec<CommandResult>) -> (Up, usize)
     });
     let sessions = sessions.with_config(SessionsConfig {
         came_back_wait: std::time::Duration::from_millis(1),
-        seen_within: std::time::Duration::from_millis(looks_within),
-        ..SessionsConfig::default()
+        ..config
     });
     let started = sessions
         .start(&start_in("/private/tmp/work"))
@@ -754,6 +811,13 @@ async fn opening_says_what_the_list_shows_and_not_that_it_opened() {
 
     let late = vec![unread, of(r#""state":"working""#), running];
     assert_eq!(seen_after(60_000, late).await, (Up::Running, 3));
+
+    let no_time_left = SessionsConfig {
+        start_timeout: std::time::Duration::ZERO,
+        ..SessionsConfig::default()
+    };
+    let slow = vec![of(r#""state":"working""#)];
+    assert_eq!(seen_with(no_time_left, slow).await, (Up::NotYet, 1));
 }
 
 #[tokio::test]

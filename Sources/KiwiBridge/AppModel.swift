@@ -28,7 +28,7 @@ final class AppModel {
     private(set) var sessionNotice: String? {
         didSet { noticeWaits = nil }
     }
-    private var noticeWaits: (shortID: String, seen: StartedSession.Seen, computer: Computer)?
+    private var noticeWaits: (shortID: String, seen: StartedSession.Seen, computer: Computer, stays: String?)?
     private(set) var models = ModelList.inCode
     private(set) var terminalNotices: [String: String] = [:]
     private(set) var goingToTerminal: Set<String> = []
@@ -338,9 +338,16 @@ final class AppModel {
             sessionNotice = hold
             return
         }
-        let problem = await service.wake(session, on: computer)
-        sessionNotice = problem?.description ?? Words.Frame.resumed(agent: session.label, computer: computer.name)
+        sessionNotice = Self.said(of: await service.wake(session, on: computer), session.label, on: computer)
         await readAgain(computer)
+    }
+
+    static func said(of woken: BackgroundSessions.Woken, _ agent: String, on computer: Computer) -> String {
+        switch woken {
+        case .back: Words.Frame.resumed(agent: agent, computer: computer.name)
+        case .copied(let copy): Words.SessionErrors.copyOpened(agent: agent, id: copy)
+        case .notBack(let error): error.description
+        }
     }
 
     func canWake(_ session: BackgroundSession, on computer: Computer) -> Bool {
@@ -358,8 +365,8 @@ final class AppModel {
     }
 
     private func settleNotice() {
-        guard let (shortID, seen, computer) = noticeWaits, let list = sessions(on: computer) else { return }
-        if !Self.stillTrue(shortID, seen, in: list) { sessionNotice = nil }
+        guard let (shortID, seen, computer, stays) = noticeWaits, let list = sessions(on: computer) else { return }
+        if !Self.stillTrue(shortID, seen, in: list) { sessionNotice = stays }
     }
 
     private func hold(_ sessionID: String, on computer: Computer) async -> String? {
@@ -500,7 +507,7 @@ final class AppModel {
                 let notOpened = started.notOpened(name: name, there: computer.name)
                 let opened = notOpened ?? Words.Frame.started(agent: name, computer: computer.name)
                 sessionNotice = [opened, started.withoutReading].compactMap(\.self).joined(separator: " ")
-                if notOpened != nil { noticeWaits = (started.shortID, started.seen, computer) }
+                if notOpened != nil { noticeWaits = (started.shortID, started.seen, computer, started.withoutReading) }
                 if computer == .mac { await refreshMacAgents() }
                 Task { await refresh() }
                 return .started

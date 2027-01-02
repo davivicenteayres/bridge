@@ -256,9 +256,11 @@ public struct BackgroundSessions: Sendable {
             return .failure(.invalid(problem))
         }
         let arguments = ["--bg", "--name", request.name] + request.options + (request.prompt.map { [$0] } ?? [])
+        let clock = ContinuousClock()
+        let began = clock.now
         let result = await launch(arguments, in: request.folder, doing: Words.SessionSteps.opening) { $0.name == request.name && $0.isAlive }
         guard case .success(var started) = result else { return result }
-        started.seen = await seen(started.shortID, within: config.seenWithin)
+        started.seen = await seen(started.shortID, within: min(config.seenWithin, config.startTimeout - (clock.now - began)))
         return .success(started)
     }
 
@@ -282,8 +284,11 @@ public struct BackgroundSessions: Sendable {
     }
 
     func back(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
-        let result = await resume(request)
-        guard case .success(let started) = result, !started.isCopy else { return result }
+        await confirmed(await resume(request))
+    }
+
+    private func confirmed(_ result: Result<StartedSession, SessionError>) async -> Result<StartedSession, SessionError> {
+        guard case .success(let started) = result else { return result }
         let clock = ContinuousClock()
         let end = clock.now + config.backWithin
         while true {
@@ -307,18 +312,30 @@ public struct BackgroundSessions: Sendable {
         session.state == .blocked || session.state == .fresh ? nil : Words.PausedAgents.resumeMessage
     }
 
-    public func wake(_ session: BackgroundSession) async -> SessionError? {
-        guard let sessionID = session.sessionID else { return .invalid(Words.SessionErrors.invalidAgent(id: session.label)) }
-        switch await back(SessionResume(sessionID: sessionID, folder: session.cwd, message: Self.saidOnResuming(session))) {
+    public enum Woken: Sendable, Equatable {
+        case back
+        case copied(String)
+        case notBack(SessionError)
+    }
+
+    public func wake(_ session: BackgroundSession) async -> Woken {
+        guard let sessionID = session.sessionID else { return .notBack(.invalid(Words.SessionErrors.invalidAgent(id: session.label))) }
+        switch await confirmed(await resume(SessionResume(sessionID: sessionID)) { $0.flatMap(Self.saidOnResuming) }) {
         case .success(let started) where started.isCopy:
-            guard await list().sessions.contains(where: { $0.sessionID == sessionID && $0.isAlive }) else { return nil }
-            return await stop(started.shortID).map { .failed(started.copyNotStopped($0)) }
-        case .success, .failure(.stillRunning): return nil
-        case .failure(let error): return error
+            let listed = await list()
+            if let problem = listed.problem { return .notBack(.failed(Words.SessionErrors.notBack(why: Words.SessionErrors.listUnchecked(why: problem)))) }
+            guard listed.sessions.contains(where: { $0.sessionID == sessionID && $0.isAlive }) else { return .copied(started.shortID) }
+            return await stop(started.shortID).map { .notBack(.failed(started.copyNotStopped($0))) } ?? .back
+        case .success, .failure(.stillRunning): return .back
+        case .failure(let error): return .notBack(error)
         }
     }
 
     public func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
+        await resume(request) { _ in request.message }
+    }
+
+    private func resume(_ request: SessionResume, saying: (BackgroundSession?) -> String?) async -> Result<StartedSession, SessionError> {
         guard Self.isValidSessionID(request.sessionID) else { return .failure(.invalid(Words.SessionErrors.invalidAgent(id: request.sessionID))) }
         if let problem = request.message.flatMap(Self.promptProblem) ?? Self.optionsProblem(request.options) ?? request.name.flatMap(Self.keptNameProblem) {
             return .failure(.invalid(problem))
@@ -331,7 +348,7 @@ public struct BackgroundSessions: Sendable {
         if let problem = folderProblem(folder) { return .failure(.invalid(problem)) }
         let named = request.name.map { ["--name", $0] } ?? []
         let flags = known == nil ? named + request.options : []
-        let arguments = ["--resume", request.sessionID, "--bg"] + flags + (request.message.map { [$0] } ?? [])
+        let arguments = ["--resume", request.sessionID, "--bg"] + flags + (saying(known).map { [$0] } ?? [])
         let result = await launch(arguments, in: folder, doing: Words.SessionSteps.resuming) { $0.sessionID == request.sessionID && $0.isAlive }
         guard case .success(var started) = result else { return result }
         if request.sessionID.lowercased().hasPrefix(started.shortID.lowercased()) {

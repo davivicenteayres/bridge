@@ -772,6 +772,17 @@ pub mod session_errors {
         }
     }
     #[must_use]
+    pub fn copy_opened(agent: &str, id: &str) -> String {
+        match language::now() {
+            Language::Pt => format!(
+                "O Claude Code abriu uma cópia de {agent} ({id}) em vez de o retomar, e o original continua na lista, sem rodar. Continue na cópia e tire o original da lista."
+            ),
+            Language::En => format!(
+                "Claude Code started a copy of {agent} ({id}) instead of resuming it, and the original is still in the list, not running. Continue in the copy and remove the original from the list."
+            ),
+        }
+    }
+    #[must_use]
     pub fn list_unchecked(why: &str) -> String {
         match language::now() {
             Language::Pt => format!("não deu pra conferir na lista ({why})"),

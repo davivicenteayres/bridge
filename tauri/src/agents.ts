@@ -186,15 +186,28 @@ export function parseAgents(value: unknown): AgentsView | null {
 
 export type Confirmation = { title: string; action: string; message: string };
 
-export type Note = { text: string; problem: boolean; waits?: { shortId: string; seen: Up } };
+export type Note = {
+  text: string;
+  problem: boolean;
+  waits?: { shortId: string; seen: Up; stays: string | null };
+};
 
 export function stillTrue(note: Note | null, view: AgentsView): Note | null {
-  if (!note?.waits) return note;
-  const { shortId, seen } = note.waits;
+  if (!note?.waits || view.problem !== null) return note;
+  const { shortId, seen, stays } = note.waits;
+  const after = stays === null ? null : { text: stays, problem: false };
   const line = view.background.find((one) => one.shortId === shortId);
-  if (!line) return seen === "unseen" ? note : null;
+  if (!line) return seen === "unseen" ? note : after;
   const isUp = line.runningSinceMs !== null || ["waiting", "stopped"].includes(line.shown);
-  return isUp ? null : note;
+  return isUp ? after : note;
+}
+
+export function resumedNote(answer: unknown): Note {
+  if (answer === null) return { text: windowsAgentList.resumed(), problem: false };
+  return {
+    text: typeof answer === "string" ? answer : windowsAgentList.strangeCore(),
+    problem: true,
+  };
 }
 
 export type Asking = { line: AgentLine; confirmation: Confirmation };
@@ -377,8 +390,7 @@ export function useAgents(
     resume: (line) => {
       if (line.sessionId)
         void act(line, async () => {
-          await invoke("resume_agent", { sessionId: line.sessionId });
-          return { text: windowsAgentList.resumed(), problem: false };
+          return resumedNote(await invoke("resume_agent", { sessionId: line.sessionId }));
         });
     },
     terminal: (line) => {

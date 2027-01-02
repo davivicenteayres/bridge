@@ -1,13 +1,13 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use bridge_core::agents::{self, AgentsView, ShellStatus, said_on_resuming};
+use bridge_core::agents::{self, AgentsView, ShellStatus};
 use bridge_core::demo;
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::session_end::{self, Confirmation, EndNotice};
 use bridge_core::sessions::{
     self, CopyStop, MessageAnswer, MessageOutcome, OpenAsk, OpenOutcome, OpenRequest, PtyAccepter,
-    Session, SessionResume, Sessions, Woken,
+    Session, Sessions, Woken,
 };
 use bridge_core::terminal::{
     self, NewConsole, NoTerminal, OpenTerminals, TerminalAsk, TerminalLauncher,
@@ -218,22 +218,9 @@ pub async fn resume_agent(
     agents: State<'_, Agents>,
     game: State<'_, WindowsGameMode>,
     session_id: String,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     refuse_parked(&game, Some(&session_id))?;
-    let listed = agents.sessions.list().await;
-    let known = listed
-        .sessions
-        .iter()
-        .find(|session| session.session_id.as_deref() == Some(session_id.as_str()));
-    let message = said_on_resuming(known);
-    let request = SessionResume {
-        session_id,
-        folder: None,
-        message,
-        options: Vec::new(),
-        name: None,
-    };
-    match agents.sessions.wake(&request).await {
+    match agents.sessions.wake_by_hand(&session_id).await {
         Ok(Woken::AlreadyRunning(Some(CopyStop {
             short_id,
             problem: Some(error),
@@ -241,7 +228,11 @@ pub async fn resume_agent(
             &short_id,
             &error.to_string(),
         )),
-        Ok(_) => Ok(()),
+        Ok(Woken::Back(copy)) if copy.is_copy() => {
+            let agent = agents.label_of(&session_id).await.unwrap_or(session_id);
+            Ok(Some(session_errors::copy_opened(&agent, &copy.short_id)))
+        }
+        Ok(_) => Ok(None),
         Err(error) => Err(error.to_string()),
     }
 }

@@ -99,9 +99,8 @@ pub struct AgentsView {
     pub problem: Option<String>,
 }
 
-pub fn said_on_resuming(session: Option<&Session>) -> Option<String> {
-    let waits_for_the_person =
-        session.is_some_and(|session| matches!(session.state, Some(State::Blocked | State::Fresh)));
+pub fn said_on_resuming(session: &Session) -> Option<String> {
+    let waits_for_the_person = matches!(session.state, Some(State::Blocked | State::Fresh));
     (!waits_for_the_person).then(|| paused_agents::resume_message().to_owned())
 }
 
@@ -263,9 +262,8 @@ mod tests {
             (State::Stopped, true),
         ] {
             let one = session(Kind::Background, Some(state), None);
-            assert_eq!(said_on_resuming(Some(&one)).is_some(), speaks);
+            assert_eq!(said_on_resuming(&one).is_some(), speaks);
         }
-        assert!(said_on_resuming(None).is_some());
     }
 
     #[test]

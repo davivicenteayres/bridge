@@ -357,11 +357,11 @@ extension SessionStart {
         #"{"id":"7c5dcf5d","cwd":"/Users/dev/code/side-project","kind":"background","startedAt":1797268338669,"sessionId":"7c5dcf5d-38d0-483b-94c0-0f58eb87dc79","name":"side-project-b1",\#(state)}"#
     }
 
-    static func seen(within: Duration = .zero, _ lists: [CommandResult]) async -> (StartedSession.Seen?, looks: Int) {
+    static func seen(within: Duration = .zero, startTimeout: Duration = .seconds(90), _ lists: [CommandResult]) async -> (StartedSession.Seen?, looks: Int) {
         let looks = Mutex(0)
         var config = BackgroundSessionsConfig.lookingOnce
         config.macClaudePath = "/opt/claude"
-        config.seenWithin = within
+        (config.seenWithin, config.startTimeout) = (within, startTimeout)
         let runner = CallRunner { call in
             guard call.arguments.contains("agents") else { return Sample.started }
             return looks.withLock { look in
@@ -396,6 +396,11 @@ extension SessionStart {
         #expect(found == (.running, 3))
     }
 
+    @Test func aSlowOpeningLeavesNoTimeToKeepLooking() async {
+        let found = await Self.seen(within: .seconds(60), startTimeout: .zero, [Sample.list(Self.entry(#""state":"working""#))])
+        #expect(found == (.notYet, 1))
+    }
+
     @Test func onlyTheOneSeenRunningIsSaidToHaveOpened() {
         var session = StartedSession(shortID: "7c5dcf5d", name: "b1")
         #expect(session.notOpened(name: "b1", there: "Mac") == nil)
@@ -416,34 +421,45 @@ extension SessionStart {
             .replacing(#""state":"done""#, with: #""state":"\#(state)""#)
     }
 
-    static func wake(_ state: String, after: String..., says: String = "backgrounded · 4c86d518") async throws -> (SessionError?, sent: [[String]]) {
+    static func wake(
+        _ state: String, onScreen: String? = nil, before: CommandResult? = nil, after: String..., says: String = "backgrounded · 4c86d518"
+    ) async throws -> (BackgroundSessions.Woken, sent: [[String]]) {
         let resumed = Mutex(false)
         let (bg, runner) = sessions(.mac) { call in
             if call.arguments.contains("agents") {
-                guard resumed.withLock({ $0 }) else { return Sample.list(asleep(state)) }
+                guard resumed.withLock({ $0 }) else { return before ?? Sample.list(asleep(state)) }
                 return CommandResult(exitCode: 0, stdout: "[" + after.joined(separator: ",") + "]")
             }
             if call.arguments.contains("--resume") { resumed.withLock { $0 = true } }
             return CommandResult(exitCode: 0, stdout: says + "\n")
         }
-        let session = try #require(BackgroundSessions.parseList("[\(asleep(state))]")?.first)
-        let problem = await bg.wake(session)
-        return (problem, runner.recorded.map { Array($0.arguments.dropFirst(6)) }.filter { $0.first != "agents" })
+        let session = try #require(BackgroundSessions.parseList("[\(asleep(onScreen ?? state))]")?.first)
+        let woken = await bg.wake(session)
+        return (woken, runner.recorded.map { Array($0.arguments.dropFirst(6)) }.filter { $0.first != "agents" })
     }
 
     @Test func whoWaitedForThePersonIsWokenWithoutAWord() async throws {
         let asking = try await Self.wake("blocked", after: Sample.winIdle)
-        #expect(asking.0 == nil)
+        #expect(asking.0 == .back)
         #expect(asking.sent == [["--resume", Self.sid, "--bg"]])
         let done = try await Self.wake("done", after: Sample.winIdle)
         #expect(done.sent.first?.count == 4)
+    }
+
+    @Test func theListJustReadDecidesAndNotTheScreen() async throws {
+        let asking = try await Self.wake("blocked", onScreen: "done", after: Sample.winIdle)
+        #expect(asking.sent == [["--resume", Self.sid, "--bg"]])
+        let unread = try await Self.wake("blocked", before: CommandResult(exitCode: 1, stderr: "sem daemon"), after: Sample.winIdle)
+        #expect(unread.sent.isEmpty && unread.0 != .back)
+        let gone = try await Self.wake("blocked", before: Sample.list(), after: Sample.winIdle)
+        #expect(gone.0 == .notBack(.notFound(Self.sid)) && gone.sent.isEmpty)
     }
 
     @Test(arguments: [
         ("done", "ele não ficou de pé depois de retomar"), ("blocked", "ele não ficou de pé depois de retomar"),
         ("failed", "o Claude Code marcou o agente como falha"),
     ]) func comingBackNeedsAProcess(state: String, why: String) async throws {
-        #expect(try await Self.wake("blocked", after: Self.asleep(state)).0 == .failed("O agente não voltou: \(why)."))
+        #expect(try await Self.wake("blocked", after: Self.asleep(state)).0 == .notBack(.failed("O agente não voltou: \(why).")))
     }
 
     @Test func aCopyIsStoppedOnlyWhenTheAgentIsRunning() async throws {
@@ -451,13 +467,15 @@ extension SessionStart {
         let both = try await Self.wake("blocked", after: Sample.winIdle, Self.copy, says: said)
         #expect(both.sent.last == ["stop", "c9f0f45b"])
         let alone = try await Self.wake("blocked", after: Self.asleep("blocked"), Self.copy, says: said)
-        #expect(alone.0 == nil && alone.sent.count == 1)
+        #expect(alone.0 == .copied("c9f0f45b") && alone.sent.count == 1)
+        let fallen = try await Self.wake("blocked", after: Self.asleep("blocked"), Self.copy.replacing(#""pid":47750,"#, with: ""), says: said)
+        #expect(fallen.0 == .notBack(.failed("O agente não voltou: ele não ficou de pé depois de retomar.")))
     }
 
     @Test func anAgentThatRunsMeanwhileIsLeftAlone() async throws {
         let (bg, runner) = sessions(.mac) { _ in Sample.list(Sample.winIdle) }
         let session = try #require(BackgroundSessions.parseList("[\(Self.asleep("blocked"))]")?.first)
-        #expect(await bg.wake(session) == nil)
+        #expect(await bg.wake(session) == .back)
         #expect(runner.recorded.count == 1)
     }
 }

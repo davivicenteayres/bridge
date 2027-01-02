@@ -12,6 +12,7 @@ import {
   agentsLine,
   sessionCount,
   shownHint,
+  resumedNote,
   shownValues,
   shownWords,
   shownTint,
@@ -102,7 +103,7 @@ const seenAs = (one: Partial<AgentLine>): AgentsView => ({
 const waits = (seen: Up): Note => ({
   text: "x",
   problem: false,
-  waits: { shortId: "7c5dcf5d", seen },
+  waits: { shortId: "7c5dcf5d", seen, stays: null },
 });
 
 test("what was said of an agent not yet running goes away when the list shows it running", () => {
@@ -116,6 +117,26 @@ test("what was said of an agent not yet running goes away when the list shows it
   expect(stillTrue(waits("notYet"), nobody)).toBeNull();
   expect(stillTrue(waits("unseen"), nobody)).toEqual(waits("unseen"));
   expect(stillTrue({ text: "x", problem: false }, running)).not.toBeNull();
+});
+
+test("a list that could not be read takes back nothing that was said", () => {
+  const unread: AgentsView = { ...seenAs({}), background: [], problem: "sem daemon" };
+  for (const seen of ["notYet", "failed", "unseen"] as const) {
+    expect(stillTrue(waits(seen), unread)).toEqual(waits(seen));
+  }
+});
+
+test("what is still true of an agent that is now running stays on its own", () => {
+  const said = { shortId: "7c5dcf5d", seen: "notYet", stays: "y" } as const;
+  const note: Note = { ...waits("notYet"), waits: said };
+  const running = seenAs({ shown: "working", runningSinceMs: 5 });
+  expect(stillTrue(note, running)).toEqual({ text: "y", problem: false });
+});
+
+test("resuming says when what came back is a copy", () => {
+  expect(resumedNote(null)).toEqual({ text: "Retomado.", problem: false });
+  expect(resumedNote("abriu uma cópia")).toEqual({ text: "abriu uma cópia", problem: true });
+  expect(resumedNote(3).problem).toBe(true);
 });
 
 test("the card header counts like the Mac: the sessions, then how many are in a terminal", () => {

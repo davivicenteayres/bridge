@@ -797,7 +797,7 @@ export function LiveAgentsTab({
       if (!computer) return;
       const text = sheetTexts.opened(name, computer, note, seen);
       if (seen === "running") announce({ text, problem: false });
-      else announce({ text, problem: seen === "failed", waits: { shortId, seen } });
+      else announce({ text, problem: seen === "failed", waits: { shortId, seen, stays: note } });
     },
     [announce, computer],
   );

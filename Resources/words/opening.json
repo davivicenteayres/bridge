@@ -370,6 +370,10 @@
       "pt": "O agente não voltou: {why}.",
       "en": "The agent didn't come back: {why}."
     },
+    "copyOpened": {
+      "pt": "O Claude Code abriu uma cópia de {agent} ({id}) em vez de o retomar, e o original continua na lista, sem rodar. Continue na cópia e tire o original da lista.",
+      "en": "Claude Code started a copy of {agent} ({id}) instead of resuming it, and the original is still in the list, not running. Continue in the copy and remove the original from the list."
+    },
     "listUnchecked": {
       "pt": "não deu pra conferir na lista ({why})",
       "en": "Bridge couldn't check the list ({why})"

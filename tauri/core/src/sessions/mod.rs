@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use crate::agents::said_on_resuming;
 use crate::claude::{
     CLAUDE_MISSING, ClaudeHost, FOLDER_MISSING, MAX_WINDOWS_COMMAND_LINE, windows_command_line,
 };
@@ -378,6 +379,7 @@ impl Sessions {
         arguments.extend(request.options.iter().cloned());
         arguments.extend(request.prompt.clone());
         let name = request.name.clone();
+        let began = Instant::now();
         let started = self
             .launch(
                 &arguments,
@@ -388,11 +390,14 @@ impl Sessions {
                 },
             )
             .await?;
-        let seen = self.seen(&started.short_id).await;
+        let left = self.config.start_timeout.saturating_sub(began.elapsed());
+        let seen = self
+            .seen(&started.short_id, left.min(self.config.seen_within))
+            .await;
         Ok(StartedSession { seen, ..started })
     }
 
-    async fn seen(&self, short_id: &str) -> Up {
+    async fn seen(&self, short_id: &str, within: Duration) -> Up {
         let began = Instant::now();
         loop {
             let listed = self.list().await;
@@ -409,9 +414,7 @@ impl Sessions {
                 },
                 None => Up::Unseen,
             };
-            if matches!(seen, Up::Running | Up::Failed)
-                || began.elapsed() >= self.config.seen_within
-            {
+            if matches!(seen, Up::Running | Up::Failed) || began.elapsed() >= within {
                 return seen;
             }
             tokio::time::sleep(self.config.came_back_wait).await;
@@ -419,6 +422,15 @@ impl Sessions {
     }
 
     pub async fn resume(&self, request: &SessionResume) -> Result<StartedSession, SessionError> {
+        self.resume_saying(request, &|_| request.message.clone())
+            .await
+    }
+
+    async fn resume_saying(
+        &self,
+        request: &SessionResume,
+        says: &(dyn Fn(Option<&Session>) -> Option<String> + Sync),
+    ) -> Result<StartedSession, SessionError> {
         if !checks::is_valid_session_id(&request.session_id) {
             return Err(SessionError::Invalid(session_errors::invalid_agent(
                 &request.session_id,
@@ -465,7 +477,7 @@ impl Sessions {
             }
             arguments.extend(request.options.iter().cloned());
         }
-        arguments.extend(request.message.clone());
+        arguments.extend(says(known));
         let id = request.session_id.clone();
         let started = self
             .launch(
@@ -482,12 +494,11 @@ impl Sessions {
 
     pub async fn wake(&self, request: &SessionResume) -> Result<Woken, SessionError> {
         match self.resume(request).await {
-            Ok(started) if started.is_copy() && self.is_running(&request.session_id).await => {
-                let problem = self.stop(&started.short_id).await.err();
-                Ok(Woken::AlreadyRunning(Some(CopyStop {
-                    short_id: started.short_id,
-                    problem,
-                })))
+            Ok(started)
+                if started.is_copy()
+                    && self.is_running(&request.session_id).await.unwrap_or(false) =>
+            {
+                Ok(self.without_the_copy(started).await)
             }
             Ok(started) => Ok(Woken::Back(started)),
             Err(SessionError::StillRunning(_)) => Ok(Woken::AlreadyRunning(None)),
@@ -495,12 +506,44 @@ impl Sessions {
         }
     }
 
-    async fn is_running(&self, session_id: &str) -> bool {
-        self.list()
+    pub async fn wake_by_hand(&self, session_id: &str) -> Result<Woken, SessionError> {
+        let request = SessionResume {
+            session_id: session_id.to_owned(),
+            folder: None,
+            message: None,
+            options: Vec::new(),
+            name: None,
+        };
+        match self
+            .resume_saying(&request, &|known| known.and_then(said_on_resuming))
             .await
-            .sessions
+        {
+            Ok(started) if started.is_copy() => match self.is_running(session_id).await {
+                Ok(true) => Ok(self.without_the_copy(started).await),
+                Ok(false) => Ok(Woken::Back(started)),
+                Err(why) => Err(SessionError::NotBack(session_errors::list_unchecked(
+                    &why.to_string(),
+                ))),
+            },
+            Ok(started) => Ok(Woken::Back(started)),
+            Err(SessionError::StillRunning(_)) => Ok(Woken::AlreadyRunning(None)),
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn without_the_copy(&self, copy: StartedSession) -> Woken {
+        let problem = self.stop(&copy.short_id).await.err();
+        Woken::AlreadyRunning(Some(CopyStop {
+            short_id: copy.short_id,
+            problem,
+        }))
+    }
+
+    async fn is_running(&self, session_id: &str) -> Result<bool, SessionError> {
+        let listed = self.listed().await?;
+        Ok(listed
             .iter()
-            .any(|session| session.session_id.as_deref() == Some(session_id) && session.is_alive())
+            .any(|session| session.session_id.as_deref() == Some(session_id) && session.is_alive()))
     }
 
     async fn came_back(

@@ -43,6 +43,12 @@ import Testing
         #expect(model.waking.isEmpty)
     }
 
+    @Test func aCopyIsNotSaidToBeTheAgent() {
+        let said = AppModel.said(of: .copied("c9f0f45b"), "b1", on: .mac)
+        #expect(said.contains("uma cópia de b1 (c9f0f45b)") && said.contains("o original continua na lista"))
+        #expect(!said.contains("voltou a rodar"))
+    }
+
     @Test func whatWasSaidStaysOnlyWhileTheListAgrees() {
         func list(_ sessions: [BackgroundSession], problem: String? = nil) -> BackgroundSessionList {
             BackgroundSessionList(device: .mac, sessions: sessions, problem: problem)
