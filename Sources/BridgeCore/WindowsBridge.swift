@@ -3,8 +3,8 @@ import Foundation
 public struct BridgeConfig: Sendable {
     public var windowsHost = "windows"
     public var road = HomeRoad()
-    public var sshPath: String { road.isOpen ? HomeRoad.ssh : HomeRoad.nowhere }
-    public var scpPath: String { road.isOpen ? HomeRoad.scp : HomeRoad.nowhere }
+    public var sshPath: String { road.isUsable ? HomeRoad.ssh : HomeRoad.nowhere }
+    public var scpPath: String { road.isUsable ? HomeRoad.scp : HomeRoad.nowhere }
     public var connectTimeoutSeconds = 4
     public var beforeKnockingAgain: Duration = .milliseconds(500)
     public var commandTimeout: Duration = .milliseconds(4500)
@@ -18,8 +18,13 @@ public struct BridgeConfig: Sendable {
 
     public var turnWaitMinutes: Int { Int((turnWaitTimeout.seconds / 60).rounded()) }
 
+    private static let home = HomeLookup(host: BridgeConfig().windowsHost) {
+        HomeWindows.wasThere(keys: EloKeyStore().load(), kept: HomeRoad().kept)
+    }
+
     public static func live() -> BridgeConfig {
         var config = BridgeConfig()
+        config.road.leads = Self.home.leads
         config.historyStore = GameHistoryStore()
         config.parkedStore = WindowsParkedJournal(bridge: WindowsBridge(config: config), legacy: ParkedSessionsStore())
         return config
@@ -60,7 +65,7 @@ public struct WindowsBridge: Sendable {
         _ host: String, _ command: String, stdin: Data? = nil, timeout: Duration? = nil,
         onLine: (@Sendable (String) -> Void)? = nil
     ) async -> CommandResult {
-        guard config.road.isOpen else { return config.road.refusal }
+        guard config.road.isUsable else { return config.road.refusal }
         let words = sshArguments(host, command), limit = timeout ?? config.commandTimeout
         let first = await runner.run(config.sshPath, words, stdin: stdin, timeout: limit, onLine: onLine)
         guard Self.neverGotIn(first), !Task.isCancelled else { return first }
@@ -77,8 +82,8 @@ public struct WindowsBridge: Sendable {
         let start = clock.now
         let checkedAt = Date()
 
-        guard config.road.isOpen else {
-            var closed = BridgeStatus(windows: .unreachable, problems: [HomeRoad.closedLine])
+        guard config.road.isUsable else {
+            var closed = BridgeStatus(windows: .unreachable, problems: config.road.isOpen ? [] : [HomeRoad.closedLine])
             closed.checkedAt = checkedAt
             return closed
         }

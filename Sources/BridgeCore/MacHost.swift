@@ -100,25 +100,53 @@ public struct IOKitSleepAssertions: SleepAssertions {
 }
 
 public final class SleepGuard: Sendable {
+    public enum Road: Sendable { case home, others }
+
+    private struct Held {
+        var id: UInt32?
+        var counts: [Road: Int] = [:]
+        var misses = 0
+    }
+
     private let assertions: any SleepAssertions
-    private let held = Mutex<UInt32?>(nil)
+    private let held = Mutex(Held())
 
     public init(assertions: any SleepAssertions = IOKitSleepAssertions()) { self.assertions = assertions }
 
-    public var isHolding: Bool { held.withLock { $0 != nil } }
+    public var isHolding: Bool { held.withLock { $0.id != nil } }
 
-    public func update(migratedAgents count: Int) {
+    public func guests(on road: Road) -> Int { held.withLock { $0.counts[road, default: 0] } }
+
+    public func update(_ road: Road, guests count: Int) {
         held.withLock { held in
-            if count > 0, held == nil {
-                held = assertions.hold(reason: "Bridge: \(count == 1 ? "1 agente veio" : "\(count) agentes vieram") de outro computador")
-            } else if count <= 0, let id = held {
-                assertions.release(id)
-                held = nil
-            }
+            if road == .home { held.misses = 0 }
+            held.counts[road] = count
+            settle(&held)
+        }
+    }
+
+    public func looked(atHome count: Int?) {
+        guard let count else { return }
+        held.withLock { held in
+            held.misses = count < held.counts[.home, default: 0] ? held.misses + 1 : 0
+            guard held.misses != 1 else { return }
+            held.misses = 0
+            held.counts[.home] = count
+            settle(&held)
+        }
+    }
+
+    private func settle(_ held: inout Held) {
+        let count = held.counts.values.reduce(0, +)
+        if count > 0, held.id == nil {
+            held.id = assertions.hold(reason: Words.StaysAwake.reason(count: count))
+        } else if count <= 0, let id = held.id {
+            assertions.release(id)
+            held.id = nil
         }
     }
 
     deinit {
-        if let id = held.withLock({ $0 }) { assertions.release(id) }
+        if let id = held.withLock({ $0.id }) { assertions.release(id) }
     }
 }

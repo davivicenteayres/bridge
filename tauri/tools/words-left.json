@@ -19,7 +19,6 @@
   "Sources/BridgeCore/HostDesk.swift": 1,
   "Sources/BridgeCore/HostRequest.swift": 3,
   "Sources/BridgeCore/InSight.swift": 1,
-  "Sources/BridgeCore/MacHost.swift": 3,
   "Sources/BridgeCore/NativeCrossingOps+Results.swift": 2,
   "Sources/BridgeCore/NativeCrossingOps.swift": 1,
   "Sources/BridgeCore/OldGate.swift": 2,

@@ -809,6 +809,13 @@ pub mod parking {
             }
         }
     }
+    #[must_use]
+    pub fn others_go_on() -> &'static str {
+        match language::now() {
+            Language::Pt => "Os agentes dos seus outros computadores continuam.",
+            Language::En => "The agents on your other computers keep running.",
+        }
+    }
 }
 
 pub mod day_end {

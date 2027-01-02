@@ -11,6 +11,7 @@ import {
   offButton,
   parseDayEnd,
   questionOf,
+  runningLine,
   startDayEnd,
   type DayEnd,
   type DayEndFacts,
@@ -178,6 +179,24 @@ test("a Mac linked only through the account is not said to be silent", () => {
   for (const words of [dayEndDetail(away), confirmMessage(away)]) {
     expect(words).toContain("ligado pela internet");
     expect(words).not.toMatch(/não responde|sem resposta/);
+  }
+});
+
+test("a Windows that never had a Mac pauses everything, and says nothing of a Mac", () => {
+  for (const hasOthers of [false, true]) {
+    const alone: DayEndFacts = { ...macDown, alone: { hasOthers } };
+    const all = [
+      dayEndHeadline(alone),
+      dayEndDetail(alone),
+      offButton(alone),
+      confirmTitle(alone),
+      confirmMessage(alone),
+      runningLine("park", false, true),
+    ];
+    for (const words of all) expect(words).not.toContain("Mac");
+    expect(offButton(alone)).toBe("Desligar tudo");
+    for (const words of [dayEndDetail(alone), confirmMessage(alone)])
+      expect(words.includes("outros computadores continuam")).toBe(hasOthers);
   }
 });
 

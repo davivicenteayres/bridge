@@ -137,8 +137,16 @@ shoot bridge light "bridge-mac-computer-moving-$sha.png" --demo-computer --demo-
 for form in open bring send; do
   shoot bridge light "bridge-mac-computer-$form-$sha.png" --demo-computer --demo-computer-form "$form"
 done
-for word in hub hubOther hubFull hubThree hubFive hubForget hubOne hubAway hubCut hubForgot hubStuck hubStuckAll hubBig hubBox hubNoClaude hubNobody hubOpens hubHomeForget hubHomeOff hubStopped startAgain startAgainAll startAgainServer; do
+for word in hub hubOther hubFull hubThree hubFive hubForget hubOne hubAway hubCut hubForgot hubStuck hubStuckAll hubBig hubBox hubNoClaude hubNobody hubOpens hubHomeForget hubHomeOff hubStopped hubAwake startAgain startAgainAll startAgainServer; do
   shoot bridge dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
+done
+for theme in light dark; do
+  for section in agents bridge; do
+    shoot "$section" "$theme" "bridge-mac-new-$section-$theme-$sha.png" --demo-computer hubNew --demo-narrow
+  done
+done
+for section in agents bridge; do
+  shoot "$section" dark "bridge-mac-new-$section-dark-en-$sha.png" --demo-computer hubNew --demo-narrow --demo-language en
 done
 shoot bridge dark "bridge-mac-computer-orders-$sha.png" --demo-computer hubOrders --demo-narrow
 shoot bridge dark "bridge-mac-computer-hubOne-account-$sha.png" --demo-computer hubOne --demo-narrow --demo-scroll-to account

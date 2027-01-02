@@ -1233,3 +1233,86 @@ pub mod message_checks {
         }
     }
 }
+
+pub mod stays_awake {
+    use crate::language::{self, Language};
+
+    #[must_use]
+    pub fn reason(count: usize) -> String {
+        if count == 1 {
+            match language::now() {
+                Language::Pt => "Bridge: 1 agente veio de outro computador".to_owned(),
+                Language::En => "Bridge: 1 agent came from another computer".to_owned(),
+            }
+        } else {
+            match language::now() {
+                Language::Pt => format!("Bridge: {count} agentes vieram de outro computador"),
+                Language::En => format!("Bridge: {count} agents came from another computer"),
+            }
+        }
+    }
+    #[must_use]
+    pub fn line(count: usize) -> String {
+        if count == 1 {
+            match language::now() {
+                Language::Pt => "Não dorme enquanto 1 agente de fora está aqui.".to_owned(),
+                Language::En => {
+                    "Won't sleep by itself while 1 agent from another computer is here.".to_owned()
+                }
+            }
+        } else {
+            match language::now() {
+                Language::Pt => format!("Não dorme enquanto {count} agentes de fora estão aqui."),
+                Language::En => format!(
+                    "Won't sleep by itself while {count} agents from another computer are here."
+                ),
+            }
+        }
+    }
+    #[must_use]
+    pub fn on_battery(count: usize) -> String {
+        if count == 1 {
+            match language::now() {
+                Language::Pt => {
+                    "Na bateria, pode dormir mesmo com 1 agente de fora aqui.".to_owned()
+                }
+                Language::En => {
+                    "On battery, it can still go to sleep with 1 agent from another computer here."
+                        .to_owned()
+                }
+            }
+        } else {
+            match language::now() {
+                Language::Pt => {
+                    format!("Na bateria, pode dormir mesmo com {count} agentes de fora aqui.")
+                }
+                Language::En => format!(
+                    "On battery, it can still go to sleep with {count} agents from another computer here."
+                ),
+            }
+        }
+    }
+    #[must_use]
+    pub fn mac() -> &'static str {
+        match language::now() {
+            Language::Pt => "Com a Bridge aberta, o Mac não dorme sozinho.",
+            Language::En => "While Bridge is open, your Mac won't sleep by itself.",
+        }
+    }
+    #[must_use]
+    pub fn windows() -> &'static str {
+        match language::now() {
+            Language::Pt => "Na tomada e com a Bridge aberta, o Windows não dorme sozinho.",
+            Language::En => {
+                "While it's plugged in and Bridge is open, Windows won't sleep by itself."
+            }
+        }
+    }
+    #[must_use]
+    pub fn lid() -> &'static str {
+        match language::now() {
+            Language::Pt => "Se você fechar a tampa, ele dorme.",
+            Language::En => "Closing the lid still puts it to sleep.",
+        }
+    }
+}

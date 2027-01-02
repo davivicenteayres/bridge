@@ -18,6 +18,10 @@ name = "fake-claude"
 path = "src/fake_claude.rs"
 
 [[bin]]
+name = "fake-host"
+path = "src/fake_host.rs"
+
+[[bin]]
 name = "keys-from-afar"
 path = "src/keys_from_afar.rs"
 

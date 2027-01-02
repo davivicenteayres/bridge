@@ -231,6 +231,18 @@ public enum ComputerHub {
         return standing == .anotherAccount ? Words.Hub.openProfile : Words.Hub.enter
     }
 
+    public struct AwakeNote: Equatable, Sendable {
+        public let line: String
+        public let details: String
+    }
+
+    public static func awakeNote(guests: Int, on mac: MacHostState?) -> AwakeNote? {
+        guard guests > 0 else { return nil }
+        let sleepsWithTheLid = mac?.lidOpen != nil && mac?.externalDisplay != true
+        let details = [Words.StaysAwake.mac] + (sleepsWithTheLid ? [Words.StaysAwake.lid] : [])
+        return AwakeNote(line: Words.StaysAwake.line(count: guests), details: details.joined(separator: " "))
+    }
+
     public static func pontesLines(
         _ standing: HostStanding, _ reach: HostReach?, among computers: [HostComputer], since: [HostMachine: UInt64] = [:]
     ) -> [String] {
@@ -373,6 +385,7 @@ public struct DemoHub: Sendable {
     public let twin: HostMachine?
     public let isAway: Bool
     public let standing: HostStanding
+    public let guests: Int
     public static let laptop = HostMachine(String(repeating: "06", count: 32))
 
     public init?(word: String, now: Date = .now) {
@@ -380,7 +393,7 @@ public struct DemoHub: Sendable {
             [
                 "hub", "hubOther", "hubFull", "hubThree", "hubFive", "hubForget", "hubOne", "hubAway", "hubCut", "hubForgot", "hubStuck",
                 "hubStuckAll", "hubBig", "hubBox", "hubOrders", "hubNoClaude", "hubNobody", "hubOpens", "hubHomeForget", "hubHomeOff", "hubStopped",
-                "startAgain", "startAgainAll", "startAgainServer",
+                "hubNew", "hubAwake", "startAgain", "startAgainAll", "startAgainServer",
             ]
             .contains(word)
         else { return nil }
@@ -409,6 +422,7 @@ public struct DemoHub: Sendable {
         showsAllStuck = word == "hubStuckAll"
         choosesAnother = ["hubOther", "hubForget", "hubBig", "hubBox", "hubOrders", "hubCut", "hubNoClaude", "hubNobody", "hubStopped"].contains(word)
         standing = word == "hubCut" ? .cut : .fine
+        guests = ["hubAwake", "hubHomeOff"].contains(word) ? 2 : 0
         asksToForget = word == "hubForget" || word == "hubHomeForget"
         isHomeOff = word == "hubHomeOff"
         forgets = word == "hubForgot"
@@ -421,6 +435,10 @@ public struct DemoHub: Sendable {
         twin = same?.machine
         let server = one(2, Words.DemoNames.server, .linux)
         let direct = server.map { [HostEvent.path(HostPath(machine: $0.machine, how: word == "hubBig" ? .internet : .direct))] } ?? []
+        guard word != "hubNew" else {
+            (news, computers, links, account) = ([], [], [], [])
+            return
+        }
         guard word == "hubFull" else {
             news = direct + (same.map { [.path(HostPath(machine: $0.machine, how: .internet))] } ?? [])
             let cloud = word == "hubFive" ? one(8, Words.DemoNames.cloud, .linux) : nil

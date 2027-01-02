@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use bridge_core::awake::{Awake, Power};
 use bridge_core::elo::EloLink;
 use bridge_core::host_keeper::Value;
 use bridge_core::host_keeper::{HostKeeper, Pace, Told, Unasked, beside};
@@ -26,6 +27,67 @@ use bridge_win_sys::open_page;
 #[cfg(not(windows))]
 fn open_page(_: &str) -> std::io::Result<()> {
     Err(std::io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub fn power_here() -> &'static str {
+    use bridge_win_sys::PowerSource;
+    match bridge_win_sys::power_source() {
+        PowerSource::NoBattery => "noBattery",
+        PowerSource::PluggedIn => "pluggedIn",
+        PowerSource::OnBattery => "onBattery",
+    }
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+pub const fn power_here() -> &'static str {
+    "noBattery"
+}
+
+#[derive(Default)]
+struct Plug {
+    #[cfg(windows)]
+    held: Option<bridge_win_sys::StaysAwake>,
+}
+
+#[cfg(windows)]
+impl Power for Plug {
+    fn is_plugged_in(&self) -> bool {
+        bridge_win_sys::power_source() != bridge_win_sys::PowerSource::OnBattery
+    }
+
+    fn hold(&mut self, reason: &str) -> bool {
+        match bridge_win_sys::StaysAwake::new(reason) {
+            Ok(held) => {
+                self.held = Some(held);
+                log::write(Level::Info, Area::App, reason);
+                true
+            }
+            Err(why) => {
+                log::write(Level::Error, Area::App, &format!("PowerSetRequest: {why}"));
+                false
+            }
+        }
+    }
+
+    fn release(&mut self) {
+        self.held = None;
+    }
+}
+
+#[cfg(not(windows))]
+impl Power for Plug {
+    fn is_plugged_in(&self) -> bool {
+        false
+    }
+
+    fn hold(&mut self, _: &str) -> bool {
+        false
+    }
+
+    fn release(&mut self) {}
 }
 
 fn opened(told: Told) -> Told {
@@ -118,11 +180,13 @@ impl Host {
             let open = beside(beside_us.to_owned(), says);
             let hears = Arc::clone(&screen);
             let answers = Arc::clone(&answering);
+            let awake = Awake::new(Plug::default());
             let folder = bridge_folder.join("computers");
             let keeper = HostKeeper::new(folder, Pace::default(), open, accounts, move |told| {
                 if let Told::You(you) = &told {
                     home.we_are(you["machine"].as_str());
                 }
+                awake.hear(&told);
                 if answers.hear(&told) {
                     changed();
                 }

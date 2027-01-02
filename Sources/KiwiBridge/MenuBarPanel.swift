@@ -38,12 +38,15 @@ struct MenuBarPanel: View {
                         .buttonStyle(.glassProminent).tint(Tone.alert)
                     }
                 }
-            } else {
+            } else if !model.isHomeNew {
                 ModeButtons(confirmGame: $confirmGame, compact: true)
             }
 
             ThemeLine()
             if let inSight = host?.inSight { Text(inSight).scaledFont(.callout).fixedSize(horizontal: false, vertical: true) }
+            if let awake = ComputerHub.awakeNote(guests: (host?.guests ?? 0) + model.homeGuests, on: model.macPlace?.state) {
+                AwakeLine(note: awake)
+            }
             if let asked = host?.account?.vouching, !asked.isOver {
                 Button(Words.Waits.title) {
                     openWindow(id: "main")
@@ -78,7 +81,8 @@ struct MenuBarPanel: View {
     }
 
     private var modeTitle: String {
-        switch model.mode {
+        if model.isHomeNew { return Words.FirstJoin.onThisMac(agents: Words.AgentList.agents(count: model.macAgents?.agents.count ?? 0)) }
+        return switch model.mode {
         case .code: Words.MenuBar.working
         case .game: Words.MenuBar.free
         case .offline: Words.MenuBar.away

@@ -81,11 +81,43 @@ struct ParkRunState: Equatable {
     }
 }
 
+enum PausesHere: Equatable {
+    case both, windowsAway, homeClosed, alone(hasOthers: Bool)
+
+    static func of(isAlone: Bool, hasOthers: Bool, isHomeClosed: Bool, isAway: Bool) -> PausesHere {
+        if isHomeClosed { return .homeClosed }
+        if isAlone { return .alone(hasOthers: hasOthers) }
+        return isAway ? .windowsAway : .both
+    }
+
+    var isOnlyMac: Bool { self == .windowsAway || self == .homeClosed }
+    var button: String { isOnlyMac ? Words.Parking.onlyMac : Words.Parking.all }
+    var ask: String { isOnlyMac ? Words.Parking.askOnlyMac : Words.Parking.askAll }
+
+    var line: String? {
+        switch self {
+        case .both: nil
+        case .windowsAway: Words.Parking.onlyMacAway
+        case .homeClosed: Words.Parking.onlyMacKeeps
+        case .alone(let hasOthers): hasOthers ? "\(Words.Parking.how) \(Words.Parking.othersGoOn)" : Words.Parking.how
+        }
+    }
+
+    var whoGoesOn: String? {
+        switch self {
+        case .both, .alone(hasOthers: false): nil
+        case .windowsAway: Words.Parking.windowsAway
+        case .homeClosed: Words.Parking.windowsGoesOn
+        case .alone(hasOthers: true): Words.Parking.othersGoOn
+        }
+    }
+}
+
 struct ShutdownCard: View {
-    var isAway = false
+    var pauses = PausesHere.both
     @Environment(AppModel.self) private var model
     @State private var confirming = false
-    @State private var asksOnlyMac = false
+    @State private var asked = PausesHere.both
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -106,9 +138,9 @@ struct ShutdownCard: View {
                     .tint(Tone.live)
                 }
                 Button {
-                    (asksOnlyMac, confirming) = (isAway, true)
+                    (asked, confirming) = (pauses, true)
                 } label: {
-                    Label(isAway ? Words.Parking.onlyMac : Words.Parking.all, systemImage: "moon.zzz.fill")
+                    Label(pauses.button, systemImage: "moon.zzz.fill")
                 }
                 .buttonStyle(.glassProminent)
                 .tint(Tone.alert)
@@ -127,9 +159,9 @@ struct ShutdownCard: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardGlass(in: .rect(cornerRadius: 20))
-        .confirmationDialog(asksOnlyMac ? Words.Parking.askOnlyMac : Words.Parking.askAll, isPresented: $confirming) {
-            Button(asksOnlyMac ? Words.Parking.onlyMac : Words.Parking.all, role: .destructive) { model.shutdownAll(.wait, onlyMac: asksOnlyMac) }
-            Button(Words.Parking.now, role: .destructive) { model.shutdownAll(.now, onlyMac: asksOnlyMac) }
+        .confirmationDialog(asked.ask, isPresented: $confirming) {
+            Button(asked.button, role: .destructive) { model.shutdownAll(.wait, onlyMac: asked != .both) }
+            Button(Words.Parking.now, role: .destructive) { model.shutdownAll(.now, onlyMac: asked != .both) }
             Button(Words.Buttons.cancel, role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
         } message: {
@@ -140,26 +172,25 @@ struct ShutdownCard: View {
     private var macAgents: [Agent] { model.macAgents?.agents ?? [] }
     private var macCount: Int { macAgents.count }
     private var windowsCount: Int { model.windowsAgents.count }
-    private var running: Int { isAway ? macCount : macCount + windowsCount }
+    private var running: Int { pauses == .both ? macCount + windowsCount : macCount }
     private var canResume: Bool { !model.parked.isEmpty || model.mode == .game }
 
     private var headline: String {
         if !model.parked.isEmpty { return Words.Parking.parkedMac(count: model.parked.count) }
         let count = running == 0 ? Words.Parking.nobody : Words.Parking.running(count: running)
-        return isAway ? Words.Parking.runningOnMac(running: count) : count
+        return pauses.isOnlyMac ? Words.Parking.runningOnMac(running: count) : count
     }
 
     private var detail: String {
-        if model.isHomeClosed { return Words.Parking.onlyMacKeeps }
-        if isAway { return Words.Parking.onlyMacAway }
+        let open = model.macTerminalAgents.count
+        let terminal = open == 0 ? "" : " " + Words.Parking.openStay(count: open)
+        if let line = pauses.line { return pauses.isOnlyMac ? line : line + terminal }
         let windows =
             switch model.mode {
             case .code: "Windows: \(windowsCount)"
             case .game: Words.Parking.windowsFree
             default: Words.Parking.windowsSilent
             }
-        let open = model.macTerminalAgents.count
-        let terminal = open == 0 ? "" : " " + Words.Parking.openStay(count: open)
         return "Mac: \(macCount) · \(windows). \(Words.Parking.how)\(terminal)"
     }
 
@@ -169,10 +200,8 @@ struct ShutdownCard: View {
         }
         var parts: [String] = []
         if macCount > 0 { parts.append(Words.Parking.onMac(agents: names(macAgents))) }
-        if asksOnlyMac {
-            parts.append(model.isHomeClosed ? Words.Parking.windowsGoesOn : Words.Parking.windowsAway)
-        }
-        if windowsCount > 0, !asksOnlyMac { parts.append(Words.Parking.onWindows(agents: names(model.windowsAgents))) }
+        if let goesOn = asked.whoGoesOn { parts.append(goesOn) }
+        if windowsCount > 0, asked == .both { parts.append(Words.Parking.onWindows(agents: names(model.windowsAgents))) }
         parts.append(Words.Parking.inBackground)
         if !model.macTerminalAgents.isEmpty {
             parts.append(Words.Parking.terminals(agents: names(model.macTerminalAgents)))

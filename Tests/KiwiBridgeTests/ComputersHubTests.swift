@@ -117,6 +117,7 @@ struct ComputersHubTests {
         let demo = try #require(DemoHub(word: word))
         let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.folder)/\(HostPhrases.fileName).json")))
         let app = AppModel(demo: true)
+        app.isDemoNew = word == "hubNew"
         await app.refresh()
         let page = ComputersHubDemo(demo, book: FirstOpenViewTests.book, phrases: phrases)
             .padding(.vertical, 24)
@@ -227,6 +228,19 @@ struct ComputersHubTests {
     @Test("o Windows de casa que também está na conta é um só na roda", arguments: ["hubOne", "hubAway", "hubCut", "hubHomeOff"])
     func homeIsAlsoInTheAccount(word: String) async throws {
         for scale in [1, 1.5] { try save(try await shown(word, scale: scale, height: 900), "\(word)-\(scale)") }
+    }
+
+    @Test("um Mac novo convida a juntar outro, nas abas Ponte e Agentes", arguments: [1, 1.5])
+    func aNewMacInvites(scale: Double) async throws {
+        for isDark in [true, false] {
+            let look = isDark ? "escuro" : "claro"
+            try save(try await shown("hubNew", scale: scale, height: 900, isDark: isDark), "hubNew-\(scale)-\(look)")
+            let app = AppModel(demo: true)
+            app.isDemoNew = true
+            await app.refresh()
+            let agents = AgentsView(join: {}).padding(.vertical, 24).environment(app)
+            try save(try await laidOut(agents, scale: scale, height: 600, isDark: isDark), "hubNew-agents-\(scale)-\(look)")
+        }
     }
 
     @Test("a folha de esquecer o Windows de casa cabe, com tudo o que tem a dizer", arguments: [1, 1.5])

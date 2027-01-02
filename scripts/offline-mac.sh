@@ -165,8 +165,9 @@ press click "Sim, pode aceitar sozinha"
 press gone "pode aceitar sozinha"
 took
 
-step="o Windows de casa não responde"
-press says "O Windows não responde."
+step="o convite para juntar outro computador"
+press says "Junte outro computador para abrir agentes nele e mudá-los de um para o outro."
+press gone "O Windows não responde."
 [ "$(knocks ssh)" != 0 ] || fail "a Bridge não procurou o Windows: não prova nada"
 
 step="abrir um agente"

@@ -112,7 +112,7 @@ public struct ProcessEloTransport: EloTransport {
     }
 
     public func connect() async -> (any EloPipe)? {
-        guard road?.isOpen != false else { return nil }
+        guard road?.isUsable != false else { return nil }
         return ProcessEloPipe.start(executable, arguments)
     }
 }

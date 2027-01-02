@@ -452,3 +452,42 @@ export const messageChecks = {
       ? "A mensagem não pode começar com -, / nem !: o Claude Code pode ler como comando."
       : "The message can't start with -, / or !, because Claude Code may read it as a command.",
 };
+
+export const staysAwake = {
+  reason: ({ count }: { count: number }): string =>
+    count === 1
+      ? now() === "pt"
+        ? `Bridge: 1 agente veio de outro computador`
+        : `Bridge: 1 agent came from another computer`
+      : now() === "pt"
+        ? `Bridge: ${count} agentes vieram de outro computador`
+        : `Bridge: ${count} agents came from another computer`,
+  line: ({ count }: { count: number }): string =>
+    count === 1
+      ? now() === "pt"
+        ? `Não dorme enquanto 1 agente de fora está aqui.`
+        : `Won't sleep by itself while 1 agent from another computer is here.`
+      : now() === "pt"
+        ? `Não dorme enquanto ${count} agentes de fora estão aqui.`
+        : `Won't sleep by itself while ${count} agents from another computer are here.`,
+  onBattery: ({ count }: { count: number }): string =>
+    count === 1
+      ? now() === "pt"
+        ? `Na bateria, pode dormir mesmo com 1 agente de fora aqui.`
+        : `On battery, it can still go to sleep with 1 agent from another computer here.`
+      : now() === "pt"
+        ? `Na bateria, pode dormir mesmo com ${count} agentes de fora aqui.`
+        : `On battery, it can still go to sleep with ${count} agents from another computer here.`,
+  mac: (): string =>
+    now() === "pt"
+      ? "Com a Bridge aberta, o Mac não dorme sozinho."
+      : "While Bridge is open, your Mac won't sleep by itself.",
+  windows: (): string =>
+    now() === "pt"
+      ? "Na tomada e com a Bridge aberta, o Windows não dorme sozinho."
+      : "While it's plugged in and Bridge is open, Windows won't sleep by itself.",
+  lid: (): string =>
+    now() === "pt"
+      ? "Se você fechar a tampa, ele dorme."
+      : "Closing the lid still puts it to sleep.",
+};

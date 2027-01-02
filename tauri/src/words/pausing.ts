@@ -300,6 +300,10 @@ export const parking = {
       : now() === "pt"
         ? `${count} agentes abertos num terminal ficaram ligados.`
         : `${count} agents open in a terminal keep running.`,
+  othersGoOn: (): string =>
+    now() === "pt"
+      ? "Os agentes dos seus outros computadores continuam."
+      : "The agents on your other computers keep running.",
 };
 
 export const dayEnd = {
