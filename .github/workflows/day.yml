@@ -25,7 +25,10 @@ jobs:
           FROM_RUN: '53239623014'
         run: |
           gh run download "$FROM_RUN" -R "$GITHUB_REPOSITORY" -p 'tauri-windows-installer-*' -D tauri/target/installer
-          gh run download "$FROM_RUN" -R "$GITHUB_REPOSITORY" -p 'fake-claude-windows-*' -D tauri/target/fake
+          cd tauri
+          cargo clippy --locked -p bridge-prova --bin fake-claude -- -D warnings
+          cargo build --locked -p bridge-prova --bin fake-claude
+          mkdir -p target/fake && cp target/debug/fake-claude.exe target/fake/
       - name: open, work, stop and come back, for hours, and lose nobody
         shell: pwsh
         env:
