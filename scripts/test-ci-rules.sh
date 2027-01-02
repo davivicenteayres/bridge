@@ -335,6 +335,15 @@ grep -lE 'keys-from-afar|keys_from_afar' "$yml" scripts/stage-host.sh scripts/bu
 grep -lE 'open_relay|two-houses' "$yml" scripts/stage-host.sh scripts/build-app.sh scripts/pack-installer.sh tauri/src-tauri/*.json && broken "o relé aberto só existe na prova das duas casas (T17135)"
 grep -q '^compile_error!' tauri/host/examples/open_relay.rs && grep -B1 '^compile_error!' tauri/host/examples/open_relay.rs | grep -qxF '#[cfg(not(debug_assertions))]' || broken "o relé aberto não compila numa versão que se entrega (T17135)"
 awk '/^\[/ { on = ($0 !~ /dev-dependencies/) } on && /^iroh-relay/ { found = 1 } END { exit !found }' tauri/host/Cargo.toml && broken "o servidor do relé só entra nos testes do bridge-host (T17135)"
+for it in core fake-accounts host prova; do
+  grep -qxF "      - tauri/$it/**" .github/workflows/mac-and-linux.yml || broken "a prova do Mac com o Linux corre quando muda o tauri/$it (T21393)"
+done
+for it in mac-and-linux.sh mac-and-linux-inside.sh; do
+  scripts/$it >/dev/null 2>&1
+  [ $? = 2 ] || broken "a $it muda a rede, e recusa correr fora do CI (T21393)"
+done
+grep -nE 'mac-and-linux' "$yml" && broken "a prova do Mac com o Linux fica fora do ci-ok (T21393)"
+grep -qxF '        options: ["", relay, open, direct]' .github/workflows/mac-and-linux.yml || broken "a prova do Mac com o Linux tem três maneiras de cair (T21393)"
 scripts/two-houses.sh >/dev/null 2>&1
 [ $? = 2 ] || broken "a prova das duas casas recusa correr fora do Windows do CI (T17135)"
 [ "$(grep -E '^[[:space:]]*bind ' scripts/two-houses.caddy | tr -s '\t ' ' ')" = " bind 10.88.0.1" ] || broken "o servidor da prova só escuta na rede de mentira (T17135)"
