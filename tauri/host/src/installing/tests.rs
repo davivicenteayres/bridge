@@ -49,6 +49,24 @@ fn installer<'a>(system: &'a Fake, places: &'a Places) -> Installer<'a, Fake> {
 }
 
 #[test]
+fn it_goes_by_name_only_with_its_own_folder_in_the_path() {
+    let program = Path::new("/home/some one/.local/bin/bridge-host");
+    for (paths, goes) in [
+        (Some("/usr/bin:/home/some one/.local/bin"), true),
+        (Some("/home/some one/.local/bin/:/bin"), true),
+        (Some("/usr/bin:/home/some one/.local"), false),
+        (Some(""), false),
+        (None, false),
+    ] {
+        assert_eq!(
+            goes_by_name(program, paths.map(OsStr::new)),
+            goes,
+            "{paths:?}"
+        );
+    }
+}
+
+#[test]
 fn only_a_lower_number_is_older() {
     for (new, here, is) in [
         ("0.366.10", "0.366.9", false),

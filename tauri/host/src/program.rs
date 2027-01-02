@@ -714,7 +714,7 @@ mod terminal {
     use crate::erasing::here::{self, Real};
     use crate::erasing::{Erased, Ground, Stays};
     use crate::free_sudo::has_free_sudo;
-    use crate::installing::{Installer, forgets_the_copy, may_leave, may_set_aside};
+    use crate::installing::{Installer, forgets_the_copy, goes_by_name, may_leave, may_set_aside};
     use crate::keyring::{list_or_new, why_it_never_opens};
     use crate::launch::{Command, Mode, Verdict, is_privileged};
     use crate::login::Provider;
@@ -1092,8 +1092,11 @@ mod terminal {
         match done {
             Done::Installed => {
                 screen.say(linux_install::stays());
-                let program = program.display();
-                screen.say(&linux_install::place(&program.to_string()));
+                let shown = program.display().to_string();
+                screen.say(&linux_install::place(&shown));
+                if !goes_by_name(&program, std::env::var_os("PATH").as_deref()) {
+                    screen.say(&linux_install::not_by_name(&shown));
+                }
                 screen.say(linux_install::to_remove());
             }
             Done::AlreadyThere => screen.say(linux_install::already()),
