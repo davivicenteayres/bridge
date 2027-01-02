@@ -8,6 +8,7 @@ use std::process::{Command, ExitCode, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use bridge_core::agents::{self, Shown};
 use bridge_core::sessions::Sessions;
 use bridge_core::words::opening::paused_agents;
 use bridge_core::{
@@ -25,7 +26,7 @@ const WAKE: &str = "--wake";
 const WAITS: &str = "espera";
 const SECRET: &str = "palavra-guardada-7319";
 const KEY: &str = "sk-ant-api03-so-para-a-prova-nao-existe-0000";
-const LOOKS_AFTER: u8 = 5;
+const LOOKS_AFTER: u8 = 10;
 const LONGEST: Duration = Duration::from_secs(90);
 
 type Answer<T> = Result<T, Box<dyn Error>>;
@@ -369,10 +370,13 @@ fn wake(session: &str, claude: &str) -> Answer<()> {
                     .sessions
                     .iter()
                     .find(|one| one.session_id.as_deref() == Some(session))
-                    .map(bridge_core::agents::shown);
+                    .map(agents::shown);
                 println!("na lista da Bridge, {look} s depois: {now:?}");
+                if now == Some(Shown::Waiting) {
+                    return Ok(());
+                }
             }
-            Ok(())
+            Err("a lista da Bridge não chegou a dizer que ele está à espera".into())
         }
         Err(why) => Err(why.to_string().into()),
     }

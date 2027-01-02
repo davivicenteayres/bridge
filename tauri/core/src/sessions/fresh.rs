@@ -33,6 +33,7 @@ struct Job {
 struct InFlight {
     tasks: u64,
     queued: u64,
+    #[serde(default)]
     drainable_monitors: u64,
 }
 
