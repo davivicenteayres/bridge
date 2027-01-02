@@ -94,6 +94,7 @@ before=$(lives)
 ! grep -q morto <<<"$before" || fail "os agentes imitados já não viviam antes de atualizar: $before"
 echo "$before"
 talked=$(talks)
+[ "$(wc -l <<<"$talked" | tr -d " ")" = 2 ] || fail "deviam estar guardadas duas conversas, e estão: $talked"
 kept=$(files)
 program=$(shasum -a 256 <"$installed/Contents/MacOS/KiwiBridge")
 

@@ -69,9 +69,23 @@ function Test-Says([string]$Words) {
   return @(Get-Words | Where-Object { "$_".Contains($Words) }).Count -gt 0
 }
 
+function Set-Field([string]$Name, [string]$Text) {
+  Wait-Until "o campo '$Name'" {
+    $value = $null
+    $field = Get-Elements | Where-Object {
+      $_.Current.Name -ceq $Name -and $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Edit -and $_.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$value)
+    } | Select-Object -First 1
+    if ($null -eq $field) { return $false }
+    $null = $field.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$value)
+    if ($value.Current.Value -cne $Text) { $value.SetValue($Text) }
+    return $value.Current.Value -ceq $Text
+  }
+}
+
 function Open-Agent([int]$Count) {
   Push-Button "Agente"
   Wait-Until "a folha do novo agente" { Test-Says "Novo agente no Windows" }
+  Set-Field "Mensagem inicial" "conversa $Count"
   Push-Button "Abrir"
   Wait-Until "$Count agente(s)" { @(Get-Agents).Count -eq $Count }
   Wait-Until "a folha fechar" { -not (Test-Says "Novo agente no Windows") }
@@ -104,6 +118,7 @@ try {
   if ($lives.Contains("morto")) { throw "os agentes imitados já não viviam antes de atualizar:`n$lives" }
   Write-Host $lives
   $talks = Get-Talks
+  if (@($talks -split "`n").Count -ne 2) { throw "deviam estar guardadas duas conversas, e estão:`n$talks" }
   $files = Get-Kept
   $programs = (Get-FileHash -LiteralPath (Join-Path $place "bridge.exe")).Hash
 
