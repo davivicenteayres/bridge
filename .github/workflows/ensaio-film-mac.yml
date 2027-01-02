@@ -1,0 +1,35 @@
+name: ensaio filme mac
+on:
+  push:
+    branches: [T21086-ensaio-mac]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: xcode-27
+    timeout-minutes: 50
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: scripts/ci-toolchain.sh
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            tauri/target
+          key: mac-host-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tauri/rust-toolchain.toml', 'tauri/Cargo.lock') }}
+      - working-directory: tauri
+        run: rustup toolchain install && KB_VERSION=$(../scripts/version.sh) cargo build --release --locked -p bridge-host --bin bridge-host
+      - run: scripts/build-app.sh release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: film-app, path: build/app.noindex, retention-days: 3}
+      - run: command -v ffmpeg || brew install ffmpeg
+      - run: bash scripts/zz-film-mac.sh
+        env: {TAKES: "1 2 3"}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: {name: film-mac, path: film, retention-days: 3}
