@@ -1,0 +1,28 @@
+name: ensaio-confia
+on:
+  push:
+    branches: [ensaio-confia]
+permissions:
+  contents: read
+jobs:
+  confia:
+    runs-on: macos-26
+    timeout-minutes: 6
+    steps:
+      - run: |
+          cd "$RUNNER_TEMP"
+          made() {
+            openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 -subj "/CN=Prova $1" -keyout $1.key -out $1.crt -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign 2>/dev/null
+            openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=bridge.internal" -keyout $1-leaf.key -out $1.csr 2>/dev/null
+            printf 'subjectAltName=DNS:bridge.internal\nextendedKeyUsage=serverAuth\n' >ext
+            openssl x509 -req -in $1.csr -CA $1.crt -CAkey $1.key -CAcreateserial -days 30 -extfile ext -out $1-leaf.crt 2>/dev/null
+          }
+          works() { security verify-cert -c $1-leaf.crt -p ssl -s bridge.internal 2>&1 | tail -1; }
+          within() { perl -e 'alarm 40; exec @ARGV' "$@"; echo "   saiu com $?"; }
+          set +e
+          for it in a b c; do made $it; echo "antes $it: $(works $it)"; done
+          echo "== a: só add-trusted-cert"; within sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain a.crt; works a
+          echo "== b: licença para o admin, e add"; within sudo security authorizationdb write com.apple.trust-settings.admin allow; within sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain b.crt; works b
+          echo "== c: do usuário, com a licença do usuário"; within sudo security authorizationdb write com.apple.trust-settings.user allow; security add-certificates c.crt; within security add-trusted-cert -r trustRoot c.crt; works c
+          security authorizationdb read com.apple.trust-settings.admin 2>&1 | head -30
+          id; sw_vers -productVersion
