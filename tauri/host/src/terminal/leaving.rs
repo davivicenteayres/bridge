@@ -1,4 +1,3 @@
-use std::future::Future;
 use std::process::exit;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -71,11 +70,9 @@ impl Leaving {
     }
 }
 
-fn came(signal: &mut Signal, kind: SignalKind) -> impl Future<Output = SignalKind> {
-    async move {
-        signal.recv().await;
-        kind
-    }
+async fn came(signal: &mut Signal, kind: SignalKind) -> SignalKind {
+    signal.recv().await;
+    kind
 }
 
 #[cfg(test)]

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::{Mutex, mpsc};
-use tokio::time::sleep;
+use tokio::time::{Instant, sleep};
 
 use crate::account::{Done, Why};
 use crate::claude_path::Search;
@@ -26,6 +26,7 @@ const TRIES: usize = 20;
 const TRIES_EVERY: Duration = Duration::from_millis(100);
 const DIGITS: usize = 6;
 const ASKS_AGAIN: usize = 5;
+const LEAVES_WITHIN: Duration = Duration::from_millis(if cfg!(test) { 300 } else { 5000 });
 
 pub trait Screen {
     fn say(&self, line: &str);
@@ -319,15 +320,25 @@ async fn talk(
 ) -> Option<Done> {
     let mut asks = false;
     let mut is_leaving = false;
+    let mut has_accepted = false;
+    let mut waited_enough = pin!(sleep(Duration::ZERO));
     let mut leaves = pin!(screen.leaves());
     loop {
         let what = tokio::select! {
             what = told.recv() => what?,
             () = &mut leaves, if !is_leaving => {
                 (asks, is_leaving) = (false, true);
+                waited_enough.as_mut().reset(Instant::now() + LEAVES_WITHIN);
                 screen.say("");
                 speaks.say(&Says::GivesUp).await;
                 continue;
+            }
+            () = &mut waited_enough, if is_leaving => {
+                return Some(if has_accepted {
+                    Done::NotDone(Why::Incomplete)
+                } else {
+                    Done::GivenUp
+                });
             }
             number = number(screen), if asks => {
                 asks = false;
@@ -362,8 +373,14 @@ async fn talk(
                 screen.say(linux_account::type_only_yours());
                 asks = !is_leaving;
             }
-            Tells::WaitsForTheirYes => screen.say(linux_account::waits_for_their_yes()),
-            Tells::WaitsForAVouch => screen.say(linux_account::waits_for_a_vouch()),
+            Tells::WaitsForTheirYes => {
+                has_accepted = true;
+                screen.say(linux_account::waits_for_their_yes());
+            }
+            Tells::WaitsForAVouch => {
+                has_accepted = false;
+                screen.say(linux_account::waits_for_a_vouch());
+            }
             Tells::Ended(done) => return Some(done),
             Tells::Open { .. }
             | Tells::Busy

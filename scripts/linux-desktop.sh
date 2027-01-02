@@ -29,7 +29,7 @@ trap finish EXIT
 echo "== a tela: um GNOME verdadeiro, com uma pessoa nova e sem sudo"
 sudo apt-get update -q >/dev/null
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -qy --no-install-recommends gdm3 gnome-session ubuntu-session gnome-shell gnome-terminal gnome-keyring libpam-gnome-keyring policykit-1-gnome \
-  xserver-xorg-core xserver-xorg-video-dummy xserver-xorg-input-libinput dbus-user-session libpam-systemd at-spi2-core gir1.2-atspi-2.0 python3-gi xdotool x11-utils imagemagick locales >/dev/null 2>&1 || fail "o GNOME não se instalou"
+  xserver-xorg-core xserver-xorg-video-dummy xserver-xorg-input-libinput dbus-user-session libpam-systemd at-spi2-core gir1.2-atspi-2.0 python3-gi xdotool x11-utils x11-xkb-utils dconf-cli imagemagick locales >/dev/null 2>&1 || fail "o GNOME não se instalou"
 sudo apt-get purge -qy byobu >/dev/null 2>&1 || fail "o Byobu da máquina do GitHub não saiu"
 sudo locale-gen pt_BR.UTF-8 >/dev/null
 echo 'LANG=pt_BR.UTF-8' | sudo tee /etc/default/locale >/dev/null
@@ -42,6 +42,10 @@ sudo cp "$here/linux-desktop-screen.conf" /etc/X11/xorg.conf.d/10-dummy.conf
 echo yes | sudo tee "$home/.config/gnome-initial-setup-done" >/dev/null
 sudo cp "$bin/bridge-host-linux-x86_64.tar.gz" "$home/Downloads/"
 sudo chown -R "$who:" "$home"
+sudo mkdir -p /etc/dconf/profile /etc/dconf/db/local.d
+printf 'user-db:user\nsystem-db:local\n' | sudo tee /etc/dconf/profile/user >/dev/null
+printf "[org/gnome/desktop/input-sources]\nsources=[('xkb', 'us')]\n" | sudo tee /etc/dconf/db/local.d/00-keyboard >/dev/null
+sudo dconf update
 printf '[daemon]\nWaylandEnable=false\nAutomaticLoginEnable=true\nAutomaticLogin=%s\nDefaultSession=ubuntu-xorg.desktop\n' "$who" | sudo tee /etc/gdm3/custom.conf >/dev/null
 if sudo -l -U "$who" | grep -q 'may run'; then fail "a pessoa da prova tem sudo"; fi
 
@@ -60,6 +64,8 @@ enters() {
   as gsettings set org.gnome.desktop.interface toolkit-accessibility true
   as gsettings set org.gnome.desktop.session idle-delay 0
   as gsettings set org.gnome.desktop.input-sources sources "[('xkb', 'us')]"
+  as setxkbmap us
+  echo "linux-desktop: teclado $(as setxkbmap -query | xargs), $(as gsettings get org.gnome.desktop.input-sources sources)"
   as xdotool key Escape
   sleep 2
 }
@@ -91,6 +97,23 @@ for it in under(Atspi.get_desktop(0)):
     if it.get_role() == Atspi.Role.TERMINAL:
         print(Atspi.Text.get_text(it, 0, Atspi.Text.get_character_count(it)))
 P
+reads() { as python3 - <"$work/reads.py"; }
+writes() {
+  local wanted seen
+  wanted=$(tr -d '[:space:]' <<<"$1")
+  for _ in 1 2 3; do
+    as xdotool type --delay 30 -- "$1"
+    for _ in {1..10}; do
+      seen=$(reads | tr -d '[:space:]')
+      [[ $seen != *"$wanted" ]] || return 0
+      sleep 0.2
+    done
+    echo "saiu outra coisa no lugar de '$1', a pessoa apaga e escreve de novo" >&2
+    as xdotool key ctrl+u
+    sleep 0.3
+  done
+  return 1
+}
 picture() { as import -window root png:- >"$shots/linux-$1.png"; }
 service() {
   local all
@@ -110,11 +133,11 @@ does() {
     terminal) opens_the_terminal || { picture no-terminal; echo "FAILED o Terminal não abriu, à frente está $(front)"; } ;;
     types)
       is_the_terminal || { picture not-in-front; echo "FAILED à frente está $(front)"; return 0; }
-      as xdotool type --delay 30 -- "$rest"
+      writes "$rest" || { picture not-typed; echo "FAILED três vezes saiu outra coisa: $(reads | tail -n 4)"; return 0; }
       as xdotool key Return
       ;;
     gives-up) as xdotool key ctrl+c ;;
-    reads) as python3 - <"$work/reads.py" ;;
+    reads) reads ;;
     picture) picture "$rest" ;;
     agent) sudo -u "$who" env HOME="$home" "$home/.local/bin/claude" agents --json --all | jq -r --arg name "$rest" '.[] | select(.name == $name) | .sessionId' ;;
     service) service ;;

@@ -59,11 +59,19 @@ impl Screen for Paper {
 
 const BOTH: [Provider; 2] = [Provider::GitHub, Provider::Google];
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum After {
+    Meeting,
+    Typed,
+    LeavingAnyway,
+    Nothing,
+}
+
 struct Fake {
     joins: RefCell<VecDeque<Done>>,
     logins: RefCell<Vec<Provider>>,
     typed: RefCell<Vec<String>>,
-    waits: bool,
+    ends: After,
     over: Result<bool, Why>,
     asks: Vec<Asks>,
 }
@@ -96,8 +104,11 @@ impl People for Fake {
                 entered_by_code: false,
             },
         });
-        if !self.waits {
+        if self.ends == After::Meeting {
             return done;
+        }
+        if self.ends != After::Typed {
+            (asked.news)(News::WaitsForTheirYes);
         }
         let gone = async {
             while !is_given_up() {
@@ -109,7 +120,11 @@ impl People for Fake {
                 self.typed.borrow_mut().push(number);
                 done
             }
-            () = gone => Done::GivenUp,
+            () = gone => match self.ends {
+                After::Nothing => pending().await,
+                After::LeavingAnyway => done,
+                _ => Done::GivenUp,
+            },
         }
     }
 
@@ -133,7 +148,7 @@ impl People for Fake {
     }
 }
 
-async fn joining(joins: &[Done], types: &[&'static str], waits: bool) -> (Ended, Paper, Fake) {
+async fn joining(joins: &[Done], types: &[&'static str], ends: After) -> (Ended, Paper, Fake) {
     let folder = Folder::new();
     fs::create_dir(&folder.0).unwrap();
     fs::set_permissions(&folder.0, fs::Permissions::from_mode(0o700)).unwrap();
@@ -143,7 +158,7 @@ async fn joining(joins: &[Done], types: &[&'static str], waits: bool) -> (Ended,
         joins: RefCell::new(joins.iter().cloned().collect()),
         logins: RefCell::default(),
         typed: RefCell::default(),
-        waits,
+        ends,
         over: Err(Why::Failed),
         asks: Vec::new(),
     };
@@ -167,7 +182,7 @@ fn joined() -> Done {
 async fn one_command_enters_the_account_and_joins() {
     let joins = [Done::NotDone(Why::NotInAnAccount), joined()];
     let types = ["3", "github", "04291", "11 22 33"];
-    let (ended, paper, people) = joining(&joins, &types, true).await;
+    let (ended, paper, people) = joining(&joins, &types, After::Typed).await;
     assert_eq!(ended, Ended::Joined);
     assert_eq!(*people.logins.borrow(), [Provider::GitHub]);
     assert_eq!(*people.typed.borrow(), ["112233"]);
@@ -186,7 +201,7 @@ async fn one_command_enters_the_account_and_joins() {
 #[tokio::test]
 async fn it_asks_for_the_account_once_and_then_says_why_not() {
     let out = Done::NotDone(Why::NotInAnAccount);
-    let (ended, _, people) = joining(&[out.clone(), out], &["1"], true).await;
+    let (ended, _, people) = joining(&[out.clone(), out], &["1"], After::Typed).await;
     assert_eq!(ended, Ended::Not);
     assert_eq!(people.logins.borrow().len(), 1);
 }
@@ -213,7 +228,7 @@ async fn it_only_asks_which_login_when_the_server_has_both() {
 
 #[tokio::test]
 async fn a_closed_input_gives_up_and_joins_nothing() {
-    let (ended, paper, people) = joining(&[joined()], &[], true).await;
+    let (ended, paper, people) = joining(&[joined()], &[], After::Typed).await;
     assert_eq!(ended, Ended::Not);
     assert!(people.typed.borrow().is_empty());
     assert_eq!(paper.said.borrow().last().unwrap(), "Desistiu. Nada mudou.");
@@ -221,16 +236,33 @@ async fn a_closed_input_gives_up_and_joins_nothing() {
 
 #[tokio::test]
 async fn whoever_leaves_halfway_gives_up_and_the_other_is_told() {
-    let (ended, paper, people) = joining(&[joined()], &["leaves"], true).await;
+    let (ended, paper, people) = joining(&[joined()], &["leaves"], After::Typed).await;
     assert_eq!(ended, Ended::Not);
     assert!(people.typed.borrow().is_empty());
     assert_eq!(paper.said.borrow().last().unwrap(), "Desistiu. Nada mudou.");
 }
 
 #[tokio::test]
+async fn whoever_leaves_with_no_answer_is_not_held_and_hears_it_may_be_halfway() {
+    let (ended, paper, _) = joining(&[joined()], &["leaves"], After::Nothing).await;
+    assert_eq!(ended, Ended::Not);
+    assert_eq!(*paper.said.borrow().last().unwrap(), said(Why::Incomplete));
+}
+
+#[tokio::test]
+async fn whoever_leaves_when_it_was_already_done_hears_that_they_are_joined() {
+    let (ended, paper, _) = joining(&[joined()], &["leaves"], After::LeavingAnyway).await;
+    assert_eq!(ended, Ended::Joined);
+    assert_eq!(
+        *paper.said.borrow().last().unwrap(),
+        linux_account::joined()
+    );
+}
+
+#[tokio::test]
 async fn the_end_is_said_even_with_the_person_still_to_type() {
     let wrong = Done::NotDone(Why::OtherStopped);
-    let (ended, paper, _) = joining(&[wrong], &["never"], false).await;
+    let (ended, paper, _) = joining(&[wrong], &["never"], After::Meeting).await;
     assert_eq!(ended, Ended::Not);
     let last = paper.said.borrow().last().unwrap().clone();
     assert_eq!(last, said(Why::OtherStopped));
@@ -280,7 +312,7 @@ async fn starting_over_says_what_is_left_to_do() {
             joins: RefCell::default(),
             logins: RefCell::default(),
             typed: RefCell::default(),
-            waits: false,
+            ends: After::Meeting,
             over,
             asks: Vec::new(),
         };
@@ -330,7 +362,7 @@ async fn whoever_is_halfway_is_named_and_only_a_yes_to_everyone_shown_starts_ove
             joins: RefCell::default(),
             logins: RefCell::default(),
             typed: RefCell::default(),
-            waits: false,
+            ends: After::Meeting,
             over: Ok(true),
             asks: vec![asks("docs"), asks("loja")],
         };
