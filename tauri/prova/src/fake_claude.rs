@@ -395,6 +395,8 @@ impl Fake {
             return refuse(format!("No conversation found with session ID: {session}"));
         }
         agent.pid = Some(process_of(&agent.id)?);
+        "working".clone_into(&mut agent.state);
+        "idle".clone_into(&mut agent.status);
         self.first(agent, asked.text)
     }
 

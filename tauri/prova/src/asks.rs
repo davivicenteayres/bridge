@@ -561,6 +561,50 @@ impl Proof {
         Ok((got, about))
     }
 
+    fn wakes_up(&self) -> Answer<bool> {
+        let name = "retomar";
+        let case = cases().into_iter().next().ok_or("sem casos")?;
+        let place = self.prepare(&case, name)?;
+        held(&self.shared).calls.insert(name.to_owned(), Vec::new());
+        let mut opens = self.claude(&place);
+        opens.args(["--bg", "--name", name]);
+        opens.args(self.options(false)?);
+        opens.arg("Faz a prova retomar.").output()?;
+        let opened = self.until(name, &place, |one| one["pid"].is_u64())?;
+        let (Some(id), Some(session)) = (opened["id"].as_str(), opened["sessionId"].as_str())
+        else {
+            return Err(format!("retomar: o agente não abriu: {opened}").into());
+        };
+        self.claude(&place).args(["stop", id]).output()?;
+        let stopped = self.until(name, &place, |one| one["state"] == "stopped")?;
+        self.claude(&place)
+            .args(["--resume", session, "--bg"])
+            .output()?;
+        let woken = self.until(name, &place, |one| one["pid"].is_u64())?;
+        for word in ["stop", "rm"] {
+            self.claude(&place).args([word, id]).output()?;
+        }
+        let is_right = stopped["state"] == "stopped"
+            && stopped["pid"].is_null()
+            && woken["state"] == "working"
+            && woken["status"] == "idle"
+            && woken["pid"].is_u64();
+        let word = if is_right { "  ok " } else { "FALHA" };
+        println!("{word} parado e retomado sem mensagem: {stopped} e depois {woken}");
+        Ok(is_right)
+    }
+
+    fn until(&self, name: &str, place: &Path, is_so: fn(&Value) -> bool) -> Answer<Value> {
+        let until = Instant::now() + Duration::from_secs(30);
+        loop {
+            let one = self.listed(name, place)?;
+            if is_so(&one) || Instant::now() > until {
+                return Ok(one);
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    }
+
     fn all(&self) -> Answer<usize> {
         let mut wrong = 0;
         for (at, case) in cases().iter().enumerate() {
@@ -591,6 +635,9 @@ impl Proof {
                     println!("FALHA {why}");
                 }
             }
+        }
+        if !self.wakes_up()? {
+            wrong += 1;
         }
         println!("ferramentas: {}", held(&self.shared).tools.join(", "));
         Ok(wrong)
