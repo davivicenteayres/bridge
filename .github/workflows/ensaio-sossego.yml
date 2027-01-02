@@ -1,0 +1,35 @@
+name: ensaio-sossego
+on:
+  push:
+    branches: [ensaio-sossego-5]
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: 0
+jobs:
+  asks:
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [macos-26, windows-latest]
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cd tauri && rustup toolchain install && cargo build --locked -p bridge-prova --bin kb-asks
+      - timeout-minutes: 18
+        run: |
+          claude=$(scripts/get-claude.sh "$RUNNER_TEMP/claude")
+          for _ in 1 2 3; do tauri/target/debug/kb-asks --claude "$claude"; done
+      - name: a repeticao forcada
+        timeout-minutes: 8
+        run: |
+          perl -0pi -e 's/let mut ran = self\.run\(case, &name\);/let mut ran = if at < 2 { Ok((Got::Nothing, String::new())) } else { self.run(case, &name) };/' tauri/prova/src/asks.rs
+          ! git diff --quiet tauri
+          (cd tauri && cargo build --locked -p bridge-prova --bin kb-asks)
+          tauri/target/debug/kb-asks --claude "$(scripts/get-claude.sh "$RUNNER_TEMP/claude")"
