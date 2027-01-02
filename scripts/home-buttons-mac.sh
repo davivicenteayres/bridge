@@ -240,7 +240,7 @@ clicks() {
   step="trocar a pasta padrão deste Mac"
   mkdir "$here/outra"
   press click "Ajustes"
-  press click "Trocar…" "Pasta padrão dos agentes"
+  press below "Trocar…" "Pasta padrão dos agentes"
   press folder "Usar" "$here/outra"
   press says "Usar ~/kb-code/outra como pasta padrão?"
   press click "Confiar e usar"
@@ -253,7 +253,7 @@ clicks() {
   press gone "Abre em segundo plano, sem janela."
   opened=$(newest on_mac)
   [ "$(where_is on_mac "$opened")" = "$here/outra" ] || fail "devia ter aberto em $here/outra, e abriu em $(where_is on_mac "$opened")"
-  press click "Parar o agente $opened" "Mac"
+  press below "Parar o agente $opened" "Mac"
   press click "Parar"
   until_true gone_from on_mac "$(session_of on_mac "$opened")" || fail "o agente novo não parou"
 
