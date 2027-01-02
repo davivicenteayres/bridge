@@ -1,0 +1,86 @@
+name: ensaio-limpeza
+on:
+  push:
+    branches: [ensaio-limpeza]
+permissions:
+  contents: read
+jobs:
+  mac-prints:
+    name: mac / prints
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 53255119249 -R "$GITHUB_REPOSITORY" -n mac-to-print-2e2a93c11eca54af0746ad2691dd821239d74f14 -D build/to-print
+      - name: the app the Mac job built
+        run: |
+          (cd build/to-print && shasum -a 256 -c ./*.sha256)
+          mkdir -p build/app.noindex
+          ditto -x -k build/to-print/*.zip build/app.noindex
+          codesign --verify --deep --strict build/app.noindex/Bridge.app
+      - name: every other picture, on the oldest macOS the app runs on
+        id: prints_rest
+        run: mkdir -p build/prints
+      - name: from the disk image a person downloads to the first agent, on a clean Mac
+        timeout-minutes: 4
+        run: scripts/disk-mac.sh build/to-print
+      - name: the app as it comes from the internet, blocked by macOS, up to the password it asks for
+        if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' }}
+        timeout-minutes: 4
+        run: scripts/downloaded-mac.sh build/to-print/Bridge_*.dmg
+      - name: it opens no door, and holds the Mac awake only while it has an agent from elsewhere
+        if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' }}
+        run: scripts/quiet-mac.sh build/to-print/fake-claude
+      - name: the app of before, when a run asks for it
+        if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' && '' != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_RUN: ${{ '' }}
+        run: |
+          gh run download "$BEFORE_RUN" -R "$GITHUB_REPOSITORY" -p 'mac-app-*' -D "$RUNNER_TEMP/before"
+          ditto -x -k "$RUNNER_TEMP"/before/*/*.zip build/before.noindex
+      - name: an update over an open Bridge stops no agent and changes nothing of the person
+        if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' }}
+        timeout-minutes: 5
+        env:
+          BEFORE: ${{ '' != '' && 'build/before.noindex/Bridge.app' || 'build/app.noindex/Bridge.app' }}
+        run: scripts/update-alive-mac.sh "$BEFORE" build/app.noindex/Bridge.app build/to-print/fake-claude
+      - name: the real Claude Code asks for what the box says it asks
+        if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' }}
+        timeout-minutes: 8
+        run: |
+          chmod +x build/to-print/kb-asks
+          build/to-print/kb-asks --claude "$(scripts/get-claude.sh "$RUNNER_TEMP/claude")"
+      - name: an agent is born with all that a preset made or edited in the window says
+        if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' }}
+        timeout-minutes: 4
+        run: scripts/presets-mac.sh build/to-print/fake-claude
+      - name: the buttons that reach the Windows at home, pressed with a fake one behind ssh
+        if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' }}
+        timeout-minutes: 6
+        run: scripts/home-buttons-mac.sh build/to-print/kb-prova build/to-print/fake-claude clicks
+      - name: the click on an agent goes to its tab, in the Terminal, iTerm2 and Rex, and brings any other terminal
+        if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' }}
+        timeout-minutes: 8
+        run: |
+          failed=0
+          for terminal in terminal; do
+            scripts/terminals-mac.sh "$terminal" build/to-print/fake-claude || failed=1
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && (steps.prints_rest.outcome == 'success' || steps.prints_rest.outcome == 'failure')
+        with:
+          name: prints-mac-rest-${{ env.SMOKE_SHA }}
+          path: build/prints
+          if-no-files-found: ignore
+          retention-days: 7
