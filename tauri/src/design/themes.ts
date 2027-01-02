@@ -44,6 +44,7 @@ export const measuredTokens = [
 ] as const;
 
 export const pillTint = 0.15;
+export const pillTextLeast = 4.5;
 
 const inkStep = 0.05;
 
@@ -173,7 +174,7 @@ export function pillText(theme: ColorTheme, state: (typeof pillStates)[number]):
   const pill = mixed(color, rgbOf(theme.colors["bg-2"] ?? "#000000"), pillTint);
   for (let step = 0; step <= 1 / inkStep; step += 1) {
     const text = mixed(ink, color, step * inkStep);
-    if (ratioOf(text, pill) >= 3) return hexOf(text);
+    if (ratioOf(text, pill) >= pillTextLeast) return hexOf(text);
   }
   return null;
 }
@@ -209,7 +210,8 @@ export function contrastProblems(theme: ColorTheme): string[] {
   need("ink-2 sobre bg-2", contrast(color("ink-2"), color("bg-2")), 4.5);
   need("ink-3 sobre bg-2", contrast(color("ink-3"), color("bg-2")), 3);
   for (const state of pillStates) {
-    if (pillText(theme, state) === null) problems.push(`selo ${state}: nem o ink chega a 3,00:1`);
+    if (pillText(theme, state) === null)
+      problems.push(`selo ${state}: nem o ink chega a ${shown(pillTextLeast)}`);
   }
   const accent = color("accent");
   need(`${onAccent(accent)} sobre accent`, contrast(onAccent(accent), accent), 4.5);
@@ -302,11 +304,15 @@ export function stateProblems(theme: ColorTheme): string[] {
   if (numbers.stateOnCard < 3) {
     problems.push(`cor de estado sobre o cartão: ${shown(numbers.stateOnCard)}, abaixo de 3,00:1`);
   }
-  if (numbers.textOnCard < 3) {
-    problems.push(`texto de selo sobre o cartão: ${shown(numbers.textOnCard)}, abaixo de 3,00:1`);
+  if (numbers.textOnCard < pillTextLeast) {
+    problems.push(
+      `texto de selo sobre o cartão: ${shown(numbers.textOnCard)}, abaixo de ${shown(pillTextLeast)}`,
+    );
   }
-  if (numbers.textOnPill < 3) {
-    problems.push(`texto de selo sobre o selo: ${shown(numbers.textOnPill)}, abaixo de 3,00:1`);
+  if (numbers.textOnPill < pillTextLeast) {
+    problems.push(
+      `texto de selo sobre o selo: ${shown(numbers.textOnPill)}, abaixo de ${shown(pillTextLeast)}`,
+    );
   }
   if (numbers.onAccent < 4.5) {
     problems.push(`texto sobre o destaque: ${shown(numbers.onAccent)}, abaixo de 4,50:1`);

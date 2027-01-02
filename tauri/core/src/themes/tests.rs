@@ -80,7 +80,7 @@ fn a_theme_carries_its_side_its_colors_and_what_follows_from_them() {
         light
             .and_then(|t| t.derived.get("live-text"))
             .map(String::as_str),
-        Some("#1f9352")
+        Some("#1d7344")
     );
     assert_eq!(
         light

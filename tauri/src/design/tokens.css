@@ -65,9 +65,9 @@
   --role-releaser: light-dark(#0f8a78, #38d9a9);
   --role-none: light-dark(#6b7280, #a6adbb);
 
-  --green-text: var(--green);
+  --green-text: light-dark(#17692c, #30d158);
   --orange-text: light-dark(#9a3f00, #ff9f0a);
-  --red-text: var(--red);
+  --red-text: light-dark(#b3261e, #ff8585);
 
   --ink: CanvasText;
   --canvas: Canvas;
