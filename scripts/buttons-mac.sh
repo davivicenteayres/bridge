@@ -258,4 +258,7 @@ left=$(find "$data" -maxdepth 1 -name 'KiwiBridge*')
 left=$(settings_left "$bundle")
 [ -z "$left" ] || fail "ajustes do app que ficaram: $left"
 [ -f "$talk" ] || fail "apagar os dados da Bridge levou a conversa"
+[ "$(awake)" = 2 ] || fail "apagar os dados da Bridge mexeu nos agentes: $(agents)"
+for id in $(field id); do "$claude" rm "$id" >/dev/null; done
+[ "$(count)" = 0 ] || fail "a prova deixou agentes: $(agents)"
 echo "buttons-mac: na app que vai para as pessoas, os botões de agentes, presets, Ajustes, Desligar tudo e Retomar fazem o que dizem, cancelar não muda nada, e apagar os dados não deixa nenhum."
