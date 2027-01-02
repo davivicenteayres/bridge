@@ -4,70 +4,35 @@ on:
     branches: [ensaio-lista]
 permissions:
   contents: read
+  actions: read
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 15
     defaults:
       run:
         shell: bash
-        working-directory: tauri
-    timeout-minutes: 50
-    permissions:
-      contents: read
-      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.4
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            tauri/target
-          key: tauri-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tauri/rust-toolchain.toml', 'tauri/Cargo.lock') }}
-      - name: toolchain
+      - env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          rustup toolchain install
-          rustc --version
-          cargo clippy --version
-          cargo fmt --version
-          bun --version
-      - name: packages
-        run: bun install --frozen-lockfile
-      - name: the version of this commit
-        run: echo "KB_VERSION=$(../scripts/version.sh)" >>"$GITHUB_ENV"
-      - name: the tunnel program, beside the app in the installer
-        run: ../scripts/stage-host.sh
-      - name: no installer of another version stays from the cache
-        run: rm -rf target/release/bundle/nsis
-      - name: build the app
-        run: bun run tauri build --bundles nsis --config src-tauri/installer.conf.json --config "{\"version\":\"$KB_VERSION\"}"
-      - run: |
-          cargo build --locked -p bridge-prova --bin kb-asks --bin fake-claude
-          mkdir -p target/installer && cp target/release/bundle/nsis/*-setup.exe target/installer/
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: montado
-          path: |
-            tauri/target/installer
-            tauri/target/debug/kb-asks.exe
-            tauri/target/debug/fake-claude.exe
-          retention-days: 2
-      - working-directory: .
-        if: ${{ !cancelled() }}
-        timeout-minutes: 8
+          gh run download 53259774195 -R "$GITHUB_REPOSITORY" -n montado -D montado
+          find montado -type f
+          mkdir -p tauri/target/installer
+          cp "$(find montado -name '*-setup.exe' | sort -V | tail -1)" tauri/target/installer/
+          cp "$(find montado -name kb-asks.exe)" kb-asks.exe
+          ls tauri/target/installer
+      - timeout-minutes: 8
         run: |
           claude=$(scripts/get-claude.sh "$RUNNER_TEMP/claude")
-          pwsh -File scripts/real-list-windows.ps1 -Claude "$(cygpath -w "$claude")" -Asks tauri/target/debug/kb-asks.exe -Shots tauri/target/list
+          pwsh -File scripts/real-list-windows.ps1 -Claude "$(cygpath -w "$claude")" -Asks kb-asks.exe -Shots list
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: real-list
-          path: tauri/target/list
+          path: list
           if-no-files-found: ignore
           retention-days: 2
