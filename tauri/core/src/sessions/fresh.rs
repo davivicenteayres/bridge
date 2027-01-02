@@ -6,7 +6,7 @@ use serde::de::DeserializeOwned;
 use super::{Kind, Session, State, Status};
 use crate::agents::is_attach_id;
 
-const FIRST_NEED: &str = "send a prompt to start";
+pub(super) const FIRST_NEED: &str = "send a prompt to start";
 
 pub(super) fn without_the_need(said: &str) -> &str {
     said.strip_suffix(')')

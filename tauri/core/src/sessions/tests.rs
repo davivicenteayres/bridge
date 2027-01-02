@@ -4,7 +4,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use super::checks::{self, parse_list, parse_started};
 use super::{
-    AcceptFuture, CopyStop, Kind, NewSession, OpenAsk, OpenOutcome, OpenRequest, PersonStep,
+    AcceptFuture, CopyStop, Kind, Left, NewSession, OpenAsk, OpenOutcome, OpenRequest, PersonStep,
     Refusal, Session, SessionError, SessionList, SessionResume, SessionStart, Sessions,
     SessionsConfig, State, Status, Up, WarningAccepter, Woken, WokenByHand, explain, live_names,
     open, options, person_step, powershell_command, request, suggest_name, suggested_name,
@@ -691,12 +691,16 @@ async fn waking_stops_a_copy_and_says_the_session_was_already_running() {
 async fn waking_by_hand_decides_by_the_list_it_just_read() {
     let blocked = WIN_ASLEEP.replace(r#""state":"done""#, r#""state":"blocked""#);
     let blocked: &'static str = Box::leak(blocked.into_boxed_str());
-    for (before, says, asked) in [(blocked, 3, true), (WIN_ASLEEP, 4, false)] {
+    for (before, says, left) in [
+        (blocked, 3, Left::Asking),
+        (WIN_ASLEEP, 4, Left::Going),
+        (WIN_STOPPED, 4, Left::Going),
+    ] {
         let list: &'static [&'static str] = Box::leak(Box::new([before]));
         let (sessions, runner) = windows(resuming(list, &[WIN_IDLE], WOKE));
         let woken = sessions.wake_by_hand(WIN_SESSION).await;
         assert!(
-            matches!(&woken, Ok(WokenByHand { woken: Woken::Back(_), was_asking }) if *was_asking == asked),
+            matches!(&woken, Ok(WokenByHand { woken: Woken::Back(_), left: found }) if *found == left),
             "{woken:?}"
         );
         let calls = runner.calls();
@@ -714,6 +718,164 @@ async fn waking_by_hand_decides_by_the_list_it_just_read() {
         Err(SessionError::NotFound(WIN_SESSION.to_owned()))
     );
     assert_eq!(runner.calls().len(), 1);
+}
+
+struct Fallen {
+    sessions: Sessions,
+    runner: Arc<FakeRunner>,
+    home: std::path::PathBuf,
+}
+
+impl Drop for Fallen {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.home).unwrap();
+    }
+}
+
+fn fallen(
+    kept: Option<&str>,
+    after: &'static [&'static [&'static str]],
+    rewritten: Option<&'static str>,
+) -> Fallen {
+    static HOMES: AtomicUsize = AtomicUsize::new(0);
+    let number = HOMES.fetch_add(1, Ordering::SeqCst);
+    let home = std::env::temp_dir().join(format!("kb-fallen-{}-{number}", std::process::id()));
+    let job = home.join(".claude").join("jobs").join("4c86d518");
+    std::fs::create_dir_all(&job).unwrap();
+    let state = job.join("state.json");
+    if let Some(kept) = kept {
+        std::fs::write(&state, kept).unwrap();
+    }
+    let looks = AtomicUsize::new(0);
+    let resumed = AtomicBool::new(false);
+    let runner = Arc::new(FakeRunner::new(move |call: &Call| {
+        if !is_list(call) {
+            resumed.store(true, Ordering::SeqCst);
+            if let Some(rewritten) = rewritten {
+                std::fs::write(&state, rewritten).unwrap();
+            }
+            return CommandResult::success(WOKE);
+        }
+        if !resumed.load(Ordering::SeqCst) {
+            return list_of(&[WIN_FAILED]);
+        }
+        let look = looks.fetch_add(1, Ordering::SeqCst);
+        list_of(after[look.min(after.len() - 1)])
+    }));
+    let mut host = ClaudeHost::new(Computer::Windows, Some("C:\\bin\\claude.exe".to_owned()))
+        .with_folder_check(|_| true);
+    host.home = home.to_str().map(str::to_owned);
+    let sessions = Sessions::new(host, runner.clone()).with_config(looking_once());
+    Fallen {
+        sessions,
+        runner,
+        home,
+    }
+}
+
+impl Fallen {
+    fn said(&self) -> Vec<String> {
+        let calls = self.runner.calls();
+        let resumes: Vec<&Call> = calls.iter().filter(|call| !is_list(call)).collect();
+        assert_eq!(resumes.len(), 1);
+        claude_arguments(resumes[0])[3..].to_vec()
+    }
+
+    fn looks(&self) -> usize {
+        let calls = self.runner.calls();
+        calls.iter().filter(|call| is_list(call)).count() - 1
+    }
+}
+
+const COMING: &str =
+    r#"{"state":"starting","tempo":"idle","updatedAt":"2027-01-02T05:41:18.441Z"}"#;
+const FELL: &str = r#"{"state":"working","tempo":"active","updatedAt":"2027-01-02T05:40:40.636Z"}"#;
+const FELL_AGAIN: &str =
+    r#"{"state":"crashed","tempo":"idle","updatedAt":"2027-01-02T05:41:20.002Z"}"#;
+
+#[derive(serde::Deserialize)]
+struct LastMoment {
+    name: String,
+    left: Left,
+    job: serde_json::Value,
+}
+
+#[tokio::test]
+async fn whoever_fell_comes_back_without_a_word_unless_it_surely_was_not_asking() {
+    let cases: Vec<LastMoment> =
+        serde_json::from_str(include_str!("../../../../Tests/shared/fallen-agents.json")).unwrap();
+    let job = |case: &LastMoment| Some(case.job.to_string());
+    let broken = [
+        (None, "no file"),
+        (Some("{\"tempo\":".to_owned()), "broken"),
+    ];
+    let all = cases
+        .iter()
+        .map(|case| (job(case), case.name.as_str(), case.left))
+        .chain(broken.map(|(job, name)| (job, name, Left::Unsure)));
+    for (job, name, left) in all {
+        let fallen = fallen(job.as_deref(), &[&[WIN_IDLE]], Some(COMING));
+        let woken = fallen.sessions.wake_by_hand(WIN_SESSION).await.unwrap();
+        assert_eq!(woken.left, left, "{name}");
+        assert!(
+            matches!(woken.woken, Woken::Back(back) if !back.is_copy()),
+            "{name}"
+        );
+        assert_eq!(fallen.said().is_empty(), left != Left::Going, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn the_fall_from_before_is_not_taken_for_a_new_one() {
+    for (kept, rewritten) in [
+        (Some(FELL), Some(COMING)),
+        (Some(FELL), None),
+        (None, Some(COMING)),
+        (None, None),
+    ] {
+        let fallen = fallen(
+            kept,
+            &[&[WIN_FAILED], &[WIN_FAILED], &[WIN_IDLE]],
+            rewritten,
+        );
+        let woken = fallen.sessions.wake_by_hand(WIN_SESSION).await;
+        assert!(
+            matches!(
+                &woken,
+                Ok(WokenByHand {
+                    woken: Woken::Back(_),
+                    ..
+                })
+            ),
+            "{woken:?}"
+        );
+        assert_eq!(fallen.looks(), 3);
+    }
+}
+
+#[tokio::test]
+async fn whoever_falls_again_did_not_come_back_and_nobody_keeps_trying() {
+    let not_back = Err(SessionError::NotBack(
+        "o Claude Code marcou o agente como falha".to_owned(),
+    ));
+    let at_once = fallen(Some(FELL), &[&[WIN_FAILED]], Some(FELL_AGAIN));
+    assert_eq!(at_once.sessions.wake_by_hand(WIN_SESSION).await, not_back);
+    assert_eq!((at_once.looks(), at_once.said().len()), (1, 1));
+
+    let after_a_moment = fallen(
+        Some(FELL),
+        &[&[WIN_ASLEEP], &[WIN_FAILED], &[WIN_IDLE]],
+        Some(COMING),
+    );
+    assert_eq!(
+        after_a_moment.sessions.wake_by_hand(WIN_SESSION).await,
+        not_back
+    );
+    assert_eq!(after_a_moment.looks(), 2);
+
+    let never = fallen(Some(FELL), &[&[WIN_FAILED]], Some(COMING));
+    assert_eq!(never.sessions.wake_by_hand(WIN_SESSION).await, not_back);
+    assert_eq!((never.looks(), never.said().len()), (5, 1));
 }
 
 #[tokio::test]

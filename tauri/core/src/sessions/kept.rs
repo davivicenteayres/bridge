@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::fresh::FIRST_NEED;
 use crate::presets::{PresetTools, READ_HOOK};
 
 const ALONE: [&str; 2] = ["--dangerously-skip-permissions", "--strict-mcp-config"];
@@ -14,6 +15,59 @@ struct Job {
     flags: Option<Vec<String>>,
     #[serde(flatten)]
     rest: serde_json::Map<String, Value>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Left {
+    Going,
+    Asking,
+    New,
+    Unsure,
+}
+
+#[derive(Deserialize)]
+struct LastMoment {
+    state: Option<String>,
+    tempo: Option<String>,
+    needs: Option<String>,
+}
+
+pub(super) fn left(home: &Path, short_id: &str) -> Left {
+    std::fs::read(state_of(home, short_id))
+        .ok()
+        .and_then(|text| serde_json::from_slice::<LastMoment>(&text).ok())
+        .map_or(Left::Unsure, |last| left_by(&last))
+}
+
+fn left_by(last: &LastMoment) -> Left {
+    let needs = last.needs.as_deref().map(str::trim).unwrap_or_default();
+    match last.tempo.as_deref() {
+        _ if needs == FIRST_NEED => Left::New,
+        Some("blocked") => Left::Asking,
+        _ if !needs.is_empty() => Left::Asking,
+        Some("active" | "idle") if last.state.as_deref() == Some("working") => Left::Going,
+        _ => Left::Unsure,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub(super) struct Touched {
+    #[serde(rename = "updatedAt")]
+    at: String,
+    state: String,
+}
+
+impl Touched {
+    pub(super) fn fell_since(&self, before: Option<&Self>) -> bool {
+        let is_coming = matches!(self.state.as_str(), "starting" | "running");
+        !is_coming && before.is_some_and(|before| before.at != self.at)
+    }
+}
+
+pub(super) fn touched(home: &Path, short_id: &str) -> Option<Touched> {
+    let text = std::fs::read(state_of(home, short_id)).ok()?;
+    serde_json::from_slice(&text).ok()
 }
 
 pub(super) fn read(
