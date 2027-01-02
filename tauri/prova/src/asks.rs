@@ -637,7 +637,7 @@ impl Proof {
                 one["state"] == "working" && one["status"] == "busy"
             }),
             ("espera", |one| {
-                one["state"] == "done" && one["pid"].is_u64()
+                one["pid"].is_u64() && one["status"] == "idle"
             }),
             ("precisa", waits),
             ("parado", |one| {
@@ -660,7 +660,7 @@ impl Proof {
             opens.arg(format!("Faz a prova {name}.")).output()?;
             if name == "parado" || name == "volta" {
                 let opened = self.until(name, &place, |one| {
-                    one["pid"].is_u64() && one["state"] == "done"
+                    one["pid"].is_u64() && one["status"] == "idle"
                 })?;
                 let (Some(id), Some(session)) =
                     (opened["id"].as_str(), opened["sessionId"].as_str())

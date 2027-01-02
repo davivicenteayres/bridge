@@ -25,7 +25,7 @@ function Get-Real {
   if ($LASTEXITCODE -ne 0) { throw "o Claude Code saiu com $LASTEXITCODE." }
   $lines = foreach ($agent in @($said | ConvertFrom-Json)) {
     $word = switch ($agent.state) {
-      "working" { "trabalhando" }
+      "working" { if ($agent.status -ceq "idle") { "esperando" } else { "trabalhando" } }
       "blocked" { "precisa de você" }
       "done" { "esperando" }
       "stopped" { "parado" }
@@ -72,7 +72,7 @@ try {
   $app = Start-Process -FilePath (Join-Path $place "bridge.exe") -PassThru
   $null = $app.Handle
   Assert-Same-List "com um agente em cada estado"
-  foreach ($state in "trabalha: trabalhando", "espera: esperando", "precisa: precisa de você", "parado: parado") {
+  foreach ($state in "trabalha: trabalhando", "espera: esperando", "precisa: precisa de você", "parado: parado", "volta: esperando") {
     if (($script:shown -split "`n") -cnotcontains $state) { throw "faltou o estado '$state': a prova não os via todos." }
   }
   Clear-OtherWindows $app.Id
@@ -85,7 +85,7 @@ try {
   Assert-Same-List "tirado esse agente da lista"
   if ($script:shown.Contains("espera:")) { throw "a janela ainda mostra o agente que saiu." }
   (Save-Window "real-list-after").Dispose()
-  Write-Host "real-list-windows: com o Claude Code verdadeiro e o servidor dele imitado, a janela mostra os mesmos agentes e estados que ele diz, e acompanha quando um para e quando um sai."
+  Write-Host "real-list-windows: com o Claude Code verdadeiro e o servidor dele imitado, a janela mostra os mesmos agentes e estados que ele diz, um por cada estado, e quem acabou o turno aparece como esperando mesmo quando ele ainda o chama de working. A janela acompanha quando um para e quando um sai."
 }
 catch {
   $why = $_
