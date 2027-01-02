@@ -81,7 +81,11 @@ function Open-Downloaded([string]$file) {
         Write-Host "aviso do Windows ($($warning.Kind)): $($warning.Text)"
       }
       if ($warning.Kind -ceq "smartscreen") {
-        if (-not (Push-Part $warning.Parts "Run anyway")) { $null = Push-Part $warning.Parts "More info" }
+        if (@($warning.Parts | Where-Object { $_.Current.Name -ceq "Run anyway" }).Count -gt 0) {
+          (Save-Window "first-agent-0-smartscreen-more").Dispose()
+          $null = Push-Part $warning.Parts "Run anyway"
+        }
+        else { $null = Push-Part $warning.Parts "More info" }
       }
       else { $null = Push-Part $warning.Parts "Run" }
     }
