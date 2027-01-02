@@ -114,7 +114,7 @@ if [ -z "$opened" ]; then
   sleep 2
   picture 5-password-cancelled
   [ -z "$(bridge)" ] || fail "cancelada a senha, a Bridge abriu"
-  echo "downloaded-mac: com a marca de baixada, o macOS recusa a Bridge, Done não a deita fora, e Ajustes oferece Open Anyway. A seguir pede a senha da pessoa, que a máquina do GitHub não dá: a primeira janela depois disso fica por provar."
+  echo "downloaded-mac: com a marca de baixada, o macOS recusa a Bridge, Done não a deita fora, e Ajustes oferece Open Anyway. A seguir pergunta outra vez e pede a senha de um administrador, que a máquina do GitHub não dá: a primeira janela depois disso fica por provar."
 else
   "$work/press" "$opened" says "Bridge" || fail "a Bridge abriu sem janela"
   picture 5-first-window
