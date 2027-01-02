@@ -165,7 +165,7 @@ function Select-Preset([string]$name, [string]$startsWith) {
   }
   $script:held = 0
   Wait-Until "a página ficar com o teclado, na lista de presets" {
-    if ($script:list.Current.HasKeyboardFocus -and [Keyboard]::Holder() -clike "Chrome_*") { $script:held++ } else { $script:held = 0; $script:list.SetFocus() }
+    if ($script:list.Current.HasKeyboardFocus -and [Keyboard]::Holder() -ceq "Chrome_WidgetWin_1") { $script:held++ } else { $script:held = 0; Write-Host "FOCO: estava em $([Keyboard]::Holder())"; $script:list.SetFocus() }
     $script:held -ge 3
   }
   [System.Windows.Forms.SendKeys]::SendWait($name)
@@ -385,6 +385,7 @@ try {
     try { Select-Preset "Ensaio" "Haiku 5.5 · esforço baixo" }
     catch {
       $fell++
+      Write-Host "PORQUÊ: $_"
       $on = [System.Windows.Automation.AutomationElement]::FocusedElement
       foreach ($said in @(& bun $keys 9333 dump)) { Write-Host "TECLA ${n}: $said" }
       Write-Host "VEZ ${n}: caiu, com o teclado em '$($on.Current.Name)' ($($on.Current.ControlType.ProgrammaticName))"
