@@ -1,0 +1,39 @@
+name: ensaio-pedidos
+on:
+  push:
+    branches: [ensaio-pedidos]
+permissions:
+  contents: read
+env:
+  BRIDGE_LANGUAGE: pt
+  CARGO_INCREMENTAL: 0
+jobs:
+  asks:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            tauri/target
+          key: ensaio-pedidos-${{ runner.os }}-${{ hashFiles('tauri/Cargo.lock') }}
+      - run: scripts/get-claude.sh "$RUNNER_TEMP/claude"
+      - run: cd tauri && rustup toolchain install && cargo build -p bridge-prova --bin kb-asks
+      - if: ${{ !cancelled() }}
+        timeout-minutes: 12
+        run: tauri/target/debug/kb-asks --claude "$(ls "$RUNNER_TEMP"/claude/claude*)" --as print
+      - if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: tauri/target/debug/kb-asks --claude "$(ls "$RUNNER_TEMP"/claude/claude*)" --as bg
