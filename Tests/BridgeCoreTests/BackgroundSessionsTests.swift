@@ -486,9 +486,28 @@ extension SessionStart {
         #expect(try await Self.wake("blocked", after: Self.asleep(state)).0 == .notBack(.failed("O agente não voltou: \(why).")))
     }
 
+    enum Kept: Codable {
+        case text(String)
+        case number(Int)
+
+        init(from decoder: any Decoder) throws {
+            let value = try decoder.singleValueContainer()
+            if let number = try? value.decode(Int.self) { self = .number(number) } else { self = .text(try value.decode(String.self)) }
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var value = encoder.singleValueContainer()
+            switch self {
+            case .text(let text): try value.encode(text)
+            case .number(let number): try value.encode(number)
+            }
+        }
+    }
+
     struct Case: Decodable {
         var name: String
         var left: LeftAt
+        var job: [String: Kept]
     }
 
     static func job(_ state: String, _ tempo: String, at time: String) -> Data {
@@ -550,10 +569,9 @@ extension SessionStart {
         let place = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../shared/fallen-agents.json")
         let file = try Data(contentsOf: place)
         let cases = try JSONDecoder().decode([Case].self, from: file)
-        let raw = try #require(try JSONSerialization.jsonObject(with: file) as? [[String: Any]])
-        #expect(cases.count == raw.count && !cases.isEmpty)
+        #expect(!cases.isEmpty)
         var all: [(String, LeftAt, Data?)] = [("no file", .unsure, nil), ("broken", .unsure, Data(#"{"tempo":"#.utf8))]
-        for (one, raw) in zip(cases, raw) { all.append((one.name, one.left, try JSONSerialization.data(withJSONObject: try #require(raw["job"])))) }
+        for one in cases { all.append((one.name, one.left, try JSONEncoder().encode(one.job))) }
         for (name, left, job) in all {
             let found = try await Self.wakeFallen(device, kept: job, after: [Sample.winIdle])
             let expected: BackgroundSessions.Woken =

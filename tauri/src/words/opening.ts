@@ -277,7 +277,7 @@ export const sessionErrors = {
   backUnsure: ({ agent }: { agent: string }): string =>
     now() === "pt"
       ? `O agente ${agent} voltou a rodar. Não deu pra saber se ele tinha uma pergunta pra você. Mande uma mensagem pra ele continuar.`
-      : `Agent ${agent} is running again. Bridge couldn't tell whether it had a question for you. Send a message to let it continue.`,
+      : `Agent ${agent} is running again. Bridge couldn't tell whether the agent had a question for you. Send a message to let it continue.`,
   copyOpened: ({ agent, id }: { agent: string; id: string }): string =>
     now() === "pt"
       ? `O Claude Code abriu uma cópia de ${agent} (${id}) em vez de o retomar, e o original continua na lista, sem rodar. Continue na cópia e tire o original da lista.`

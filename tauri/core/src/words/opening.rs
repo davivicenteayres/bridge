@@ -789,7 +789,7 @@ pub mod session_errors {
                 "O agente {agent} voltou a rodar. Não deu pra saber se ele tinha uma pergunta pra você. Mande uma mensagem pra ele continuar."
             ),
             Language::En => format!(
-                "Agent {agent} is running again. Bridge couldn't tell whether it had a question for you. Send a message to let it continue."
+                "Agent {agent} is running again. Bridge couldn't tell whether the agent had a question for you. Send a message to let it continue."
             ),
         }
     }
