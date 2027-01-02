@@ -14,6 +14,7 @@ use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -173,6 +174,12 @@ impl StartedSession {
 pub enum Woken {
     Back(StartedSession),
     AlreadyRunning(Option<CopyStop>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WokenByHand {
+    pub woken: Woken,
+    pub was_asking: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -506,7 +513,7 @@ impl Sessions {
         }
     }
 
-    pub async fn wake_by_hand(&self, session_id: &str) -> Result<Woken, SessionError> {
+    pub async fn wake_by_hand(&self, session_id: &str) -> Result<WokenByHand, SessionError> {
         let request = SessionResume {
             session_id: session_id.to_owned(),
             folder: None,
@@ -514,21 +521,30 @@ impl Sessions {
             options: Vec::new(),
             name: None,
         };
-        match self
-            .resume_saying(&request, &|known| known.and_then(said_on_resuming))
-            .await
-        {
+        let was_asking = AtomicBool::new(false);
+        let says = |known: Option<&Session>| {
+            let asks = known.is_some_and(|session| session.state == Some(State::Blocked));
+            was_asking.store(asks, Ordering::Relaxed);
+            known.and_then(said_on_resuming)
+        };
+        let woken = match self.resume_saying(&request, &says).await {
             Ok(started) if started.is_copy() => match self.is_running(session_id).await {
-                Ok(true) => Ok(self.without_the_copy(started).await),
-                Ok(false) => Ok(Woken::Back(started)),
-                Err(why) => Err(SessionError::NotBack(session_errors::list_unchecked(
-                    &why.to_string(),
-                ))),
+                Ok(true) => self.without_the_copy(started).await,
+                Ok(false) => Woken::Back(started),
+                Err(why) => {
+                    return Err(SessionError::NotBack(session_errors::list_unchecked(
+                        &why.to_string(),
+                    )));
+                }
             },
-            Ok(started) => Ok(Woken::Back(started)),
-            Err(SessionError::StillRunning(_)) => Ok(Woken::AlreadyRunning(None)),
-            Err(error) => Err(error),
-        }
+            Ok(started) => Woken::Back(started),
+            Err(SessionError::StillRunning(_)) => Woken::AlreadyRunning(None),
+            Err(error) => return Err(error),
+        };
+        Ok(WokenByHand {
+            woken,
+            was_asking: was_asking.into_inner(),
+        })
     }
 
     async fn without_the_copy(&self, copy: StartedSession) -> Woken {

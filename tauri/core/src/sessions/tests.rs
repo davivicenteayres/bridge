@@ -6,8 +6,8 @@ use super::checks::{self, parse_list, parse_started};
 use super::{
     AcceptFuture, CopyStop, Kind, NewSession, OpenAsk, OpenOutcome, OpenRequest, PersonStep,
     Refusal, Session, SessionError, SessionList, SessionResume, SessionStart, Sessions,
-    SessionsConfig, State, Status, Up, WarningAccepter, Woken, explain, live_names, open, options,
-    person_step, powershell_command, request, suggest_name, suggested_name,
+    SessionsConfig, State, Status, Up, WarningAccepter, Woken, WokenByHand, explain, live_names,
+    open, options, person_step, powershell_command, request, suggest_name, suggested_name,
 };
 use crate::claude::{CLAUDE_MISSING, ClaudeHost, FOLDER_MISSING};
 use crate::command::CommandResult;
@@ -660,11 +660,14 @@ async fn waking_stops_a_copy_and_says_the_session_was_already_running() {
 async fn waking_by_hand_decides_by_the_list_it_just_read() {
     let blocked = WIN_ASLEEP.replace(r#""state":"done""#, r#""state":"blocked""#);
     let blocked: &'static str = Box::leak(blocked.into_boxed_str());
-    for (before, says) in [(blocked, 3), (WIN_ASLEEP, 4)] {
+    for (before, says, asked) in [(blocked, 3, true), (WIN_ASLEEP, 4, false)] {
         let list: &'static [&'static str] = Box::leak(Box::new([before]));
         let (sessions, runner) = windows(resuming(list, &[WIN_IDLE], WOKE));
         let woken = sessions.wake_by_hand(WIN_SESSION).await;
-        assert!(matches!(woken, Ok(Woken::Back(_))), "{woken:?}");
+        assert!(
+            matches!(&woken, Ok(WokenByHand { woken: Woken::Back(_), was_asking }) if *was_asking == asked),
+            "{woken:?}"
+        );
         let calls = runner.calls();
         let resume = calls.iter().find(|call| !is_list(call)).unwrap();
         assert_eq!(claude_arguments(resume).len(), says, "{before}");
@@ -686,14 +689,14 @@ async fn waking_by_hand_decides_by_the_list_it_just_read() {
 async fn a_copy_woken_by_hand_is_stopped_only_when_the_agent_is_running() {
     let (sessions, _) = windows(resuming(&[WIN_ASLEEP], &[WIN_IDLE, WIN_COPY], COPIED));
     assert!(matches!(
-        sessions.wake_by_hand(WIN_SESSION).await,
-        Ok(Woken::AlreadyRunning(Some(CopyStop { problem: None, .. })))
+        sessions.wake_by_hand(WIN_SESSION).await.unwrap().woken,
+        Woken::AlreadyRunning(Some(CopyStop { problem: None, .. }))
     ));
 
     let (sessions, runner) = windows(resuming(&[WIN_ASLEEP], &[WIN_ASLEEP, WIN_COPY], COPIED));
     assert!(matches!(
-        sessions.wake_by_hand(WIN_SESSION).await,
-        Ok(Woken::Back(copy)) if copy.is_copy() && copy.short_id == "c9f0f45b"
+        sessions.wake_by_hand(WIN_SESSION).await.unwrap().woken,
+        Woken::Back(copy) if copy.is_copy() && copy.short_id == "c9f0f45b"
     ));
     assert!(
         !runner

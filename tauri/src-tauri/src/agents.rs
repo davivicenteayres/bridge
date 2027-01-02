@@ -220,7 +220,9 @@ pub async fn resume_agent(
     session_id: String,
 ) -> Result<Option<String>, String> {
     refuse_parked(&game, Some(&session_id))?;
-    match agents.sessions.wake_by_hand(&session_id).await {
+    let by_hand = agents.sessions.wake_by_hand(&session_id).await;
+    let was_asking = by_hand.as_ref().is_ok_and(|by_hand| by_hand.was_asking);
+    match by_hand.map(|by_hand| by_hand.woken) {
         Ok(Woken::AlreadyRunning(Some(CopyStop {
             short_id,
             problem: Some(error),
@@ -231,6 +233,10 @@ pub async fn resume_agent(
         Ok(Woken::Back(copy)) if copy.is_copy() => {
             let agent = agents.label_of(&session_id).await.unwrap_or(session_id);
             Ok(Some(session_errors::copy_opened(&agent, &copy.short_id)))
+        }
+        Ok(Woken::Back(_)) if was_asking => {
+            let agent = agents.label_of(&session_id).await.unwrap_or(session_id);
+            Ok(Some(session_errors::back_unasked(&agent)))
         }
         Ok(_) => Ok(None),
         Err(error) => Err(error.to_string()),

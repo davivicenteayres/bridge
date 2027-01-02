@@ -25,6 +25,7 @@ const WAKE: &str = "--wake";
 const WAITS: &str = "espera";
 const SECRET: &str = "palavra-guardada-7319";
 const KEY: &str = "sk-ant-api03-so-para-a-prova-nao-existe-0000";
+const LOOKS_AFTER: u8 = 5;
 const LONGEST: Duration = Duration::from_secs(90);
 
 type Answer<T> = Result<T, Box<dyn Error>>;
@@ -348,7 +349,12 @@ fn note(into: &str) -> Answer<()> {
 }
 
 fn wake(session: &str, claude: &str) -> Answer<()> {
-    let host = ClaudeHost::new(Computer::current(), Some(claude.to_owned()));
+    only_in_ci()?;
+    let mut host = ClaudeHost::new(Computer::current(), Some(claude.to_owned()));
+    host.home = std::env::var_os("CLAUDE_CONFIG_DIR")
+        .as_deref()
+        .and_then(|config| Path::new(config).parent())
+        .map(slashed);
     let sessions = Sessions::new(host, Arc::new(ProcessRunner));
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -356,19 +362,59 @@ fn wake(session: &str, claude: &str) -> Answer<()> {
     match runtime.block_on(sessions.wake_by_hand(session)) {
         Ok(woken) => {
             println!("{woken:?}");
+            for look in 1..=LOOKS_AFTER {
+                std::thread::sleep(Duration::from_secs(1));
+                let listed = runtime.block_on(sessions.list());
+                let now = listed
+                    .sessions
+                    .iter()
+                    .find(|one| one.session_id.as_deref() == Some(session))
+                    .map(bridge_core::agents::shown);
+                println!("na lista da Bridge, {look} s depois: {now:?}");
+            }
             Ok(())
         }
         Err(why) => Err(why.to_string().into()),
     }
 }
 
-fn falls() -> std::io::Result<()> {
-    let (program, arguments) = if cfg!(windows) {
-        ("taskkill", ["/F", "/IM", "claude.exe"])
+fn only_in_ci() -> Answer<()> {
+    if std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") {
+        return Ok(());
+    }
+    Err("abre e mata o Claude Code verdadeiro na pasta da pessoa: só corre no CI".into())
+}
+
+fn falls(ours: &[u32]) -> Answer<()> {
+    only_in_ci()?;
+    if ours.iter().any(|pid| *pid < 2) {
+        return Err(format!("não mato estes processos: {ours:?}").into());
+    }
+    let pids = ours.iter().map(u32::to_string);
+    let out = if cfg!(windows) {
+        let named = pids.flat_map(|pid| ["/PID".to_owned(), pid]);
+        Command::new("taskkill").arg("/F").args(named).output()?
     } else {
-        ("pkill", ["-KILL", "-x", "claude"])
+        Command::new("kill").arg("-KILL").args(pids).output()?
     };
-    Command::new(program).args(arguments).output().map(drop)
+    if out.status.success() {
+        return Ok(());
+    }
+    Err(format!(
+        "não morreram: {ours:?}: {}",
+        String::from_utf8_lossy(&out.stderr).trim()
+    )
+    .into())
+}
+
+fn pid_said(text: &str) -> Option<u32> {
+    let (_, after) = text.split_once("pid")?;
+    after
+        .trim_start_matches(|letter: char| !letter.is_ascii_digit())
+        .split(|letter: char| !letter.is_ascii_digit())
+        .next()?
+        .parse()
+        .ok()
 }
 
 fn waits(listed: &Value) -> bool {
@@ -466,7 +512,7 @@ impl Proof {
         }
         claude
             .envs(self.env())
-            .env("CLAUDE_CONFIG_DIR", self.root.join("claude"))
+            .env("CLAUDE_CONFIG_DIR", self.root.join(".claude"))
             .current_dir(place.join("dentro"))
             .stdin(Stdio::null());
         claude
@@ -482,7 +528,7 @@ impl Proof {
         }
         let settings = self.settings(case, &place)?.to_string();
         fs::write(place.join("dentro/.claude/settings.local.json"), settings)?;
-        let config = self.root.join("claude");
+        let config = self.root.join(".claude");
         fs::create_dir_all(&config)?;
         let file = config.join(".claude.json");
         let mut known: Value = fs::read(&file)
@@ -647,7 +693,13 @@ impl Proof {
         else {
             return Err(format!("{WAITS}: o agente não abriu: {asking}").into());
         };
-        falls()?;
+        let service = self.claude(&place).args(["daemon", "status"]).output()?;
+        let service = String::from_utf8_lossy(&service.stdout).into_owned();
+        let agent = asking["pid"].as_u64().and_then(|pid| pid.try_into().ok());
+        let (Some(service), Some(agent)) = (pid_said(&service), agent) else {
+            return Err(format!("não sei que processos abri: {asking}, {service}").into());
+        };
+        falls(&[service, agent])?;
         let left = self.until(WAITS, &place, |one| one["pid"].is_null())?;
         let mut bridge = Command::new(std::env::current_exe()?);
         for (name, value) in self.claude(&place).get_envs() {
@@ -761,9 +813,7 @@ fn prove(arguments: &[String]) -> Answer<bool> {
             _ => return Err(USAGE.into()),
         }
     }
-    if std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true") {
-        return Err("abre o Claude Code verdadeiro na pasta da pessoa: só corre no CI".into());
-    }
+    only_in_ci()?;
     let claude = claude.ok_or(USAGE)?;
     let home = std::env::home_dir().ok_or("falta a pasta da pessoa")?;
     let root = home.join(format!("kb-asks-{}", std::process::id()));
@@ -796,5 +846,21 @@ fn main() -> ExitCode {
             eprintln!("kb-asks: {why}");
             ExitCode::from(2)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pid_said;
+
+    #[test]
+    fn only_a_number_said_to_be_the_process_is_taken() {
+        assert_eq!(
+            pid_said("running\n  pid:     4242\n  version 2.1.358"),
+            Some(4242)
+        );
+        assert_eq!(pid_said("daemon running (pid 77, up 3s)"), Some(77));
+        assert_eq!(pid_said("version 2.1.358, not running"), None);
+        assert_eq!(pid_said("pid unknown"), None);
     }
 }

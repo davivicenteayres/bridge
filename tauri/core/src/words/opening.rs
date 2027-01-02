@@ -772,6 +772,17 @@ pub mod session_errors {
         }
     }
     #[must_use]
+    pub fn back_unasked(agent: &str) -> String {
+        match language::now() {
+            Language::Pt => format!(
+                "O agente {agent} voltou a rodar, mas o Claude não repete a pergunta. Mande uma mensagem pra ele continuar."
+            ),
+            Language::En => format!(
+                "Agent {agent} is running again, but Claude won't repeat its question. Send a message to let it continue."
+            ),
+        }
+    }
+    #[must_use]
     pub fn copy_opened(agent: &str, id: &str) -> String {
         match language::now() {
             Language::Pt => format!(

@@ -362,10 +362,12 @@ struct AgentRow: View {
             if let shown = agent.shown {
                 SessionStateBadge(shown: shown)
             }
-            Label(Format.running(agent.runningSeconds), systemImage: "clock")
-                .scaledFont(.callout).monospacedDigit().foregroundStyle(.secondary)
-                .lineLimit(1).fixedSize()
-                .help(Words.AgentList.runningFor)
+            if agent.runningSeconds != nil {
+                Label(Format.running(agent.runningSeconds), systemImage: "clock")
+                    .scaledFont(.callout).monospacedDigit().foregroundStyle(.secondary)
+                    .lineLimit(1).fixedSize()
+                    .help(Words.AgentList.runningFor)
+            }
             if !agent.isInTerminal {
                 Button {
                     model.openAgent(agent, on: computer)

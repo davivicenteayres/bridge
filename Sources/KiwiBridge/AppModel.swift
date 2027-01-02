@@ -345,6 +345,7 @@ final class AppModel {
     static func said(of woken: BackgroundSessions.Woken, _ agent: String, on computer: Computer) -> String {
         switch woken {
         case .back: Words.Frame.resumed(agent: agent, computer: computer.name)
+        case .backUnasked: Words.SessionErrors.backUnasked(agent: agent)
         case .copied(let copy): Words.SessionErrors.copyOpened(agent: agent, id: copy)
         case .notBack(let error): error.description
         }

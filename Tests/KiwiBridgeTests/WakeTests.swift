@@ -43,6 +43,11 @@ import Testing
         #expect(model.waking.isEmpty)
     }
 
+    @Test func whoWaitedForThePersonNeedsAMessage() {
+        let said = AppModel.said(of: .backUnasked, "b1", on: .mac)
+        #expect(said == "O agente b1 voltou a rodar, mas o Claude não repete a pergunta. Mande uma mensagem pra ele continuar.")
+    }
+
     @Test func aCopyIsNotSaidToBeTheAgent() {
         let said = AppModel.said(of: .copied("c9f0f45b"), "b1", on: .mac)
         #expect(said.contains("uma cópia de b1 (c9f0f45b)") && said.contains("o original continua na lista"))

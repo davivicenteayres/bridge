@@ -440,10 +440,10 @@ extension SessionStart {
 
     @Test func whoWaitedForThePersonIsWokenWithoutAWord() async throws {
         let asking = try await Self.wake("blocked", after: Sample.winIdle)
-        #expect(asking.0 == .back)
+        #expect(asking.0 == .backUnasked)
         #expect(asking.sent == [["--resume", Self.sid, "--bg"]])
         let done = try await Self.wake("done", after: Sample.winIdle)
-        #expect(done.sent.first?.count == 4)
+        #expect(done.0 == .back && done.sent.first?.count == 4)
     }
 
     @Test func theListJustReadDecidesAndNotTheScreen() async throws {
@@ -618,7 +618,7 @@ extension SessionStart {
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         let fake = dir.appending(path: "claude")
         try
-            "#!/bin/sh\npwd > \"$(dirname \"$0\")/cwd\"\nprintf '%s\\n' \"$@\" > \"$(dirname \"$0\")/args\"\ncat > \"$(dirname \"$0\")/stdin\"\necho 'backgrounded · 7c5dcf5d · x'\n"
+            "#!/bin/sh\ncase \"$*\" in *agents*) exit 1 ;; esac\npwd > \"$(dirname \"$0\")/cwd\"\nprintf '%s\\n' \"$@\" > \"$(dirname \"$0\")/args\"\ncat > \"$(dirname \"$0\")/stdin\"\necho 'backgrounded · 7c5dcf5d · x'\n"
             .write(to: fake, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
 
@@ -627,7 +627,8 @@ extension SessionStart {
         let bg = BackgroundSessions(device: .mac, config: config, runner: LimitedRunner())
         let prompt = "Entre: kiwi join 'x\"$(touch /tmp/no)`ls`; rm -rf ~"
         let started = await bg.start(SessionStart(name: "x", folder: project.path, prompt: prompt, options: ["--model", "a b"]))
-        #expect(started == .success(StartedSession(shortID: "7c5dcf5d", name: "x")))
+        let opened = try started.get()
+        #expect(opened.shortID == "7c5dcf5d" && opened.name == "x" && opened.seen == .unseen)
 
         let args = try String(contentsOf: dir.appending(path: "args"), encoding: .utf8)
         #expect(args == ["--bg", "--name", "x", "--model", "a b", prompt].joined(separator: "\n") + "\n")

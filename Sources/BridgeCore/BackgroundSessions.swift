@@ -314,19 +314,26 @@ public struct BackgroundSessions: Sendable {
 
     public enum Woken: Sendable, Equatable {
         case back
+        case backUnasked
         case copied(String)
         case notBack(SessionError)
     }
 
     public func wake(_ session: BackgroundSession) async -> Woken {
         guard let sessionID = session.sessionID else { return .notBack(.invalid(Words.SessionErrors.invalidAgent(id: session.label))) }
-        switch await confirmed(await resume(SessionResume(sessionID: sessionID)) { $0.flatMap(Self.saidOnResuming) }) {
+        var wasAsking = false
+        let resumed = await resume(SessionResume(sessionID: sessionID)) { known in
+            wasAsking = known?.state == .blocked
+            return known.flatMap(Self.saidOnResuming)
+        }
+        switch await confirmed(resumed) {
         case .success(let started) where started.isCopy:
             let listed = await list()
             if let problem = listed.problem { return .notBack(.failed(Words.SessionErrors.notBack(why: Words.SessionErrors.listUnchecked(why: problem)))) }
             guard listed.sessions.contains(where: { $0.sessionID == sessionID && $0.isAlive }) else { return .copied(started.shortID) }
             return await stop(started.shortID).map { .notBack(.failed(started.copyNotStopped($0))) } ?? .back
-        case .success, .failure(.stillRunning): return .back
+        case .success: return wasAsking ? .backUnasked : .back
+        case .failure(.stillRunning): return .back
         case .failure(let error): return .notBack(error)
         }
     }

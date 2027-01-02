@@ -209,7 +209,7 @@ function Row({
               </span>
             )}
           </span>
-          {now === null ? <span /> : <Running line={line} now={now} />}
+          {now === null || line.runningSinceMs === null ? null : <Running line={line} now={now} />}
         </div>
         <div className="session-buttons">
           {extra ? (
