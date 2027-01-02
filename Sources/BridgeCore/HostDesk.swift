@@ -54,9 +54,14 @@ public actor DemoHostDesk: HostDesk {
     private var going: [UInt64: Task<Void, Never>] = [:]
     private var list = DemoHostDesk.agents
     private var hasAnswered = false
+    private let arrived: @Sendable (HostAgentList.Agent, HostLanding) async -> Void
 
-    public init(shows: Shows? = nil, pause: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
+    public init(
+        shows: Shows? = nil, pause: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
+        arrived: @escaping @Sendable (HostAgentList.Agent, HostLanding) async -> Void = { _, _ in }
+    ) {
         self.shows = shows
+        self.arrived = arrived
         stuck = shows == .stuck ? Self.stuckOnes : []
         unreadable = shows == .stuck ? 2 : 0
         if shows == .nobody {
@@ -112,6 +117,7 @@ public actor DemoHostDesk: HostDesk {
             }
         }
         guard !Task.isCancelled else { return }
+        if case .bringHere(_, let agent, let landing, _) = request, let gone = list.agents.first(where: { $0.id == agent }) { await arrived(gone, landing) }
         end(errand, happens(request))
     }
 
@@ -133,7 +139,9 @@ public actor DemoHostDesk: HostDesk {
             return .moved(.arrived(.awake))
         case .sendAway: return .moved(shows == .box ? .stayed(.boxFailed) : .arrived(.awake))
         case .open(_, let opening): return .done(.opened(.init(name: opening.name, withoutReading: false)))
-        case .say: return .done(.said(.delivered))
+        case .say(_, let agent, _):
+            list = list.working(agent)
+            return .done(.said(.delivered))
         case .crossings:
             return .crossings(.init(known: [], unreadable: unreadable, stuck: stuck))
         case .turnOnHere(let crossing, _), .stays(_, let crossing, _, _):
@@ -191,6 +199,16 @@ public actor DemoHostDesk: HostDesk {
 }
 
 extension HostAgentList {
+    fileprivate func working(_ agent: String) -> HostAgentList {
+        HostAgentList(
+            agents: agents.map {
+                guard $0.id == agent else { return $0 }
+                return Agent(
+                    kind: $0.kind, id: $0.id, name: $0.name, project: $0.project, shown: .working, inTerminal: $0.inTerminal, canStop: $0.canStop,
+                    runningSinceMs: $0.runningSinceMs, messagesWaiting: $0.messagesWaiting, isMoving: $0.isMoving)
+            }, leftOut: leftOut, presets: presets, projects: projects, lastMessages: lastMessages)
+    }
+
     fileprivate func without(_ agent: String) -> HostAgentList {
         HostAgentList(
             agents: agents.filter { $0.id != agent }, leftOut: leftOut, presets: presets, projects: projects, lastMessages: lastMessages)

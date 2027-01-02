@@ -113,7 +113,7 @@ final class AppModel {
         for await machine in homeChanges { homeMachine = machine }
     }
 
-    var isDemoNew = CommandLine.arguments.contains("hubNew")
+    var isDemoNew = CommandLine.arguments.contains("hubNew") || CommandLine.arguments.contains("film")
 
     var isHomeNew: Bool {
         guard !isDemo else { return isDemoNew }

@@ -289,7 +289,7 @@ struct ComputersHubDemo: View {
     ) {
         self.demo = demo
         self.book = book
-        _host = State(initialValue: phrases.map { HostModel(desk: DemoHostDesk(shows: demo.shows), phrases: $0) })
+        _host = State(initialValue: phrases.map { HostModel(desk: DemoHostDesk(shows: demo.shows, arrived: { DemoService.join($0, $1) }), phrases: $0) })
         _joins = State(initialValue: JoinDemo.asked)
         _forgets = State(initialValue: demo.forgets)
         _starts = State(initialValue: demo.startsAgain)
@@ -325,6 +325,7 @@ struct ComputersHubDemo: View {
                 ) { joins = .join }
             )
             .task { await host.follow() }
+            .task(id: host.lists.values.map(\.agents.count)) { await app?.refresh() }
             .task {
                 guard demo.isHomeOff else { return }
                 app?.showHome(isClosed: true, kept: HomeRoad.Kept(isClosed: true, name: Words.DemoNames.tower, by: .them, tells: true))

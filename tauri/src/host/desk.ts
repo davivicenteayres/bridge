@@ -301,6 +301,7 @@ const demoStuck: readonly Stuck[] = (
 export function demoDesk(
   pause: (ms: number) => Promise<void> = sleep,
   shows: "stuck" | "big" | "box" | "orders" | "noClaude" | "nobody" | "silent" | null = null,
+  arrived: (agent: HostList["agents"][number], preset: string) => void = () => {},
 ): HostDesk {
   let stuck = shows === "stuck" ? demoStuck : [];
   let unreadable = shows === "stuck" ? 2 : 0;
@@ -325,14 +326,23 @@ export function demoDesk(
       case "stop":
         without(request.agent);
         return { stopped: { stillListed: false } };
-      case "bringHere":
+      case "bringHere": {
+        const gone = known.agents.find(({ id }) => id === request.agent);
+        if (gone) arrived({ ...gone, name: request.landing.name }, request.landing.preset);
         without(request.agent);
         return { moved: { arrived: "awake" } };
+      }
       case "sendAway":
         return { moved: shows === "box" ? { stayed: "boxFailed" } : { arrived: "awake" } };
       case "open":
         return { opened: { name: request.opening.name, withoutReading: false } };
       case "say":
+        known = {
+          ...known,
+          agents: known.agents.map((one) =>
+            one.id === request.agent ? { ...one, shown: "working" } : one,
+          ),
+        };
         return { said: "delivered" };
       case "code":
         return { code: demoCode };

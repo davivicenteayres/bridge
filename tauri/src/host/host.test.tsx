@@ -482,6 +482,32 @@ test("the panel shows the agents of the demo, and the move ends in a shorter lis
   stop();
 });
 
+test("in the demo, the agent that leaves there arrives here, and a message puts one to work", async () => {
+  const arrived: string[] = [];
+  const store = new HostStore(
+    demoDesk(
+      () => Promise.resolve(),
+      null,
+      ({ project }, preset) => arrived.push(`${project} ${preset}`),
+    ),
+  );
+  store.follow();
+  const stop = store.watch(computer, page, timers);
+  await settled();
+  const shownOf = (id: string) =>
+    store.read().lists[on]?.agents.find(({ id: one }) => one === id)?.shown;
+  expect(shownOf("2")).toBe("waiting");
+  await store.ask({ kind: "say", on, agent: "2", text: "oi" }, shown);
+  await settled();
+  expect(shownOf("2")).toBe("working");
+  expect(arrived).toEqual([]);
+  await store.ask({ kind: "bringHere", on, agent: "2", landing }, shown);
+  await settled();
+  expect(shownOf("2")).toBeUndefined();
+  expect(arrived).toEqual([`web-server ${landing.preset}`]);
+  stop();
+});
+
 test("with nobody there, it is said to be on only while the other answers, and one can still open", async () => {
   const { store, end } = fakeDesk();
   const here = { agents: [], presets: demoList.presets, projects: [] };

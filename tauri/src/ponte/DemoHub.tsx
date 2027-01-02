@@ -11,6 +11,7 @@ import { demoHere, type DemoComputer } from "../host/live.tsx";
 import type { AccountMachine, Path, Reach } from "../host/people.ts";
 import { HostStore } from "../host/store.ts";
 import { shownAs, type HostListed } from "../host/words.ts";
+import type { Agent } from "../shell/places.ts";
 import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
 import { otherPlaces } from "../tabs/whereAgentsAre.ts";
@@ -57,6 +58,7 @@ const hubWords = [
   "hubStopped",
   "hubNew",
   "hubAwake",
+  "film",
   "startAgain",
   "startAgainAll",
   "startAgainServer",
@@ -158,7 +160,24 @@ export function DemoHub({
   onAway: (isAway: boolean) => void;
 }) {
   const [joins, setJoins] = useState(isJoinWord(word) ? word : null);
-  const [store] = useState(() => new HostStore(demoDesk(undefined, shows(word))));
+  const [arrived, setArrived] = useState<readonly Agent[]>([]);
+  const [store] = useState(
+    () =>
+      new HostStore(
+        demoDesk(undefined, shows(word), ({ id, name, project }, preset) =>
+          setArrived((before) => [
+            ...before,
+            {
+              id: `arrived-${id}`,
+              name,
+              role: preset === "reviewer" ? "reviewer" : "builder",
+              project,
+              mood: "working",
+            },
+          ]),
+        ),
+      ),
+  );
   const [chosen, setChosen] = useState(
     [
       "hubOther",
@@ -205,15 +224,17 @@ export function DemoHub({
   const theirs = mine === "windows" ? "mac" : "windows";
   const isAway = word === "hubAway";
   const standing = word === "hubCut" ? "cut" : "fine";
-  const same = listed(7, { name: computerName(theirs), system: theirs });
+  const isFilm = word === "film";
+  const farName = mine === "windows" ? demoNames.workMac() : demoNames.tower();
+  const same = listed(7, { name: isFilm ? farName : computerName(theirs), system: theirs });
   const [isHomeOff, setHomeOff] = useState(word === "hubHomeOff");
   const isOne = word === "hubOne" || word === "hubHomeForget";
-  const isTied = word === "hubThree" || word === "hubFive";
-  const twin = isAway || isOne || isTied ? same.machine : null;
+  const isTied = word === "hubThree" || word === "hubFive" || isFilm;
+  const twin = isAway || isOne || (isTied && !isFilm) ? same.machine : null;
   const at = placeOf(chosen, twin, isAway);
   const showsAway = isAway && at === twin;
   useAway(showsAway, onAway);
-  const tied = word === "hubThree" ? [same, server] : [same, server, cloud];
+  const tied = word === "hubThree" || isFilm ? [same, server] : [same, server, cloud];
   const rest = isTied
     ? tied
     : word === "hubFull"
@@ -221,8 +242,8 @@ export function DemoHub({
       : twin
         ? [same, server]
         : [word === "hubStopped" ? copied : server];
-  const isNew = word === "hubNew";
-  const computers = forgets || isNew ? [] : rest;
+  const isNew = word === "hubNew" || isFilm;
+  const computers = forgets || word === "hubNew" ? [] : rest;
   const inTheAccount =
     word === "hubFull"
       ? [
@@ -247,7 +268,7 @@ export function DemoHub({
           ]
         : [];
   const links: [number, number][] =
-    word === "hubThree"
+    word === "hubThree" || isFilm
       ? [[4, 5]]
       : [
           [3, 4],
@@ -300,6 +321,7 @@ export function DemoHub({
         isHomeClosed={isHomeOff || isNew}
         isAlone={isNew}
         keepsMine={showsAway}
+        arrived={arrived}
         awake={awakeNote(word === "hubAwake" ? 2 : 0, "pluggedIn")}
         others={otherPlaces(
           spokesOf(null, { ...view, computers, paths, standing }),

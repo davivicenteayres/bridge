@@ -117,12 +117,46 @@ struct ComputersHubTests {
         let demo = try #require(DemoHub(word: word))
         let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.folder)/\(HostPhrases.fileName).json")))
         let app = AppModel(demo: true)
-        app.isDemoNew = word == "hubNew"
+        app.isDemoNew = word == "hubNew" || word == "film"
         await app.refresh()
         let page = ComputersHubDemo(demo, book: FirstOpenViewTests.book, phrases: phrases)
             .padding(.vertical, 24)
             .environment(app)
         return try await laidOut(page, scale: scale, height: height, isDark: isDark)
+    }
+
+    @Test func theFilmShowsNoHomeRoadAndWhoeverIsMovedArrivesHere() async throws {
+        let demo = try #require(DemoHub(word: "film"))
+        #expect(demo.twin == nil && demo.computers.count == 2)
+        #expect(demo.computers.map(\.name) == [Words.DemoNames.tower, Words.DemoNames.server])
+        #expect(!demo.news.isEmpty)
+        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.folder)/\(HostPhrases.fileName).json")))
+        let host = HostModel(desk: DemoHostDesk(pause: { _ in await Task.yield() }, arrived: { DemoService.join($0, $1) }), phrases: phrases)
+        let following = Task { await host.follow() }
+        defer { following.cancel() }
+        let server = try #require(demo.computers.last)
+        func shown(_ id: String) -> HostAgentList.Shown? { host.lists[server.machine]?.agents.first { $0.id == id }?.shown }
+        func wait(_ what: String, _ isSo: () async -> Bool) async throws {
+            for _ in 0..<200 {
+                if await isSo() { return }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            Issue.record("não aconteceu: \(what)")
+        }
+        host.look(at: server)
+        try await wait("a lista chegar") { shown("2") == .waiting }
+        host.ask(.say(on: server.machine, agent: "2", text: "oi"), HostShown(agent: "web-server-rev", there: "Servidor"))
+        try await wait("o agente pôr-se a trabalhar") {
+            host.look(at: server); return shown("2") == .working
+        }
+        host.ask(
+            .bringHere(from: server.machine, agent: "2", HostLanding(name: "trazido-do-filme", preset: "reviewer")),
+            HostShown(agent: "web-server-rev", there: "Servidor"))
+        try await wait("o agente sair de lá") {
+            host.look(at: server); return shown("2") == nil
+        }
+        let here = await DemoService().backgroundSessions(on: .mac).sessions.map(\.name)
+        #expect(here.contains("trazido-do-filme"))
     }
 
     private func scrolled(in view: NSView) -> NSScrollView? {

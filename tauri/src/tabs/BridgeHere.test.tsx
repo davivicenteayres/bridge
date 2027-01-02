@@ -105,6 +105,18 @@ test("who came from elsewhere is told inside this computer's card, and the rest 
   expect(mine.indexOf("<details")).toBeGreaterThan(mine.indexOf('class="tokens"'));
 });
 
+test("an agent that has just arrived joins the ones already in this computer's card", () => {
+  const arrived = [
+    { id: "x", name: "web-server-b1", role: "builder", project: "web-server", mood: "working" },
+  ] as const;
+  const html = renderToStaticMarkup(
+    <BridgeTab here={windows} demo={demo} sessions={seen([line({})])} arrived={arrived} />,
+  );
+  const mine = plain(card(html, "Windows"));
+  expect(mine).toContain("Windows · 2 agentes");
+  expect(mine).toContain("web-server-b1");
+});
+
 test("with no session here the card says nenhum agente and invents nobody", () => {
   const html = renderToStaticMarkup(<BridgeTab here={windows} demo={demo} sessions={seen([])} />);
   const mine = card(html, "Windows");

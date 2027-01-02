@@ -265,6 +265,7 @@ export function BridgeTab({
   awake = null,
   other: another = null,
   others = [],
+  arrived = [],
 }: {
   here: Here;
   demo: Demo;
@@ -283,10 +284,12 @@ export function BridgeTab({
   awake?: AwakeNote | null;
   other?: ReactNode;
   others?: readonly OtherPlace[];
+  arrived?: readonly Agent[];
 }) {
   const computer = hereComputer(here) ?? "windows";
   const there = other(computer);
-  const mine = herePlace(computer, sessions);
+  const own = herePlace(computer, sessions);
+  const mine = { ...own, place: { ...own.place, agents: [...own.place.agents, ...arrived] } };
   const sees = computer === "windows" && !isHomeClosed;
   const fromMac = sees ? (mac ? macPlace(mac) : macNotSeen) : null;
   const therePlace = isHomeClosed
@@ -431,6 +434,7 @@ export function LiveBridgeTab({
   awake = null,
   other: another = null,
   others = [],
+  arrived = [],
 }: {
   here: Here;
   demo: Demo;
@@ -443,6 +447,7 @@ export function LiveBridgeTab({
   awake?: AwakeNote | null;
   other?: ReactNode;
   others?: readonly OtherPlace[];
+  arrived?: readonly Agent[];
 }) {
   const mac = useSharedMacView();
   const { agents } = useAgents();
@@ -466,6 +471,7 @@ export function LiveBridgeTab({
       awake={awake}
       other={another}
       others={others}
+      arrived={arrived}
     />
   );
 }

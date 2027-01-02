@@ -245,7 +245,7 @@ final class DemoService: BridgeService {
         switch computer {
         case .mac:
             let parked = Set(await state.parked.map(\.sessionID))
-            let here = onMac + (await state.crossed).map(\.here).map(Self.macSession)
+            let here = onMac + ((await state.crossed).map(\.here) + (await state.joined)).map(Self.macSession)
             let ended = await state.ended
             return BackgroundSessionList(
                 device: .mac,
@@ -307,6 +307,13 @@ final class DemoService: BridgeService {
 extension DemoService {
     static let sampleMacSessions: [BackgroundSession] = story.sessions(on: .mac, now: Date())
 
+    static func join(_ agent: HostAgentList.Agent, _ landing: HostLanding) {
+        let here = Agent(
+            pid: 5200, block: Agent.macSessionPrefix + "f11a0001", claudeSessionID: "f11a0001-0000-4000-8000-00000000c001",
+            cwd: "/Users/dev/code/\(agent.project)", args: "", source: "claude --bg", runningSeconds: 0, sessionName: landing.name)
+        demoJoined.withLock { $0 = [here] }
+    }
+
     static func macSession(_ agent: Agent) -> BackgroundSession {
         BackgroundSession(
             shortID: String(agent.claudeSessionID.prefix(8)), sessionID: agent.claudeSessionID, name: agent.sessionName ?? agent.name,
@@ -337,6 +344,8 @@ actor DemoState {
     var parked: [ParkedSession] { demoParked.withLock { $0 } }
     func park(_ session: ParkedSession) { demoParked.withLock { $0.append(session) } }
     func unparkAll() { demoParked.withLock { $0 = [] } }
+    var joined: [Agent] { demoJoined.withLock { $0 } }
 }
 
 private let demoParked = Mutex<[ParkedSession]>([])
+private let demoJoined = Mutex<[Agent]>([])

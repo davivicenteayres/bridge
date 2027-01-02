@@ -393,7 +393,7 @@ public struct DemoHub: Sendable {
             [
                 "hub", "hubOther", "hubFull", "hubThree", "hubFive", "hubForget", "hubOne", "hubAway", "hubCut", "hubForgot", "hubStuck",
                 "hubStuckAll", "hubBig", "hubBox", "hubOrders", "hubNoClaude", "hubNobody", "hubOpens", "hubHomeForget", "hubHomeOff", "hubStopped",
-                "hubNew", "hubAwake", "startAgain", "startAgainAll", "startAgainServer",
+                "hubNew", "hubAwake", "film", "startAgain", "startAgainAll", "startAgainServer",
             ]
             .contains(word)
         else { return nil }
@@ -430,17 +430,19 @@ public struct DemoHub: Sendable {
         wasForgottenByAll = word == "startAgainAll"
         wasForgottenByServer = word == "startAgainServer"
         isAway = word == "hubAway"
-        let isTied = word == "hubThree" || word == "hubFive"
-        let same = isAway || isTied || word == "hubOne" || word == "hubHomeForget" ? one(7, "Windows", .windows) : nil
-        twin = same?.machine
+        let isFilm = word == "film"
+        let isTied = word == "hubThree" || word == "hubFive" || isFilm
+        let same =
+            isAway || isTied || word == "hubOne" || word == "hubHomeForget" ? one(7, isFilm ? Words.DemoNames.tower : "Windows", .windows) : nil
+        twin = isFilm ? nil : same?.machine
         let server = one(2, Words.DemoNames.server, .linux)
-        let direct = server.map { [HostEvent.path(HostPath(machine: $0.machine, how: word == "hubBig" ? .internet : .direct))] } ?? []
+        let direct = server.map { [HostEvent.path(HostPath(machine: $0.machine, how: word == "hubBig" || isFilm ? .internet : .direct))] } ?? []
         guard word != "hubNew" else {
             (news, computers, links, account) = ([], [], [], [])
             return
         }
         guard word == "hubFull" else {
-            news = direct + (same.map { [.path(HostPath(machine: $0.machine, how: .internet))] } ?? [])
+            news = direct + (same.map { [.path(HostPath(machine: $0.machine, how: isFilm ? .direct : .internet))] } ?? [])
             let cloud = word == "hubFive" ? one(8, Words.DemoNames.cloud, .linux) : nil
             computers = [same, server, cloud].compactMap(\.self)
             let since = UInt64(now.timeIntervalSince1970) - 600
