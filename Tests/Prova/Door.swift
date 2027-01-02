@@ -52,8 +52,7 @@ struct WindowsDoor {
     }
 
     private static func serveFiles(_ home: String) -> Int32 {
-        var words: [UnsafeMutablePointer<CChar>?] = [sftp, "-d", home].map { strdup($0) }
-        words.append(nil)
+        let words: [UnsafeMutablePointer<CChar>?] = [strdup(sftp), strdup("-d"), strdup(home), nil]
         execv(sftp, words)
         return 1
     }
