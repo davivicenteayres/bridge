@@ -264,6 +264,20 @@ async fn starting_on_windows_runs_claude_directly_and_arguments_arrive_untouched
 
 #[test]
 fn the_started_line_gives_the_id_and_a_note_alone_is_not_a_copy() {
+    let idle = parse_started("backgrounded · 2821b18a · espera (idle — send a prompt to start)\n")
+        .unwrap();
+    assert_eq!(
+        (idle.short_id.as_str(), idle.name.as_deref()),
+        ("2821b18a", Some("espera"))
+    );
+    let nameless =
+        parse_started("backgrounded · a216dfbd (idle — send a prompt to start)\n").unwrap();
+    assert_eq!(
+        (nameless.short_id.as_str(), nameless.name),
+        ("a216dfbd", None)
+    );
+    let named = parse_started("backgrounded · 2821b18a · b1 (rascunho)\n").unwrap();
+    assert_eq!(named.name.as_deref(), Some("b1 (rascunho)"));
     let plain = parse_started("backgrounded · abc123\n").unwrap();
     assert_eq!((plain.short_id.as_str(), plain.name), ("abc123", None));
     let copy = parse_started(

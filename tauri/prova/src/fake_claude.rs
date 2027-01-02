@@ -348,11 +348,17 @@ impl Fake {
     }
 
     fn first(&self, mut agent: Agent, text: Option<String>) -> Answer {
-        match text {
-            Some(text) => self.work(&mut agent, &text)?,
-            None => self.keep(&agent)?,
-        }
-        Ok(format!("backgrounded · {} · {}\n", agent.id, agent.name))
+        let idle = if let Some(text) = text {
+            self.work(&mut agent, &text)?;
+            String::new()
+        } else {
+            self.keep(&agent)?;
+            format!(" (idle — {FIRST_NEED})")
+        };
+        Ok(format!(
+            "backgrounded · {} · {}{idle}\n",
+            agent.id, agent.name
+        ))
     }
 
     fn conversation(&self, agent: &Agent) -> PathBuf {

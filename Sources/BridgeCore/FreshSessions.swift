@@ -6,6 +6,11 @@ extension BackgroundSessions {
     static let freshPrefix = "kb-first:"
     static let overPrefix = "kb-over:"
 
+    static func withoutTheNeed(_ said: String) -> String {
+        guard said.hasSuffix(firstNeed + ")"), let at = said.lastIndex(of: "(") else { return said }
+        return said[..<at].trimmingCharacters(in: .whitespaces)
+    }
+
     struct Asking: Decodable {
         var needs: String?
     }

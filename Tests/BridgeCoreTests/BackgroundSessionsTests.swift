@@ -438,6 +438,15 @@ extension SessionStart {
         return (woken, runner.recorded.map { Array($0.arguments.dropFirst(6)) }.filter { $0.first != "agents" })
     }
 
+    @Test(arguments: [
+        ("backgrounded · 2821b18a · espera (idle — send a prompt to start)", "2821b18a", "espera"),
+        ("backgrounded · a216dfbd (idle — send a prompt to start)", "a216dfbd", nil),
+        ("backgrounded · 2821b18a · b1 (rascunho)", "2821b18a", "b1 (rascunho)"),
+    ]) func whatClaudeExplainsIsNotTheName(line: String, id: String, name: String?) {
+        let started = BackgroundSessions.parseStarted(line + "\n")
+        #expect(started?.shortID == id && started?.name == name)
+    }
+
     @Test func whoWaitedForThePersonIsWokenWithoutAWord() async throws {
         let asking = try await Self.wake("blocked", after: Sample.winIdle)
         #expect(asking.0 == .backUnasked)

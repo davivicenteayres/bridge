@@ -631,7 +631,7 @@ public struct BackgroundSessions: Sendable {
                 notes.append(String(text.dropFirst(5)).trimmingCharacters(in: .whitespaces))
                 continue
             }
-            let parts = text.split(separator: "·").map { $0.trimmingCharacters(in: .whitespaces) }
+            let parts = text.split(separator: "·").map { withoutTheNeed($0.trimmingCharacters(in: .whitespaces)) }
             guard started == nil, parts.count >= 2, parts[0] == "backgrounded", isValidShortID(parts[1]) else { continue }
             started = StartedSession(shortID: parts[1], name: parts.count > 2 && !parts[2].isEmpty ? parts[2] : nil)
         }

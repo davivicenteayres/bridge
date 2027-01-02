@@ -8,6 +8,13 @@ use crate::agents::is_attach_id;
 
 const FIRST_NEED: &str = "send a prompt to start";
 
+pub(super) fn without_the_need(said: &str) -> &str {
+    said.strip_suffix(')')
+        .and_then(|text| text.strip_suffix(FIRST_NEED))
+        .and_then(|text| text.rfind('('))
+        .map_or(said, |at| said[..at].trim_end())
+}
+
 #[derive(Deserialize)]
 struct Asking {
     needs: Option<String>,
