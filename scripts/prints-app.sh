@@ -68,7 +68,7 @@ counterproof() {
   screencapture -x "$plant"
   if caught=$(says "$plant" "$planted") || [[ $caught != *"'$planted' tem palavras em português"* || $caught != *"'$planted' está cortado"* ]]; then
     echo "prints-app: pus '$planted' no nome de um preset e, cortada, na imagem, e a prova não apanhou as duas coisas. Disse: $caught" >&2
-    wrong+="$name: a contraprova falhou."$'\n'
+    wrong+="contraprova "
     return 0
   fi
   echo "prints-app: a frase em português posta de propósito foi apanhada, e cortada também."
@@ -151,7 +151,7 @@ shoot() {
     exit 1
   fi
   if [ "$language" = en ]; then
-    said=$(says "$shot") || wrong+="$said"$'\n'
+    said=$(says "$shot") || { wrong+="$name "; echo "$said" >&2; }
     [ "$name" != "bridge-mac-presets-light-$sha.png" ] || counterproof
   fi
   kill "$pid"
@@ -266,8 +266,7 @@ shoot agents dark "bridge-mac-first-welcome-dark-maximo-$sha.png" --demo-narrow 
 [ -z "$only_names" ] || exit 0
 [ "$language" = pt ] || system_speaks
 if [ -n "$wrong" ]; then
-  printf '%s' "$wrong" >&2
-  echo "prints-app: em inglês, a demonstração do Mac ainda mostra português ou texto cortado nas telas acima, ou a contraprova falhou." >&2
+  echo "prints-app: em inglês, a demonstração do Mac ainda mostra português ou texto cortado, ou a contraprova falhou, em: $wrong" >&2
   exit 1
 fi
 echo "prints-app: $(find "$shots" -name "*.png" | wc -l | tr -d ' ') prints da Bridge do Mac em $shots ($part), no macOS $(sw_vers -productVersion)."
