@@ -1,0 +1,59 @@
+name: ensaio folha
+on:
+  push:
+    branches: [T21328-ensaio-b]
+permissions:
+  contents: read
+  actions: read
+env:
+  GH_TOKEN: ${{ github.token }}
+  SHA: fbfade8318ad34f0de8257d348d566fc71e24b79
+  RUN: "53243697489"
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        run: |
+          gh run download $env:RUN -R $env:GITHUB_REPOSITORY -n "tauri-windows-app-$env:SHA" -D app
+          Get-ChildItem app
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress | Select-Object -Last 3 }
+          Get-CimInstance Win32_VideoController | Format-List Name, CurrentHorizontalResolution, CurrentVerticalResolution, CurrentRefreshRate
+          Get-CimInstance Win32_Processor | Format-List Name, NumberOfLogicalProcessors
+          New-Item -ItemType Directory film | Out-Null
+      - shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          node --version
+          function Get-Busy([int]$id) {
+            $sum = { $all = Get-CimInstance Win32_Process; $family = @($id); do { $n = $family.Count; $family = @($family + @($all | Where-Object { $family -contains $_.ParentProcessId } | ForEach-Object { $_.ProcessId }) | Sort-Object -Unique) } while ($family.Count -gt $n); (Get-Process -Id $family -ErrorAction SilentlyContinue | Measure-Object -Property CPU -Sum).Sum }
+            $clock = [Diagnostics.Stopwatch]::StartNew(); $from = & $sum; Start-Sleep 30; $to = & $sum
+            [math]::Round(($to - $from) * 1000 / $clock.Elapsed.TotalSeconds, 1)
+          }
+          $runs = [ordered]@{
+            "Agentes, sem depuração" = @("--section", "agents")
+            "Ponte simples, sem depuração" = @("--section", "bridge")
+            "Ponte com cinco, sem depuração" = @("--section", "bridge", "--demo-computer", "hubFive")
+            "painel de um computador, sem depuração" = @("--section", "bridge", "--demo-computer", "list")
+            "a folha Trazer aberta, sem depuração" = @("--section", "bridge", "--demo-computer", "bring")
+            "a folha Trazer aberta e movimento reduzido, sem depuração" = @("--section", "bridge", "--demo-computer", "bring", "--demo-motion", "reduzido")
+            "Agentes, COM depuração" = @("--section", "agents")
+            "Ponte com cinco, COM depuração" = @("--section", "bridge", "--demo-computer", "hubFive")
+            "a folha Trazer aberta, COM depuração" = @("--section", "bridge", "--demo-computer", "bring")
+          }
+          $key = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          foreach ($name in $runs.Keys) {
+            if ($name -like "*COM dep*") { New-Item -Path $key -Force | Out-Null; Set-ItemProperty -Path $key -Name "bridge.exe" -Value "--remote-debugging-port=9333 --remote-allow-origins=*" }
+            $app = Start-Process app/bridge.exe -ArgumentList (@("--demo", "--demo-dark", "--demo-language", "en", "--demo-sessions", "5", "--demo-glass", "nenhum") + $runs[$name]) -PassThru
+            Start-Sleep 15
+            "QUADRO $($name): $(Get-Busy $app.Id) e $(Get-Busy $app.Id) ms de processador por segundo"
+            Stop-Process -Id $app.Id -Force; Start-Sleep 3
+          }
+          exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: {name: folha, path: film, retention-days: 3}

@@ -1,0 +1,11 @@
+const [port, act] = process.argv.slice(2);
+const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((p) => p.type === "page");
+const wire = new WebSocket(page.webSocketDebuggerUrl); await new Promise((go) => (wire.onopen = go));
+let last = 0; const waits = new Map(); wire.onmessage = ({ data }) => { const s = JSON.parse(data); waits.get(s.id)?.(s); };
+const js = (expression) => new Promise((go) => { waits.set(++last, (r) => go(r.result.result?.value)); wire.send(JSON.stringify({ id: last, method: "Runtime.evaluate", params: { expression, returnByValue: true, awaitPromise: true } })); });
+const click = (w, s) => js(`(async () => { const e = [...document.querySelectorAll("button")].find((e) => e.getClientRects().length && ((e.getAttribute("aria-label") ?? "").startsWith(${JSON.stringify(w)}) || e.textContent.trim().startsWith(${JSON.stringify(w)}))); e?.click(); await new Promise((go) => setTimeout(go, ${s})); return !!e; })()`);
+if (act === "servidor") await click("Server", 900);
+if (act === "abrir") await click("Move “web-server-b1” here", 900);
+if (act === "fechar") await click("Cancel", 900);
+console.log("QUADRO", act, "folhas", await js('document.querySelectorAll("dialog[open]").length'), "animações", await js("document.getAnimations().length"), "rAF pedidos em 3 s:", await js('new Promise((go) => { const was = window.requestAnimationFrame; let n = 0; window.requestAnimationFrame = (f) => { n += 1; return was.call(window, f); }; setTimeout(() => { window.requestAnimationFrame = was; go(n); }, 3000); })'));
+process.exit(0);
