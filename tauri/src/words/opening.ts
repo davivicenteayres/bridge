@@ -272,8 +272,8 @@ export const sessionErrors = {
     now() === "pt" ? `O agente não voltou: ${why}.` : `The agent didn't come back: ${why}.`,
   backUnasked: ({ agent }: { agent: string }): string =>
     now() === "pt"
-      ? `O agente ${agent} voltou a rodar, mas o Claude não repete a pergunta. Mande uma mensagem pra ele continuar.`
-      : `Agent ${agent} is running again, but Claude won't repeat its question. Send a message to let it continue.`,
+      ? `O agente ${agent} voltou a rodar, mas o Claude Code não repete a pergunta. Mande uma mensagem pra ele continuar.`
+      : `Agent ${agent} is running again, but Claude Code won't repeat its question. Send a message to let it continue.`,
   copyOpened: ({ agent, id }: { agent: string; id: string }): string =>
     now() === "pt"
       ? `O Claude Code abriu uma cópia de ${agent} (${id}) em vez de o retomar, e o original continua na lista, sem rodar. Continue na cópia e tire o original da lista.`

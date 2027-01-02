@@ -390,11 +390,21 @@ fn falls(ours: &[u32]) -> Answer<()> {
     if ours.iter().any(|pid| *pid < 2) {
         return Err(format!("não mato estes processos: {ours:?}").into());
     }
-    let pids = ours.iter().map(u32::to_string);
     let out = if cfg!(windows) {
-        let named = pids.flat_map(|pid| ["/PID".to_owned(), pid]);
-        Command::new("taskkill").arg("/F").args(named).output()?
+        let named = ours
+            .iter()
+            .flat_map(|pid| ["/PID".to_owned(), pid.to_string()]);
+        Command::new("taskkill")
+            .args(["/F", "/T"])
+            .args(named)
+            .output()?
     } else {
+        let all = Command::new("ps")
+            .args(["-axo", "pid=,ppid="])
+            .output()?
+            .stdout;
+        let family = with_children(ours, &String::from_utf8_lossy(&all));
+        let pids = family.iter().map(u32::to_string);
         Command::new("kill").arg("-KILL").args(pids).output()?
     };
     if out.status.success() {
@@ -405,6 +415,27 @@ fn falls(ours: &[u32]) -> Answer<()> {
         String::from_utf8_lossy(&out.stderr).trim()
     )
     .into())
+}
+
+fn with_children(ours: &[u32], all: &str) -> Vec<u32> {
+    let pairs: Vec<(u32, u32)> = all
+        .lines()
+        .filter_map(|line| {
+            let mut numbers = line.split_whitespace().map(str::parse);
+            Some((numbers.next()?.ok()?, numbers.next()?.ok()?))
+        })
+        .collect();
+    let mut family = ours.to_vec();
+    let mut at = 0;
+    while let Some(parent) = family.get(at).copied() {
+        for (child, its_parent) in &pairs {
+            if *its_parent == parent && !family.contains(child) {
+                family.push(*child);
+            }
+        }
+        at += 1;
+    }
+    family
 }
 
 fn pid_said(text: &str) -> Option<u32> {
@@ -851,7 +882,14 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::pid_said;
+    use super::{pid_said, with_children};
+
+    #[test]
+    fn only_the_family_of_what_was_opened_is_taken() {
+        let all = "    1     0\n  10     1\n  11    10\n  12    11\n  20     1\n  21    20\n";
+        assert_eq!(with_children(&[10, 12], all), [10, 12, 11]);
+        assert_eq!(with_children(&[21], all), [21]);
+    }
 
     #[test]
     fn only_a_number_said_to_be_the_process_is_taken() {

@@ -45,7 +45,7 @@ import Testing
 
     @Test func whoWaitedForThePersonNeedsAMessage() {
         let said = AppModel.said(of: .backUnasked, "b1", on: .mac)
-        #expect(said == "O agente b1 voltou a rodar, mas o Claude não repete a pergunta. Mande uma mensagem pra ele continuar.")
+        #expect(said == "O agente b1 voltou a rodar, mas o Claude Code não repete a pergunta. Mande uma mensagem pra ele continuar.")
     }
 
     @Test func aCopyIsNotSaidToBeTheAgent() {

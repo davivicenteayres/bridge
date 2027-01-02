@@ -265,8 +265,8 @@ extension Words {
         public static func notBack(why: String) -> String { Language.now == .pt ? "O agente não voltou: \(why)." : "The agent didn't come back: \(why)." }
         public static func backUnasked(agent: String) -> String {
             Language.now == .pt
-                ? "O agente \(agent) voltou a rodar, mas o Claude não repete a pergunta. Mande uma mensagem pra ele continuar."
-                : "Agent \(agent) is running again, but Claude won't repeat its question. Send a message to let it continue."
+                ? "O agente \(agent) voltou a rodar, mas o Claude Code não repete a pergunta. Mande uma mensagem pra ele continuar."
+                : "Agent \(agent) is running again, but Claude Code won't repeat its question. Send a message to let it continue."
         }
         public static func copyOpened(agent: String, id: String) -> String {
             Language.now == .pt

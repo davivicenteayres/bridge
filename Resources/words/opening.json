@@ -371,8 +371,8 @@
       "en": "The agent didn't come back: {why}."
     },
     "backUnasked": {
-      "pt": "O agente {agent} voltou a rodar, mas o Claude não repete a pergunta. Mande uma mensagem pra ele continuar.",
-      "en": "Agent {agent} is running again, but Claude won't repeat its question. Send a message to let it continue."
+      "pt": "O agente {agent} voltou a rodar, mas o Claude Code não repete a pergunta. Mande uma mensagem pra ele continuar.",
+      "en": "Agent {agent} is running again, but Claude Code won't repeat its question. Send a message to let it continue."
     },
     "copyOpened": {
       "pt": "O Claude Code abriu uma cópia de {agent} ({id}) em vez de o retomar, e o original continua na lista, sem rodar. Continue na cópia e tire o original da lista.",
