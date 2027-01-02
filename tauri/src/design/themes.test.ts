@@ -194,6 +194,8 @@ test("every theme variable the tokens read comes in the first paint of every the
   const painted = new Set([
     ...(book?.tokens ?? []),
     "on-accent",
+    "on-live",
+    "on-alert",
     "live-text",
     "decide-text",
     "alert-text",
@@ -309,4 +311,27 @@ test("a warning on the page itself stands on a plate, and reads at 4.5:1 there, 
     }),
   );
   expect(dim).toEqual([]);
+});
+
+test("the text on a green or a red button reaches 4.5:1, in the Bridge's own look and in every theme", () => {
+  const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
+  const sides = (name: string): string[] => {
+    const found = new RegExp(`--${name}: light-dark\\((#[0-9a-f]+), (#[0-9a-f]+)\\);`).exec(css);
+    return [found?.[1] ?? "", found?.[2] ?? ""].map((color) =>
+      color === "#fff" ? "#ffffff" : color,
+    );
+  };
+  for (const name of ["green", "red"]) {
+    const [fills, inks] = [sides(name), sides(`on-${name}`)];
+    for (const side of [0, 1]) {
+      expect(contrast(inks[side] ?? "", fills[side] ?? "")).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+  for (const item of book?.themes ?? []) {
+    const derived = derivedOf(item);
+    for (const state of ["live", "alert"] as const) {
+      const ink = derived?.[`on-${state}`] ?? "";
+      expect(contrast(ink, item.colors[state] ?? "")).toBeGreaterThanOrEqual(4.5);
+    }
+  }
 });

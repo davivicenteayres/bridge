@@ -13,6 +13,8 @@ export const pillStates = ["live", "decide", "alert"] as const;
 
 export type Derived = {
   "on-accent": string;
+  "on-live": string;
+  "on-alert": string;
   "live-text": string;
   "decide-text": string;
   "alert-text": string;
@@ -184,6 +186,8 @@ export function derivedOf(theme: ColorTheme): Derived | null {
   const accent = theme.colors["accent"] ?? "#000000";
   return {
     "on-accent": onAccent(accent),
+    "on-live": onAccent(theme.colors["live"] ?? "#000000"),
+    "on-alert": onAccent(theme.colors["alert"] ?? "#000000"),
     "live-text": live,
     "decide-text": decide,
     "alert-text": alert,

@@ -86,7 +86,7 @@ struct JoinView: View {
             line(Words.Join.joinBoth)
             HStack(spacing: 8) {
                 GrowingButton(Words.Buttons.close, action: acts.close).buttonStyle(.bordered)
-                GrowingButton(Words.Join.joinAgain, action: acts.again).buttonStyle(.glassProminent).tint(Tone.live)
+                GrowingButton(Words.Join.joinAgain, action: acts.again).buttonStyle(.filled(.live))
             }
         case .failed(let failed, _):
             let why = Joining.failure(failed)
@@ -98,7 +98,7 @@ struct JoinView: View {
                 if why.first == .close {
                     after(.close).buttonStyle(PlainStrong())
                 } else {
-                    after(why.first).buttonStyle(.glassProminent).tint(Tone.live)
+                    after(why.first).buttonStyle(.filled(.live))
                 }
             }
         }
@@ -234,8 +234,7 @@ private struct JoinNumbers: View {
         HStack(spacing: 10) {
             GrowingButton(Words.Buttons.cancel, action: acts.close).buttonStyle(.bordered)
             GrowingButton(Words.Buttons.goOn, action: send)
-                .buttonStyle(.glassProminent)
-                .tint(Tone.live)
+                .buttonStyle(.filled(.live))
                 .disabled(!Joining.isWhole(typed) || isOwn)
             JoinLeft(end: meeting.endsAt)
         }
@@ -277,8 +276,7 @@ private struct JoinedStep: View {
                 keep()
                 acts.openAgent()
             }
-            .buttonStyle(.glassProminent)
-            .tint(Tone.live)
+            .buttonStyle(.filled(.live))
         }
     }
 

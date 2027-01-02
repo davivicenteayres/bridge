@@ -6,7 +6,7 @@ failed=0
 parts="tauri-build tauri-buttons tauri-checks tauri-english tauri-login tauri-smoke tauri-update tauri-weigh"
 needs() {
   jq -n --arg changes "$1" --arg decided "$2" --arg tauri "$3" --arg mac "${4:-success}" --arg prints "${5:-$3}" --arg wants "${6-true}" --arg parts "$parts" '{
-    changes: {result: $changes, outputs: ((if $decided == "" then {} else {tauri: $decided} end) + (if $wants == "" then {} else {mac: $wants} end) + {english: "false"})},
+    changes: {result: $changes, outputs: ((if $decided == "" then {} else {tauri: $decided, "host-mac": $decided} end) + (if $wants == "" then {} else {mac: $wants} end) + {english: "false"})},
     mac: {result: $mac, outputs: {prints: "success"}},
     "mac-prints": {result: $mac, outputs: {}},
     "mac-english": {result: "skipped", outputs: {}},
@@ -70,6 +70,18 @@ ok falha "as telas do Mac em inglês, pedidas e puladas" "$(english true skipped
 ok falha "as telas do Mac em inglês puladas sem o changes dizer nada" "$(english "" skipped)"
 for result in failure cancelled; do
   ok falha "as telas do Mac em inglês deram $result" "$(english true "$result")"
+done
+rehearsed() {
+  local mac=success
+  [ "$1" = true ] || mac=skipped
+  needs success true success "$mac" success "$1" | jq --arg asked "$2" --arg result "$3" '(if $asked == "" then del(.changes.outputs["host-mac"]) else .changes.outputs["host-mac"] = $asked end) | ."host-mac".result = $result'
+}
+ok passa "ensaio sem Mac: o host / mac pulado porque o changes disse" "$(rehearsed false false skipped)"
+ok falha "o host / mac pulado, e o changes disse que rodava" "$(rehearsed false true skipped)"
+ok falha "o host / mac pulado sem o changes dizer nada" "$(rehearsed false "" skipped)"
+ok falha "o host / mac dispensado num run que pede o Mac" "$(rehearsed true false skipped)"
+for result in failure cancelled; do
+  ok falha "o host / mac deu $result num ensaio sem Mac" "$(rehearsed false false "$result")"
 done
 ok falha "falta um job" "$(needs success true success | jq 'del(.mac)')"
 ok falha "os dois jobs antigos no lugar do mac" "$(needs success true success | jq '.unit = .mac | .app = .mac | del(.mac)')"
@@ -166,7 +178,8 @@ in_job tauri-build "run: rm -rf target/release/bundle/nsis"
 in_job tauri-build "run: ../scripts/stage-host.sh"
 in_job tauri-build "run: ../scripts/check-app-commands.sh target/release/build"
 rehearsal="github.event_name == 'workflow_dispatch' && !inputs.mac"
-in_job changes "REHEARSAL: \${{ $rehearsal }}"
+[ "$(job changes | grep -cF "REHEARSAL: \${{ $rehearsal }}")" = 2 ] || broken "as duas decisões do changes sobre o Mac sabem que é um ensaio, e só o pedido à mão o pode ser (T21355)"
+[ "$(job changes | grep -c 'REHEARSAL: ')" = 2 ] || broken "o changes só tem uma maneira de dizer que é um ensaio (T21355)"
 in_job ci-ok "name: \${{ $rehearsal && 'ensaio sem Mac, não vale pra merge' || 'ci-ok' }}"
 [ "$(grep -A7 '^  workflow_dispatch:$' "$yml" | grep -c '^        default: true$')" = 1 ] || broken "sem dizer nada, o pedido à mão roda o Mac"
 mac_body=$(job mac)
@@ -213,8 +226,11 @@ for run in ./scripts/test-console-of.ps1 "./scripts/smoke-tauri.ps1 10 -Demo -Tr
 done
 in_job tauri-buttons 'run: ./scripts/buttons-windows.ps1 -App tauri/target/release/bridge.exe -Fake tauri/target/fake/fake-claude.exe -Shots tauri/target/buttons'
 in_job tauri-buttons 'run: ./scripts/awake-windows.ps1 -App tauri/target/release/bridge.exe -FakeHost tauri/target/fake/fake-host.exe -Shots tauri/target/buttons'
+in_job mac 'run: scripts/check-owner-answer.sh'
 in_job mac-prints 'run: scripts/quiet-mac.sh build/to-print/fake-claude'
 in_job mac-prints 'run: scripts/presets-mac.sh build/to-print/fake-claude'
+in_job mac-prints 'run: scripts/home-buttons-mac.sh build/to-print/kb-prova build/to-print/fake-claude clicks'
+in_job mac-english 'run: scripts/home-buttons-mac.sh build/to-print/kb-prova build/to-print/fake-claude waits'
 in_job mac-prints 'scripts/terminals-mac.sh "$terminal" build/to-print/fake-claude || failed=1'
 in_job mac-english 'PRINTS_LANGUAGE: en'
 in_job mac-english 'PRINTS_TEXT_SIZE: maximo'
@@ -264,7 +280,23 @@ engine_on_mac=$(job host-mac)
 grep -qx '        run: cargo test -p bridge-host -p bridge-core --locked' <<<"$engine_on_mac" || broken "o host / mac corre os testes do motor, e nada depois deles esconde a falha (T17159)"
 grep -qE '^      (- |  )if:' <<<"$engine_on_mac" && broken "nenhum passo do host / mac se pode pular (T17159)"
 grep -q '^    runs-on: macos-26$' <<<"$engine_on_mac" && grep -q '^    timeout-minutes: 20$' <<<"$engine_on_mac" || broken "o motor que fala com os outros computadores também é testado num Mac, na macos-26 comum, que é grátis, e em 20 min no máximo (T17159)"
-grep -q "^    if: needs.changes.outputs.tauri == 'true'$" <<<"$engine_on_mac" || broken "o host / mac só é pulado quando o PR não mexe no tauri (T17159)"
+grep -q "^    if: needs.changes.outputs.host-mac == 'true'$" <<<"$engine_on_mac" || broken "o host / mac só é pulado quando o changes diz que não precisa (T17159, T21355)"
+decides() {
+  awk '/^        id: decide$/ { on = 1 } on && /^      - name:/ { exit } on && text { sub(/^          /, ""); print } on && /^        run: \|$/ { text = 1 }' <<<"$(job changes)"
+}
+says() {
+  local want=$1 what=$2 event=$3 rehearsal=$4
+  local out summary got
+  out=$(mktemp)
+  summary=$(mktemp)
+  EVENT=$event REHEARSAL=$rehearsal BASE=HEAD HEAD_SHA=HEAD GITHUB_OUTPUT=$out GITHUB_STEP_SUMMARY=$summary bash -euo pipefail -c "$(decides)" >/dev/null 2>&1
+  got="$(sort "$out" | tr '\n' ' ')$(grep -c 'o host / mac ficou por provar' "$summary")"
+  rm -f "$out" "$summary"
+  [ "$got" = "$want" ] || broken "$what: devia dizer '$want' e disse '$got'"
+}
+says "host-mac=false tauri=true 1" "um ensaio sem Mac não roda o host / mac, e o resumo da corrida diz que ficou por provar (T21355)" workflow_dispatch true
+says "host-mac=true tauri=true 0" "pedido à mão com o Mac, o host / mac roda (T21355)" workflow_dispatch false
+says "host-mac=true tauri=true 0" "no main, o host / mac roda (T21355)" push false
 grep -q 'continue-on-error' <<<"$engine_on_mac" && broken "nenhum passo do host / mac esconde a falha com continue-on-error"
 in_job host "run: ../scripts/two-computers.sh"
 fake_with_the_app() {

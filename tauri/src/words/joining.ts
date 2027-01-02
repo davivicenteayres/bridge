@@ -767,7 +767,7 @@ export const panel = {
   bringNote: ({ agent, there }: { agent: string; there: string }): string =>
     now() === "pt"
       ? `“${agent}” vai parar em ${there} e continuar aqui, na mesma conversa.`
-      : `“${agent}” stops on ${there} and goes on here, in the same conversation.`,
+      : `“${agent}” stops on ${there} and continues here, in the same conversation.`,
   sendNote: ({ agent, there }: { agent: string; there: string }): string =>
     now() === "pt"
       ? `“${agent}” vai parar aqui e continuar em ${there}, na mesma conversa.`

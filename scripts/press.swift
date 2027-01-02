@@ -46,20 +46,32 @@ func key(_ code: CGKeyCode, typing text: String) {
     for isDown in [true, false] {
         let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: isDown)
         event?.keyboardSetUnicodeString(stringLength: letters.count, unicodeString: letters)
+        event?.flags = []
         event?.post(tap: .cghidEventTap)
         Thread.sleep(forTimeInterval: 0.02)
     }
 }
 
+func stroke(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
+    for isDown in [true, false] {
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: isDown)
+        event?.flags = flags
+        event?.post(tap: .cghidEventTap)
+        Thread.sleep(forTimeInterval: 0.05)
+    }
+}
+
 let arguments = CommandLine.arguments
-let usage = "uso: press PID click NOME | chosen NOME | says TEXTO | gone TEXTO | type CAMPO TEXTO | keeps CAMPO TEXTO | write TEXTO | turn NOME on|off | slide TEXTO | pick CAMPO OPCAO"
+let usage =
+    "uso: press PID click NOME [JANELA] | below NOME TITULO | chosen NOME | says TEXTO | gone TEXTO | type CAMPO TEXTO | keeps CAMPO TEXTO | menu BOTÃO OPÇÃO | folder BOTÃO PASTA | escape | write TEXTO | turn NOME on|off | slide TEXTO | pick CAMPO OPCAO"
 guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" else {
     stop("carrega em botões e escreve no teclado de quem estiver aqui: só corre no CI.")
 }
-guard arguments.count >= 4, let pid = Int32(arguments[1]) else { stop(usage) }
+guard arguments.count >= 4 || arguments.dropFirst(2).first == "escape", let pid = Int32(arguments[1]) else { stop(usage) }
 guard AXIsProcessTrusted() else { stop("este processo não tem a permissão de Acessibilidade.") }
+guard arguments[2] != "below" || arguments.count == 5 else { stop(usage) }
 let app = AXUIElementCreateApplication(pid)
-let (verb, name) = (arguments[2], arguments[3])
+let (verb, name) = (arguments[2], arguments.dropFirst(3).first ?? "")
 let patience = 30.0
 
 func shown() -> [AXUIElement] {
@@ -75,7 +87,12 @@ func isNamed(_ element: AXUIElement, _ name: String) -> Bool {
     words(element).contains { name.hasSuffix("*") ? $0.hasPrefix(name.dropLast()) : $0 == name }
 }
 
+func windows(saying text: String) -> [AXUIElement] {
+    shown().filter { role($0) == kAXWindowRole }.map { all($0) }.filter { $0.contains { words($0).contains { $0.contains(text) } } }.flatMap { $0 }
+}
+
 func inFront() -> [AXUIElement] {
+    if arguments.count == 5 { return windows(saying: arguments[4]) }
     let tree = shown()
     if let box = tree.last(where: { role($0) == kAXWindowRole && read($0, kAXSubroleAttribute) as? String == kAXDialogSubrole }) { return all(box) }
     return tree.last { role($0) == kAXSheetRole }.map { all($0) } ?? tree
@@ -98,8 +115,13 @@ func isOpen() -> Bool {
 func has(_ text: String) -> Bool { shown().contains { words($0).contains { $0.contains(text) } } }
 
 switch verb {
-case "click":
-    let buttons = { inFront().filter { [kAXButtonRole, kAXRadioButtonRole].contains(role($0)) && isNamed($0, name) } }
+case "click", "below":
+    let buttons = {
+        let isButton = { [kAXButtonRole, kAXRadioButtonRole].contains(role($0)) && isNamed($0, name) }
+        guard verb == "below" else { return inFront().filter(isButton) }
+        let below = shown().drop { !(role($0) == kAXStaticTextRole && isNamed($0, arguments[4])) }
+        return below.first(where: isButton).map { [$0] } ?? []
+    }
     let found = wait(patience) {
         let on = buttons().filter(isOn)
         return on.count == 1 ? on[0] : nil
@@ -134,6 +156,39 @@ case "keeps":
 case "chosen":
     let isChosen = { shown().contains { role($0) == kAXRadioButtonRole && words($0).contains(name) && read($0, kAXValueAttribute) as? Int == 1 } }
     guard wait(patience, { isChosen() ? true : nil }) != nil else { stop("'\(name)' devia estar escolhido. O que se vê:\n\(seen())") }
+case "escape": stroke(53)
+case "menu":
+    guard arguments.count == 5 else { stop(usage) }
+    let openers = [kAXMenuButtonRole, kAXPopUpButtonRole, kAXButtonRole]
+    guard let opener = wait(patience, { shown().first { openers.contains(role($0)) && isNamed($0, name) && isOn($0) } }) else {
+        stop("não achei o menu '\(name)'. O que se vê:\n\(seen())")
+    }
+    AXUIElementSetMessagingTimeout(opener, 1)
+    AXUIElementPerformAction(opener, kAXPressAction as CFString)
+    let item = {
+        all(opener).first { role($0) == kAXMenuItemRole && isNamed($0, arguments[4]) }
+            ?? shown().first { role($0) == kAXMenuItemRole && isNamed($0, arguments[4]) }
+    }
+    guard let item = wait(patience, item) else { stop("o menu '\(name)' não tem '\(arguments[4])'. O que se vê:\n\(seen())") }
+    AXUIElementPerformAction(item, kAXPressAction as CFString)
+case "folder":
+    guard arguments.count == 5 else { stop(usage) }
+    let chooses = { shown().contains { role($0) == kAXButtonRole && isNamed($0, name) } }
+    guard wait(patience, { chooses() ? true : nil }) != nil else { stop("a escolha de pasta não abriu. O que se vê:\n\(seen())") }
+    Thread.sleep(forTimeInterval: 1)
+    stroke(5, [.maskCommand, .maskShift])
+    Thread.sleep(forTimeInterval: 1)
+    for letter in arguments[4] { key(0, typing: String(letter)) }
+    let isWritten = { shown().contains { words($0).contains { $0.hasPrefix(arguments[4]) } } }
+    guard wait(patience, { isWritten() ? true : nil }) != nil else { stop("o caminho não ficou escrito. O que se vê:\n\(seen())") }
+    Thread.sleep(forTimeInterval: 1)
+    stroke(36)
+    Thread.sleep(forTimeInterval: 1)
+    let lit = { shown().first { role($0) == kAXButtonRole && isNamed($0, name) && isOn($0) } }
+    guard let accept = wait(patience, lit) else { stop("'\(name)' não acende. O que se vê:\n\(seen())") }
+    AXUIElementSetMessagingTimeout(accept, 1)
+    AXUIElementPerformAction(accept, kAXPressAction as CFString)
+    guard wait(patience, { chooses() ? nil : true }) != nil else { stop("a escolha de pasta não fechou. O que se vê:\n\(seen())") }
 case "turn":
     guard arguments.count == 5, ["on", "off"].contains(arguments[4]) else { stop(usage) }
     let wanted = arguments[4] == "on" ? 1 : 0

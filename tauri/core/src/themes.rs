@@ -14,7 +14,14 @@ const THEMES_SLOT: &str = "__THEMES__";
 const MEASURED: [&str; 9] = [
     "bg", "bg-2", "ink", "ink-2", "ink-3", "accent", "live", "decide", "alert",
 ];
-const DERIVED: [&str; 4] = ["on-accent", "live-text", "decide-text", "alert-text"];
+const DERIVED: [&str; 6] = [
+    "on-accent",
+    "on-live",
+    "on-alert",
+    "live-text",
+    "decide-text",
+    "alert-text",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -173,7 +180,7 @@ fn theme_problem(theme: &ColorTheme, tokens: &BTreeSet<&str>) -> Option<String> 
     }
     let derived: BTreeSet<&str> = theme.derived.keys().map(String::as_str).collect();
     if derived != DERIVED.into_iter().collect() {
-        return Some("o derived não tem as quatro cores".to_owned());
+        return Some("o derived não tem as seis cores".to_owned());
     }
     if theme.derived.values().any(|color| !is_hex(color)) {
         return Some("uma cor do derived não é #rrggbb".to_owned());

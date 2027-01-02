@@ -36,7 +36,7 @@ struct VouchView: View {
                 ForEach(said.lines, id: \.self) { line($0) }
                 HStack(spacing: 10) {
                     GrowingButton(Words.Vouch.deny) { answer(nil) }.buttonStyle(.bordered)
-                    GrowingButton(Words.Buttons.again, action: retry).buttonStyle(.glassProminent).tint(Tone.live)
+                    GrowingButton(Words.Buttons.again, action: retry).buttonStyle(.filled(.live))
                 }
             }
         }
@@ -76,8 +76,7 @@ private struct VouchNumber: View {
             HStack(spacing: 10) {
                 GrowingButton(Words.Vouch.deny) { answer(nil) }.buttonStyle(.bordered)
                 GrowingButton(Words.Vouch.approve, action: send)
-                    .buttonStyle(.glassProminent)
-                    .tint(Tone.live)
+                    .buttonStyle(.filled(.live))
                     .disabled(!Joining.isWhole(typed))
                 JoinLeft(end: endsAt)
             }
