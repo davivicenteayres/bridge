@@ -71,7 +71,7 @@ function Close-Bridge {
 
 function Start-Joining([string]$by = "Juntar computador") {
   Push-Button $by
-  Wait-Until "a janela esperar pelo outro" { Test-Words { $_.Contains("Abra “Juntar computador” no outro também") } }
+  Wait-Until "a janela esperar pelo outro" { Test-Words { $_.Contains('no outro também') } }
   Invoke-Terminal "joins" | Out-Null
   $script:mine = $null
   Wait-Until "a janela mostrar o número daqui" {
