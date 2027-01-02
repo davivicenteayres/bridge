@@ -203,6 +203,11 @@
       "resposta num formato desconhecido (BadResult)",
       "pedido que não dá pra assinar (NotSignable)"
     ],
+    "tauri/core/src/sheets.rs": [
+      "As folhas abrem logo: o navegador não mostrou uma placa gráfica.",
+      "A primeira folha com mola: {late} quadros tarde em {frames}.",
+      "As folhas passam a abrir logo até a Bridge fechar: {first} e {second} quadros tarde em duas seguidas"
+    ],
     "tauri/core/src/tray_menu.rs": ["Liberar o Windows", "Religar o Windows"],
     "tauri/core/src/tunnel.rs": [
       "echo 'Ordens recusadas: 1 com assinatura errada'; echo 'não abriu' >&2; cat",

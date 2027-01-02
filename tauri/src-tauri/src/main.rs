@@ -19,6 +19,7 @@ mod notice;
 mod presence;
 mod presets;
 mod settings;
+mod sheets;
 mod snap;
 mod trace;
 mod tray;
@@ -469,6 +470,8 @@ fn main() -> ExitCode {
             trace::trace_wanted,
             trace::trace_report,
             trace::trace_failed,
+            sheets::sheets_forced,
+            sheets::sheets_say,
             start_section,
             demo_start,
             start_sheet,
