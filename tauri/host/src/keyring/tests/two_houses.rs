@@ -38,13 +38,21 @@ pub(super) fn the_windows(name: &'static str, home: &str) -> Place {
 }
 
 pub(super) fn the_linux(name: &'static str) -> Place {
+    linux(name, false)
+}
+
+pub(super) fn a_linux_that_controls(name: &'static str) -> Place {
+    linux(name, true)
+}
+
+fn linux(name: &'static str, controls: bool) -> Place {
     let programs = Programs {
         host: given("KB_REAL_HOST"),
         claude: given("KB_FAKE_CLAUDE"),
         windows: None,
     };
     let folder = given("KB_TWO_FOLDER").join(name);
-    Place::with(name, folder, false, programs)
+    Place::with(name, folder, controls, programs)
 }
 
 fn heavy(seed: u32) -> Vec<u8> {

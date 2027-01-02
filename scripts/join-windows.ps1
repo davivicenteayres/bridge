@@ -1,10 +1,11 @@
-param([int]$LoadSeconds = 120)
+param([int]$LoadSeconds = 120, [switch]$OnlyNickname)
 $ErrorActionPreference = "Stop"
 if ($env:GITHUB_ACTIONS -ne "true") { throw "abre a Bridge como outro usuário, com chaves de mentira: só corre no CI." }
 . (Join-Path $PSScriptRoot "windows-clear.ps1")
 . (Join-Path $PSScriptRoot "window-hands.ps1")
 $place = Split-Path $PSScriptRoot -Parent
-$window = "$place\by-hand\window"
+$house = if ($OnlyNickname) { "$place\nickname" } else { "$place\by-hand" }
+$window = "$house\window"
 $Shots = "$PSScriptRoot\shots"
 $profileFolder = "$env:SystemDrive\Users\kb-person"
 $keysHome = Join-Path $PSScriptRoot "home.txt"
@@ -70,7 +71,7 @@ function Push-Seen([string]$name) {
 
 function Open-Bridge {
   $sets = @("USERNAME=kb-person", "BRIDGE_LANGUAGE=pt", "USERPROFILE=$profileFolder", "HOMEPATH=\Users\kb-person", "APPDATA=$profileFolder\AppData\Roaming", "LOCALAPPDATA=$profileFolder\AppData\Local", "TEMP=$profileFolder\AppData\Local\Temp", "TMP=$profileFolder\AppData\Local\Temp")
-  $null = Start-Process -FilePath "$place\bin\person.exe" -ArgumentList (@("$place\by-hand", "$($sets.Count)") + $sets + @("$PSScriptRoot\bridge.exe")) -WindowStyle Hidden -PassThru -RedirectStandardError "$PSScriptRoot\bridge-join-stderr.txt"
+  $null = Start-Process -FilePath "$place\bin\person.exe" -ArgumentList (@($house, "$($sets.Count)") + $sets + @("$PSScriptRoot\bridge.exe")) -WindowStyle Hidden -PassThru -RedirectStandardError "$PSScriptRoot\bridge-join-stderr.txt"
   $script:found = $null
   Wait-Until "a Bridge abrir" { $script:found = Get-Process -Name bridge -ErrorAction SilentlyContinue | Select-Object -First 1; $null -ne $script:found }
   $null = $script:found.Handle
@@ -117,12 +118,31 @@ function Test-NothingJoined {
 }
 
 try {
-  [System.IO.File]::WriteAllText($keysHome, "$place\by-hand")
+  [System.IO.File]::WriteAllText($keysHome, $house)
   $known = "$profileFolder\AppData\Roaming\KiwiBridge\computers"
   New-Item -ItemType Directory -Force -Path $known | Out-Null
   foreach ($file in "computers.json", "you.json") { Set-Content -LiteralPath (Join-Path $known $file) -Value "{}" -NoNewline }
   $app = Open-Bridge
   Get-Process -Name "wslsettings" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  if ($OnlyNickname) {
+    Wait-Until "chegar ao Perfil" {
+      $words = @(Get-Words)
+      foreach ($name in @("Pular", "Começar", "Não, eu decido a cada vez")) {
+        if ($words -ccontains $name) { $null = Push-Seen $name; return $false }
+      }
+      if ($null -ne (Find-Edit "Apelido")) { return $true }
+      $null = Push-Seen "Perfil"
+      $false
+    }
+    Clear-OtherWindows $app.Id
+    if ((Invoke-Terminal "knows").Contains($nickname)) { throw "o outro computador já sabia o apelido, e assim a prova não prova nada." }
+    Set-Edit "Apelido" $nickname
+    [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+    Wait-Until "o apelido chegar ao outro computador" { (Invoke-Terminal "knows").Contains($nickname) }
+    (Save-Window "join-7-nickname-there").Dispose()
+    Write-Host "join-windows: o apelido mudado na janela do Windows chega a outro computador que manda. Esse outro é o programa da Bridge num Linux, que na prova faz de computador com janela."
+    return
+  }
   Wait-Until "passar a primeira abertura, e chegar à Ponte" {
     $words = @(Get-Words)
     foreach ($name in @("Pular", "Começar", "Não, eu decido a cada vez")) {

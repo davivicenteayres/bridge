@@ -16,7 +16,7 @@ function Invoke-Checked([string]$what, [scriptblock]$does) {
   if ($LASTEXITCODE -ne 0) { throw "$what saiu com $LASTEXITCODE." }
 }
 
-New-Item -ItemType Directory -Force -Path "$place\bin", "$place\home", "$place\by-hand", "$place\linux", "$place\window" | Out-Null
+New-Item -ItemType Directory -Force -Path "$place\bin", "$place\home", "$place\by-hand", "$place\nickname", "$place\linux", "$place\window" | Out-Null
 try {
   New-LocalUser -Name $name -Password (ConvertTo-SecureString $secret -AsPlainText -Force) -AccountNeverExpires | Out-Null
   Add-LocalGroupMember -SID "S-1-5-32-545" -Member $name -ErrorAction SilentlyContinue
@@ -29,7 +29,7 @@ try {
   Copy-Item -Path (Join-Path $Linux "*") -Destination "$place\linux"
   Set-Content -LiteralPath "$place\bin\secret.txt" -Value $secret -Encoding ascii -NoNewline
   Invoke-Checked "o icacls do segredo" { icacls "$place\bin\secret.txt" /inheritance:r /grant "*S-1-5-32-544:F" "*S-1-5-18:F" /Q | Out-Null }
-  foreach ($folder in "home", "by-hand") { Invoke-Checked "o icacls da casa" { icacls "$place\$folder" /grant "${name}:(OI)(CI)M" /Q | Out-Null } }
+  foreach ($folder in "home", "by-hand", "nickname") { Invoke-Checked "o icacls da casa" { icacls "$place\$folder" /grant "${name}:(OI)(CI)M" /Q | Out-Null } }
   $csc = Join-Path $env:SystemRoot "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
   Invoke-Checked "o csc" { & $csc /nologo "/out:$place\bin\person.exe" (Join-Path $PSScriptRoot "person.cs") }
   foreach ($file in "two-houses.sh", "two-houses.caddy") {

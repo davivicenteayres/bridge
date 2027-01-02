@@ -1,7 +1,15 @@
 use std::path::Path;
 
-use super::two_computers::{Place, Typed, step};
-use super::two_houses::{the_linux, the_windows};
+use serde_json::json;
+
+use super::two_computers::{Place, Typed, join, step};
+use super::two_houses::{a_linux_that_controls, the_linux, the_windows};
+
+const ABOUT_THE_PERSON: &str = "data/KiwiBridge/computers/you.json";
+
+fn knows(root: &Path) -> String {
+    std::fs::read_to_string(root.join(ABOUT_THE_PERSON)).unwrap_or_default()
+}
 
 struct Terminal {
     place: Option<Place>,
@@ -19,11 +27,7 @@ impl Terminal {
             }
             "types" => self.open.as_mut().unwrap().types(rest),
             "said" => return self.open.as_ref().unwrap().has_said(),
-            "knows" => {
-                let you = Path::new("data/KiwiBridge/computers/you.json");
-                let you = self.open.as_ref().unwrap().root().join(you);
-                return std::fs::read_to_string(you).unwrap_or_default();
-            }
+            "knows" => return knows(self.open.as_ref().unwrap().root()),
             other => panic!("the terminal does not know {other}"),
         }
         String::new()
@@ -78,4 +82,29 @@ fn a_person_joins_a_windows_and_a_linux_by_the_buttons() {
         });
     });
     terminal.is_cut();
+}
+
+#[test]
+#[ignore = "opens the real window of a Windows and a real Linux program: only the CI runs it"]
+fn a_nickname_changed_in_the_window_reaches_another_computer_that_controls() {
+    step("um Windows e outro computador que manda entram na mesma conta, e juntam-se");
+    let mut home = the_windows("nickname", "nickname").opens();
+    let mut other = a_linux_that_controls("nickname-there").opens();
+    home.enters();
+    other.enters();
+    let here = home.wants(&json!("join"));
+    for ended in join(&mut home, here, &mut other, true) {
+        assert!(ended["joined"]["machine"].is_string(), "{ended}");
+    }
+    let home = home.closes();
+
+    step("a pessoa muda o apelido na janela, e o outro computador fica a saber");
+    let words = ["-OnlyNickname", "-LoadSeconds", "240"];
+    home.at_the_window("join-windows.ps1", &words, |window| {
+        answers(window, |wish| {
+            assert_eq!(wish, "knows");
+            knows(&other.place.root)
+        });
+    });
+    other.closes();
 }
