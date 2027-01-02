@@ -316,5 +316,10 @@ accepted() {
 everything_known
 [ "$half" = clicks ] && does="liberar, religar, marcar, devolver, abrir na pasta padrão, parar e tirar da lista fazem o que dizem, e trazer não traz sem a confirmação" ||
   does="com um agente a trabalhar, Deixar ligado não o para, e Parar mesmo assim para-o e Religar trá-lo de volta"
+if [ "$half" = accepted ]; then
+  echo "home-buttons-mac: num app ESTRAGADO, que diz sozinho que a pessoa aceitou, sem abrir a caixa do macOS, o botão Trazer traz o agente, a conversa e o commit. Nenhuma pessoa aceitou nada, e o dedo fica por provar."
+  whole=yes
+  exit 0
+fi
 echo "home-buttons-mac: no app que se entrega, com um Windows imitado ao fim do ssh, $does."
 whole=yes

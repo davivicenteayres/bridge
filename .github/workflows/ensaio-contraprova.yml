@@ -28,6 +28,8 @@ jobs:
           ditto -c -k --keepParent build/app.noindex/Bridge.app out/bom.zip
           for one in resume keep stop marked owner worktree refresh; do
             python3 scripts/breaks.py "$one"
+            echo "TROCA $one:"
+            git --no-pager diff -U0 -- Sources
             scripts/build-app.sh release
             ditto -c -k --keepParent build/app.noindex/Bridge.app "out/$one.zip"
             git checkout -q -- Sources
