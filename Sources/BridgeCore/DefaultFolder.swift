@@ -193,7 +193,7 @@ public struct OpenedFolders: Sendable {
     public static func offered(
         remembered: [String], sessions: [BackgroundSession], standard: String?, home: String?, on device: SessionDevice
     ) -> [String] {
-        let running = sessions.filter { $0.kind == .background }.sorted { $0.startedAt > $1.startedAt }.map(\.cwd)
+        let running = sessions.filter { $0.kind == .background }.sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }.map(\.cwd)
         let hidden = Set([standard, home].compactMap { $0 }.map { key($0, on: device) })
         return Array(distinct(remembered + running, on: device).filter { !hidden.contains(key($0, on: device)) }.prefix(kept))
     }

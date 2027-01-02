@@ -262,7 +262,7 @@ extension CrossingRecord {
 
     public static func guests(_ macAgents: [Agent]?, arrived: [CrossingRecord]) -> Int? {
         if arrived.isEmpty { return 0 }
-        return macAgents.map { all in migrated(all.filter { $0.runningSeconds != nil }, arrived: arrived).count }
+        return macAgents.map { all in migrated(all.filter { $0.isRunning }, arrived: arrived).count }
     }
 
     public static func migrated(_ macAgents: [Agent], arrived: [CrossingRecord]) -> [(agent: Agent, record: CrossingRecord)] {

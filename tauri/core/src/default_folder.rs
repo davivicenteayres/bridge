@@ -3,6 +3,7 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::agents::started;
 use crate::computer::Computer;
 use crate::elo::is_hidden;
 use crate::sessions::{Kind, Session, folder_problem};
@@ -280,7 +281,7 @@ pub fn folder_choices(
         .iter()
         .filter(|session| session.kind == Kind::Background)
         .collect();
-    running.sort_by(|a, b| b.started_at_ms.total_cmp(&a.started_at_ms));
+    running.sort_by(|a, b| started(b).total_cmp(&started(a)));
     let mut used = distinct(
         opened
             .load()

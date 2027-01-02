@@ -905,7 +905,7 @@ jobs:
     needs: [changes, tauri-smoke]
     if: needs.changes.outputs.tauri == 'true'
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 32
     permissions:
       contents: read
       actions: read
@@ -978,6 +978,20 @@ jobs:
         shell: bash
         timeout-minutes: 8
         run: tauri/target/fake/kb-asks.exe --claude "$(scripts/get-claude.sh "$RUNNER_TEMP/claude")"
+      - name: the window lists what the real Claude Code lists, with an agent in each state
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 6
+        run: |
+          claude=$(scripts/get-claude.sh "$RUNNER_TEMP/claude")
+          pwsh -File scripts/real-list-windows.ps1 -Claude "$(cygpath -w "$claude")" -Asks tauri/target/fake/kb-asks.exe -Shots tauri/target/list
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: real-list-windows-${{ env.SMOKE_SHA }}
+          path: tauri/target/list
+          if-no-files-found: ignore
+          retention-days: 7
 
   tauri-weigh:
     name: tauri / weigh ${{ matrix.name }}

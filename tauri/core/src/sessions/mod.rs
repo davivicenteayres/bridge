@@ -107,7 +107,7 @@ pub struct Session {
     pub pid: Option<i64>,
     pub status: Option<Status>,
     pub waiting_for: Option<String>,
-    pub started_at_ms: f64,
+    pub started_at_ms: Option<f64>,
 }
 
 impl Session {

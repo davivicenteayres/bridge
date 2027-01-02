@@ -103,7 +103,7 @@ fn session(alive: bool, short_id: Option<&str>, kind: Kind) -> Session {
         pid: alive.then_some(4242),
         status: None,
         waiting_for: None,
-        started_at_ms: 0.0,
+        started_at_ms: Some(0.0),
     }
 }
 
