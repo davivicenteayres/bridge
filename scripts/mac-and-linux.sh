@@ -97,7 +97,6 @@ echo "10.88.0.1 bridge.internal" | sudo tee -a /etc/hosts >/dev/null
 
 (
   until [ -s "$place/root.crt" ]; do sleep 0.5; done
-  sudo security authorizationdb write com.apple.trust-settings.admin allow
   sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$place/root.crt" && echo yes >"$place/trusted"
 ) >trust.log 2>&1 &
 in_linux "sudo bash $place/linux/mac-and-linux-inside.sh $breaks" || fail "a prova falhou"
