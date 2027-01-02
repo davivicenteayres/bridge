@@ -201,7 +201,7 @@ export function Shell({
   const ownFrame = typeof document !== "undefined" && drawsOwnFrame(document.documentElement);
   return (
     <div className="shell">
-      <div className="frame" inert={covered}>
+      <div className="frame">
         <WindowRow own={ownFrame}>
           <Tabs
             selected={tab}
