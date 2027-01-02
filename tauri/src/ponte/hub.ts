@@ -12,7 +12,6 @@ import { stopOf } from "../host/stopped.ts";
 import type { HostView } from "../host/store.ts";
 import { clean, nameless, type HostListed } from "../host/words.ts";
 import type { Machine } from "../firstOpen/shapes.ts";
-import { staysAwake } from "../words/agents.ts";
 import { hub, join } from "../words/joining.ts";
 import { clock, day } from "../words/language.ts";
 import { list as listed } from "../words/lists.ts";
@@ -139,9 +138,6 @@ export function enterWord(
   if (standing === "fine" || computers.length === 0) return null;
   return standing === "anotherAccount" ? hub.openProfile() : hub.enter();
 }
-
-export const awakeLines = (guests: number): string[] =>
-  guests > 0 ? [staysAwake.windows({ count: guests })] : [];
 
 export const pontesLines = (
   standing: Standing,

@@ -1,3 +1,4 @@
+import { useAwakeNote } from "../host/awake.ts";
 import { useEffect, useState } from "react";
 import { useAgents } from "../agents.ts";
 import { computerName } from "../computer.ts";
@@ -23,7 +24,6 @@ import { AlsoInTheAccount, forgetNotices, maybeHome, Notices, type Leaving } fro
 import { HomeClosedCard } from "./HomeClosed.tsx";
 import {
   asOne,
-  awakeLines,
   cutWord,
   enterWord,
   drawnAs,
@@ -84,6 +84,7 @@ export function LivePonte({
 }) {
   const view = useHost(hosts);
   const people = useAccount(accounts);
+  const awake = useAwakeNote(people.guests);
   const { account, joining, isIn } = people;
   const [chosen, setChosen] = useState(HOME);
   const [isAsking, setAsking] = useState(false);
@@ -200,7 +201,6 @@ export function LivePonte({
   ];
   const notices = [
     ...forgetNotices(people),
-    ...awakeLines(people.guests),
     ...pontesLines(people.standing, view.reach, view.computers, people.since),
   ];
   return (
@@ -221,6 +221,7 @@ export function LivePonte({
         isAway={showsAway}
         isHomeClosed={road.isClosed}
         keepsMine={isSame}
+        awake={awake}
         others={otherPlaces(spokes(null), view.lists, twin)}
         renderHub={(home) => (
           <>

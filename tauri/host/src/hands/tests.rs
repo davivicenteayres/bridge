@@ -349,14 +349,14 @@ async fn one_opened_from_another_computer_counts_as_a_guest_while_it_lives() {
 ]"#;
     let desk = Desk::new(list, true, Box::new(|| Ok(None)));
     desk.place.with_choices();
-    assert_eq!(desk.hands.0.guests().await, Ok(0));
+    assert_eq!(desk.hands.0.guests_at(super::moving::now()).await, Ok(0));
     assert!(desk.runner.calls().is_empty());
     let asked = serde_json::json!({"kind": "claude", "preset": "docs", "project": "side-project"});
     let opened = open(&desk, asked).await;
     assert!(matches!(opened, Outcome::Opened(_)), "{opened:?}");
-    assert_eq!(desk.hands.0.guests().await, Ok(1));
+    assert_eq!(desk.hands.0.guests_at(super::moving::now()).await, Ok(1));
     desk.stop(WORKING).await;
-    assert_eq!(desk.hands.0.guests().await, Ok(0));
+    assert_eq!(desk.hands.0.guests_at(super::moving::now()).await, Ok(0));
 }
 
 #[tokio::test]

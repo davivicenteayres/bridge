@@ -231,7 +231,17 @@ public enum ComputerHub {
         return standing == .anotherAccount ? Words.Hub.openProfile : Words.Hub.enter
     }
 
-    public static func awakeLines(guests: Int) -> [String] { guests > 0 ? [Words.StaysAwake.mac(count: guests)] : [] }
+    public struct AwakeNote: Equatable, Sendable {
+        public let line: String
+        public let details: String
+    }
+
+    public static func awakeNote(guests: Int, on mac: MacHostState?) -> AwakeNote? {
+        guard guests > 0 else { return nil }
+        let sleepsWithTheLid = mac?.lidOpen != nil && mac?.externalDisplay != true
+        let details = [Words.StaysAwake.mac] + (sleepsWithTheLid ? [Words.StaysAwake.lid] : [])
+        return AwakeNote(line: Words.StaysAwake.line(count: guests), details: details.joined(separator: " "))
+    }
 
     public static func pontesLines(
         _ standing: HostStanding, _ reach: HostReach?, among computers: [HostComputer], since: [HostMachine: UInt64] = [:]

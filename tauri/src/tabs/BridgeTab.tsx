@@ -29,6 +29,7 @@ import {
 } from "../mac/macView.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
+import type { AwakeNote } from "../host/awake.ts";
 import { HereBadge } from "../shell/HereBadge.tsx";
 import { MiddleName } from "../shell/MiddleName.tsx";
 import { Modal } from "../shell/Modal.tsx";
@@ -62,10 +63,12 @@ function PlaceCard({
   place,
   here,
   note = null,
+  awake = null,
 }: {
   place: Place;
   here: boolean;
   note?: PlaceNote | null;
+  awake?: AwakeNote | null;
 }) {
   return (
     <Glass className={here ? "place here" : "place"} label={computerName(place.computer)}>
@@ -95,6 +98,12 @@ function PlaceCard({
           </li>
         ))}
       </ul>
+      {awake ? (
+        <details className="stays-awake secondary">
+          <summary title={awake.details}>{awake.line}</summary>
+          <p>{awake.details}</p>
+        </details>
+      ) : null}
     </Glass>
   );
 }
@@ -247,6 +256,7 @@ export function BridgeTab({
   isAway = false,
   isHomeClosed = false,
   keepsMine = false,
+  awake = null,
   other: another = null,
   others = [],
 }: {
@@ -263,6 +273,7 @@ export function BridgeTab({
   isAway?: boolean;
   isHomeClosed?: boolean;
   keepsMine?: boolean;
+  awake?: AwakeNote | null;
   other?: ReactNode;
   others?: readonly OtherPlace[];
 }) {
@@ -330,7 +341,7 @@ export function BridgeTab({
       })}
       {another === null ? (
         <div className="stage">
-          <PlaceCard place={mine.place} here note={mine.note} />
+          <PlaceCard place={mine.place} here note={mine.note} awake={awake} />
           <div className="crossing">
             {button ? (
               <button
@@ -407,6 +418,7 @@ export function LiveBridgeTab({
   isAway = false,
   isHomeClosed = false,
   keepsMine = false,
+  awake = null,
   other: another = null,
   others = [],
 }: {
@@ -417,6 +429,7 @@ export function LiveBridgeTab({
   isAway?: boolean;
   isHomeClosed?: boolean;
   keepsMine?: boolean;
+  awake?: AwakeNote | null;
   other?: ReactNode;
   others?: readonly OtherPlace[];
 }) {
@@ -438,6 +451,7 @@ export function LiveBridgeTab({
       isAway={isAway}
       isHomeClosed={isHomeClosed}
       keepsMine={keepsMine}
+      awake={awake}
       other={another}
       others={others}
     />

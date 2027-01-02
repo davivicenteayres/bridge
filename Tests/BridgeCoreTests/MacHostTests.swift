@@ -81,6 +81,7 @@ final class FakeAssertions: SleepAssertions {
         guardian.looked(atHome: nil)
         guardian.looked(atHome: 0)
         #expect(guardian.isHolding)
+        #expect(guardian.guests(on: .home) == 1, "a tela diz o mesmo que segura")
         guardian.looked(atHome: 1)
         guardian.looked(atHome: 0)
         #expect(guardian.isHolding)

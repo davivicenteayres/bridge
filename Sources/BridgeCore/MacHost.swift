@@ -115,6 +115,8 @@ public final class SleepGuard: Sendable {
 
     public var isHolding: Bool { held.withLock { $0.id != nil } }
 
+    public func guests(on road: Road) -> Int { held.withLock { $0.counts[road, default: 0] } }
+
     public func update(_ road: Road, guests count: Int) {
         held.withLock { held in
             if road == .home { held.misses = 0 }

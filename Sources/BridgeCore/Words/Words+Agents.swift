@@ -415,27 +415,32 @@ extension Words {
                 Language.now == .pt ? "Bridge: \(count) agentes vieram de outro computador" : "Bridge: \(count) agents came from another computer"
             }
         }
-        public static func mac(count: Int) -> String {
+        public static func line(count: Int) -> String {
             if count == 1 {
-                Language.now == .pt
-                    ? "1 agente de outro computador está aqui: com a Bridge aberta, o Mac não dorme sozinho. Se você fechar a tampa, ele dorme."
-                    : "1 agent from another computer is here, so your Mac won't go to sleep on its own while Bridge is open. Closing the lid still puts it to sleep."
+                Language.now == .pt ? "Não dorme enquanto 1 agente de fora está aqui." : "Won't sleep by itself while 1 agent from another computer is here."
             } else {
                 Language.now == .pt
-                    ? "\(count) agentes de outro computador estão aqui: com a Bridge aberta, o Mac não dorme sozinho. Se você fechar a tampa, ele dorme."
-                    : "\(count) agents from another computer are here, so your Mac won't go to sleep on its own while Bridge is open. Closing the lid still puts it to sleep."
+                    ? "Não dorme enquanto \(count) agentes de fora estão aqui." : "Won't sleep by itself while \(count) agents from another computer are here."
             }
         }
-        public static func windows(count: Int) -> String {
+        public static func onBattery(count: Int) -> String {
             if count == 1 {
                 Language.now == .pt
-                    ? "1 agente de outro computador está aqui: na tomada e com a Bridge aberta, o Windows não dorme sozinho. Se você fechar a tampa, ele dorme."
-                    : "1 agent from another computer is here, so Windows won't go to sleep on its own while it's plugged in and Bridge is open. Closing the lid still puts it to sleep."
+                    ? "Na bateria, pode dormir mesmo com 1 agente de fora aqui."
+                    : "On battery, it can still go to sleep with 1 agent from another computer here."
             } else {
                 Language.now == .pt
-                    ? "\(count) agentes de outro computador estão aqui: na tomada e com a Bridge aberta, o Windows não dorme sozinho. Se você fechar a tampa, ele dorme."
-                    : "\(count) agents from another computer are here, so Windows won't go to sleep on its own while it's plugged in and Bridge is open. Closing the lid still puts it to sleep."
+                    ? "Na bateria, pode dormir mesmo com \(count) agentes de fora aqui."
+                    : "On battery, it can still go to sleep with \(count) agents from another computer here."
             }
         }
+        public static var mac: String {
+            Language.now == .pt ? "Com a Bridge aberta, o Mac não dorme sozinho." : "While Bridge is open, your Mac won't sleep by itself."
+        }
+        public static var windows: String {
+            Language.now == .pt
+                ? "Na tomada e com a Bridge aberta, o Windows não dorme sozinho." : "While it's plugged in and Bridge is open, Windows won't sleep by itself."
+        }
+        public static var lid: String { Language.now == .pt ? "Se você fechar a tampa, ele dorme." : "Closing the lid still puts it to sleep." }
     }
 }

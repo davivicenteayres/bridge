@@ -44,8 +44,8 @@ struct MenuBarPanel: View {
 
             ThemeLine()
             if let inSight = host?.inSight { Text(inSight).scaledFont(.callout).fixedSize(horizontal: false, vertical: true) }
-            ForEach(ComputerHub.awakeLines(guests: (host?.guests ?? 0) + model.homeGuests), id: \.self) { line in
-                Text(line).scaledFont(.callout).fixedSize(horizontal: false, vertical: true)
+            if let awake = ComputerHub.awakeNote(guests: (host?.guests ?? 0) + model.homeGuests, on: model.macPlace?.state) {
+                AwakeLine(note: awake)
             }
             if let asked = host?.account?.vouching, !asked.isOver {
                 Button(Words.Waits.title) {

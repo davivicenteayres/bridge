@@ -12,6 +12,15 @@ use windows_sys::Win32::System::Threading::{
 };
 
 const ON_BATTERY: u8 = 0;
+const HAS_NO_BATTERY: u8 = 128;
+const NOT_KNOWN: u8 = 255;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PowerSource {
+    NoBattery,
+    PluggedIn,
+    OnBattery,
+}
 
 pub struct StaysAwake {
     _request: OwnedHandle,
@@ -44,9 +53,15 @@ impl StaysAwake {
     }
 }
 
-pub fn is_plugged_in() -> bool {
+pub fn power_source() -> PowerSource {
     let mut status = SYSTEM_POWER_STATUS::default();
     // SAFETY: `status` is a whole structure on this frame, and the call only writes it.
     let is_read = unsafe { GetSystemPowerStatus(&raw mut status) };
-    is_read == 0 || status.ACLineStatus != ON_BATTERY
+    if is_read == 0 || status.BatteryFlag == NOT_KNOWN || status.BatteryFlag & HAS_NO_BATTERY != 0 {
+        PowerSource::NoBattery
+    } else if status.ACLineStatus == ON_BATTERY {
+        PowerSource::OnBattery
+    } else {
+        PowerSource::PluggedIn
+    }
 }
