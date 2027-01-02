@@ -1,0 +1,46 @@
+name: ensaio-T22038-dia
+on:
+  push:
+    branches: [ensaio-T22038-dia]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows:
+    name: ${{ matrix.nome }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: cinco-horas, minutos: 300, ler: 0, parar: 0, extra: '' }
+          - { nome: cinco-horas-com-leitor, minutos: 300, ler: 330, parar: 0, extra: '-MaxMB 900 -MaxGrowth 9' }
+          - { nome: leitor-tres-momentos, minutos: 90, ler: 40, parar: 15, extra: '-MaxMB 900 -MaxGrowth 9' }
+    runs-on: windows-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 53264923041 -R "$GITHUB_REPOSITORY" -p 'tauri-windows-installer-*' -D tauri/target/installer
+          gh run download 53264923041 -R "$GITHUB_REPOSITORY" -p 'fake-claude-windows-*' -D tauri/target/fake
+      - shell: pwsh
+        run: |
+          $fake = @(Get-ChildItem tauri/target/fake -Recurse -Filter fake-claude.exe)[0].FullName
+          New-Item -ItemType Directory -Force -Path tauri/target/day | Out-Null
+          $out = (Resolve-Path tauri/target/day).Path
+          $null = Start-Process pwsh -ArgumentList "-File", "ensaio/weights.ps1", "-Out", "$out\weights.tsv", "-Every", "60" -PassThru -WindowStyle Hidden
+          if (${{ matrix.ler }} -gt 0) { $null = Start-Process pwsh -ArgumentList "-File", "ensaio/leitor.ps1", "-Out", "$out\leitor.tsv", "-Read", "${{ matrix.ler }}", "-Hold", "${{ matrix.parar }}" -PassThru -WindowStyle Hidden }
+          ./scripts/day-windows.ps1 -Claude $fake -Shots tauri/target/day -Minutes ${{ matrix.minutos }} ${{ matrix.extra }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: dia-${{ matrix.nome }}
+          path: tauri/target/day
+          retention-days: 7
