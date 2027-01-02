@@ -76,13 +76,20 @@ counterproof() {
 system_speaks() {
   open -n "$app" --args --demo --section agents --demo-light --demo-language pt
   pid=
+  speaks=
   for ((i = 0; i < 100; i++)); do
     pid=$(pgrep -n -f "$bin.*--demo-language pt$" || true)
-    [ -n "$pid" ] && "$tools/read-window" "$pid" >"$shots/system-pt.txt" 2>/dev/null && break
+    [ -z "$pid" ] || "$tools/read-window" "$pid" >"$shots/system-pt.txt" 2>/dev/null || true
+    if grep -qx "Editar" "$shots/system-pt.txt" 2>/dev/null; then speaks=1 && break; fi
     sleep 0.2
   done
-  grep -q "ampliar ou reduzir a janela" "$shots/system-pt.txt" || wrong+="com a Bridge em português, o macOS em inglês não lhe deu os textos dele em português."$'\n'
   [ -z "$pid" ] || kill "$pid"
+  if [ -z "$speaks" ]; then
+    echo "prints-app: com a Bridge em português num macOS em inglês, os menus deviam estar em português." >&2
+    wrong+="menus-em-português "
+  else
+    echo "prints-app: com a Bridge em português num macOS em inglês, os menus estão em português."
+  fi
 }
 shoot() {
   section=$1
