@@ -554,6 +554,6 @@ extension Words {
         }
         public static var lasts: String { Language.now == .pt ? "Vale por 5 minutos." : "It lasts 5 minutes." }
         public static var refuse: String { Language.now == .pt ? "Recusar" : "Don't approve" }
-        public static var accept: String { Language.now == .pt ? "Aceitar com Touch ID" : "Approve with Touch ID" }
+        public static var accept: String { Language.now == .pt ? "Aceitar no aviso do macOS" : "Approve in the macOS prompt" }
     }
 }

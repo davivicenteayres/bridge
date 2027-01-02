@@ -89,8 +89,16 @@ export const keyRegistered = {
       : `register the Windows Hello key with the code ${code}`,
   notConfirmed: (): string =>
     now() === "pt"
-      ? "O Touch ID não confirmou. A chave não foi registrada."
-      : "Touch ID didn't confirm. The key wasn't registered.",
+      ? "O Mac não confirmou que é você. A chave não foi registrada."
+      : "The Mac didn't confirm it's you. The key wasn't registered.",
+  canceled: (): string =>
+    now() === "pt"
+      ? "A confirmação foi cancelada. A chave não foi registrada."
+      : "The confirmation was canceled. The key wasn't registered.",
+  noLock: (): string =>
+    now() === "pt"
+      ? "Este Mac não tem senha nem Touch ID para confirmar que é você. A chave não foi registrada."
+      : "This Mac has no password and no Touch ID to confirm it's you. The key wasn't registered.",
   added: ({ key }: { key: string }): string =>
     now() === "pt" ? `Chave "${key}" registrada.` : `Key “${key}” registered.`,
   expired: (): string =>

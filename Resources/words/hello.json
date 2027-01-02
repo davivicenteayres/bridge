@@ -41,8 +41,8 @@
       "en": "Registering… if Windows Hello asks, confirm with your PIN or biometrics."
     },
     "compare": {
-      "pt": "Confira no Mac: o cartão da Bridge de lá mostra o mesmo código. Se for igual, aceite no Mac com o Touch ID.",
-      "en": "Check your Mac: the card in Bridge there shows the same code. If it matches, accept it on your Mac with Touch ID."
+      "pt": "Confira no Mac: o cartão da Bridge de lá mostra o mesmo código. Se for igual, aceite no Mac.",
+      "en": "Check your Mac: the card in Bridge there shows the same code. If it matches, accept it on your Mac."
     },
     "noAnswer": {
       "pt": "O Mac não avisa este Windows: a chave vale a partir do aceite lá.",

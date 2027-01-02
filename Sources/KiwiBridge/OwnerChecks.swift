@@ -8,10 +8,12 @@ struct MacOwnerCheck: OwnerCheck {
         return LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &why) || (why as? LAError)?.code != .passcodeNotSet
     }
 
-    func confirm(reason: String) async -> OwnerAnswer {
+    func confirm(reason: String) async -> OwnerAnswer { await Self.ask(.deviceOwnerAuthentication, reason) }
+
+    static func ask(_ policy: LAPolicy, _ reason: String) async -> OwnerAnswer {
         let context = LAContext()
         do {
-            return try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) ? .approved : .failed
+            return try await context.evaluatePolicy(policy, localizedReason: reason) ? .approved : .failed
         } catch let error as LAError {
             // Each LocalAuthentication error becomes one answer, and none of them lets the crossing start.
             switch error.code {
@@ -24,6 +26,28 @@ struct MacOwnerCheck: OwnerCheck {
             return .failed
         }
     }
+}
+
+struct FingerFirstCheck: OwnerCheck {
+    var whyNoFinger: @Sendable () -> LAError.Code? = {
+        var why: NSError?
+        guard !LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &why) else { return nil }
+        return (why as? LAError)?.code
+    }
+    var ask: @Sendable (LAPolicy, String) async -> OwnerAnswer = MacOwnerCheck.ask
+
+    func confirm(reason: String) async -> OwnerAnswer {
+        switch whyNoFinger() {
+        case .biometryNotAvailable, .biometryNotEnrolled, .biometryNotPaired, .biometryDisconnected:
+            await ask(.deviceOwnerAuthentication, reason)
+        default:
+            await ask(.deviceOwnerAuthenticationWithBiometrics, reason)
+        }
+    }
+}
+
+struct YesOwnerCheck: OwnerCheck {
+    func confirm(reason: String) async -> OwnerAnswer { .approved }
 }
 
 struct NoOwnerCheck: OwnerCheck {

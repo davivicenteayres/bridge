@@ -13,7 +13,7 @@ export const isVouchWord = (word: DemoComputer | null): word is VouchWord =>
 
 const server = "02".repeat(32);
 
-function opening(word: VouchWord, here: Computer): Vouching {
+function opening(word: VouchWord): Vouching {
   const asked = {
     request: 1,
     on: server,
@@ -22,12 +22,12 @@ function opening(word: VouchWord, here: Computer): Vouching {
     answered: false,
     endsAt: Date.now() + 240_000,
   };
-  const said = saidOf({ notDone: "wrongNumber" }, here, `“${demoNames.server()}”`);
+  const said = saidOf({ notDone: "wrongNumber" }, `“${demoNames.server()}”`);
   return word === "vouchWrong" && said ? { asked, at: "over", said } : { asked, at: "asking" };
 }
 
 export function DemoVouch({ word, here }: { word: VouchWord; here: Computer }) {
-  const [vouching, setVouching] = useState<Vouching | null>(() => opening(word, here));
+  const [vouching, setVouching] = useState<Vouching | null>(() => opening(word));
   return vouching ? (
     <Vouch
       vouching={vouching}

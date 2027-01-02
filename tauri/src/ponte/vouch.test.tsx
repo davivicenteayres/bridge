@@ -33,7 +33,7 @@ function open(clock = { now: 1000 }) {
       return Promise.resolve(null);
     },
   };
-  const store = new AccountStore(desk, "windows", () => clock.now);
+  const store = new AccountStore(desk, () => clock.now);
   const tell = (...all: ReturnType<typeof one>[]) => store.hear({ kind: "vouchAsked", all });
   const end = async (ended: AccountEnded) => {
     await settle();
@@ -57,7 +57,7 @@ test("each end says the same in both apps", () => {
   for (const { ended, ...said } of vouchEnds) {
     const read = readAccountNews({ ended });
     if (typeof read !== "object" || !("ended" in read)) throw new Error("no end");
-    const shown = saidOf(read.ended, "windows", "“Servidor”");
+    const shown = saidOf(read.ended, "“Servidor”");
     expect(shown).toEqual(said.title === null ? null : { ...said, title: said.title });
   }
 });

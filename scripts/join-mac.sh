@@ -256,7 +256,7 @@ done
 screencapture -x "$shots/join-mac-5-box.png"
 echo "join-mac: quem abriu a caixa foi: $box"
 [ "$box" = coreautha ] || fail "a caixa do macOS não apareceu"
-press says "Confirme com o Touch ID"
+press says "Confirme no aviso do macOS"
 ! asked acceptJoin || fail "a Bridge respondeu antes de alguém confirmar"
 
 step="cancelar a caixa"
