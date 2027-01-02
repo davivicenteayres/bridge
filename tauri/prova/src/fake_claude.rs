@@ -219,6 +219,12 @@ impl Fake {
             "tempo": if agent.status == "busy" { "active" } else { "idle" },
             "inFlight": { "tasks": 0, "queued": 0, "kinds": [], "drainableMonitors": 0 },
         });
+        if agent.state == "working"
+            && agent.status == "idle"
+            && let Some(left) = state["inFlight"].as_object_mut()
+        {
+            left.remove("drainableMonitors");
+        }
         if let Some(path) = &agent.worktree {
             state["worktreePath"] = json!(path);
         }
