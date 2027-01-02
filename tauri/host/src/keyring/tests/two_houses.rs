@@ -38,6 +38,21 @@ pub(super) fn the_windows(name: &'static str, home: &str) -> Place {
     Place::with(name, folder.join(home), true, programs)
 }
 
+fn by_the_direct_road() -> Option<u64> {
+    let counted = std::env::var_os("KB_TWO_DIRECT")?;
+    let said = std::fs::read_to_string(counted).unwrap();
+    Some(said.trim().parse().unwrap())
+}
+
+fn cost(home: &mut Computer, on: &str, questions: u32) -> (u64, Option<u64>) {
+    let before = (relayed(), by_the_direct_road());
+    for _ in 0..questions {
+        home.reaches(on);
+    }
+    let direct = by_the_direct_road().zip(before.1);
+    (relayed() - before.0, direct.map(|(now, then)| now - then))
+}
+
 fn the_mac() -> Place {
     let folder = given("KB_TWO_MAC");
     let programs = Programs {
@@ -108,12 +123,11 @@ fn moves(one: &mut Computer, what: &Value) -> u64 {
 fn becomes_direct(home: &mut Computer, on: &str) {
     let until = Instant::now() + UNTIL_DIRECT;
     loop {
-        let before = relayed();
-        for _ in 0..5 {
-            home.reaches(on);
-        }
-        let passed = relayed() - before;
-        step(&format!("cinco perguntas, {passed} bytes pelo relé"));
+        let (passed, direct) = cost(home, on, 5);
+        let direct = direct.map_or_else(String::new, |it| format!(", {it} pelo caminho direto"));
+        step(&format!(
+            "cinco perguntas, {passed} bytes pelo relé{direct}"
+        ));
         if passed == 0 {
             return;
         }

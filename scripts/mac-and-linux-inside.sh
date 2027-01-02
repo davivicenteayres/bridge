@@ -29,6 +29,10 @@ chown kb:kb "$work/computers"
 step "a casa do Linux fica atrás de um roteador imitado, e só o Mac e a internet de mentira lhe ficam à frente"
 builds_the_houses
 iptables -A FORWARD -o out0 -j DROP
+iptables -N between
+iptables -I FORWARD -p udp -s 192.168.77.1 -j between
+iptables -I FORWARD -p udp -d 192.168.77.1 -j between
+iptables -A between -j RETURN
 if [ "$breaks" = open ]; then
   in_router iptables -P FORWARD ACCEPT
   ip route add 10.77.0.0/24 via 10.88.0.2
@@ -99,10 +103,18 @@ grep -q "heard 127.0.0.1" "$work/log/mac-hears-itself.log" || fail "o ouvido do 
 
 step "a prova"
 follows_the_road &
+counts_the_direct_road() {
+  while sleep 0.1; do
+    iptables -nvxL between | awk 'NR == 3 {print $2}' >"$work/computers/direct.next"
+    mv "$work/computers/direct.next" "$work/computers/direct"
+  done
+}
+counts_the_direct_road &
+until [ -s "$work/computers/direct" ]; do sleep 0.1; done
 if [ "$breaks" = relay ]; then
   (until [ "$(cat "$work/computers/road-now" 2>/dev/null)" = relay ]; do sleep 0.1; done; pkill -f "$work/bin/open_relay"; echo "== o relé foi desligado de propósito") &
 fi
-env=(HOME=/home/kb GITHUB_ACTIONS=true KB_REAL_HOST="$work/bin/bridge-host" KB_FAKE_CLAUDE="$work/bin/fake-claude" KB_TWO_ROOT="$mac/root.crt" KB_TWO_FOLDER="$work/computers" KB_TWO_MAC="$mac" KB_TWO_MAC_OPENER="$work/bin/on-the-mac.sh" KB_TWO_RELAYED="$work/computers/relayed")
+env=(HOME=/home/kb GITHUB_ACTIONS=true KB_REAL_HOST="$work/bin/bridge-host" KB_FAKE_CLAUDE="$work/bin/fake-claude" KB_TWO_ROOT="$mac/root.crt" KB_TWO_FOLDER="$work/computers" KB_TWO_MAC="$mac" KB_TWO_MAC_OPENER="$work/bin/on-the-mac.sh" KB_TWO_RELAYED="$work/computers/relayed" KB_TWO_DIRECT="$work/computers/direct")
 in_casa setpriv --reuid kb --regid kb --init-groups env "${env[@]}" timeout -k 10 2100 "$work/bin/host-tests" --ignored --nocapture --exact \
   keyring::tests::two_houses::a_mac_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets 2>&1 | tee "$work/log/said.log" \
   || fail "a prova falhou"
