@@ -1,0 +1,21 @@
+name: ensaio-sossego
+on:
+  push:
+    branches: [ensaio-sossego-4]
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: 0
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cd tauri && rustup toolchain install && cargo build --locked -p bridge-prova --bin kb-asks
+      - timeout-minutes: 18
+        run: |
+          claude=$(scripts/get-claude.sh "$RUNNER_TEMP/claude")
+          for _ in 1 2 3; do tauri/target/debug/kb-asks --claude "$claude"; done
