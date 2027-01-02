@@ -1,0 +1,38 @@
+name: ensaio-lista
+on:
+  push:
+    branches: [ensaio-lista]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: bash
+        working-directory: tauri
+        run: |
+          cargo clippy --locked -p bridge-prova --bin kb-asks -- -D warnings
+          cargo build --locked -p bridge-prova --bin kb-asks
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 53239623014 -R "$GITHUB_REPOSITORY" -p 'tauri-windows-installer-*' -D tauri/target/installer
+      - shell: bash
+        timeout-minutes: 10
+        run: |
+          claude=$(scripts/get-claude.sh "$RUNNER_TEMP/claude")
+          pwsh -File scripts/real-list-windows.ps1 -Claude "$(cygpath -w "$claude")" -Asks 'tauri\target\debug\kb-asks.exe' -Shots 'tauri\target\list'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: real-list
+          path: tauri/target/list
+          if-no-files-found: ignore
+          retention-days: 2
