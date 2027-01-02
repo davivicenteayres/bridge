@@ -224,6 +224,22 @@ fn they_join_and_use_each_other_until_one_forgets(home: Place, server: Place) {
     assert_eq!(home.reaches(&on)["presets"], json!([]));
     let once_a_day = asked + 1;
     assert_eq!(home.was_asked("confirm"), once_a_day);
+    let measures = |home: &mut Computer, what: &str, times: u32, rest: u64| {
+        for _ in 0..times {
+            let (passed, direct) = cost(home, &on, 1);
+            step(&format!("MEDIDA {what}: {passed} relé, {direct:?} direto"));
+            std::thread::sleep(Duration::from_secs(rest));
+        }
+    };
+    std::thread::sleep(Duration::from_secs(20));
+    measures(&mut home, "direto, seguidas", 30, 0);
+    measures(&mut home, "direto, de 4 em 4 s", 20, 4);
+    measures(&mut home, "direto, de 40 em 40 s", 4, 40);
+    router("relay");
+    std::thread::sleep(Duration::from_secs(20));
+    measures(&mut home, "relé, seguidas", 15, 0);
+    measures(&mut home, "relé, de 4 em 4 s", 10, 4);
+    router("direct");
     becomes_direct(&mut home, &on);
 
     step(&format!("marcar os presets no Linux, e abrir do {here_is}"));

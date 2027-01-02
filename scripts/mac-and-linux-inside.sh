@@ -103,8 +103,8 @@ grep -q "heard 127.0.0.1" "$work/log/mac-hears-itself.log" || fail "o ouvido do 
 
 mkdir -p "$mac/watch"
 chmod 777 "$mac/watch"
-timeout 220 tcpdump -i mac0 -nn -tt -l udp >"$mac/watch/mac0.txt" 2>"$mac/watch/mac0.err" &
-timeout 220 ip netns exec router tcpdump -i lan -nn -tt -l udp >"$mac/watch/lan.txt" 2>"$mac/watch/lan.err" &
+timeout 420 tcpdump -i mac0 -nn -tt -l "udp or tcp port 8443" >"$mac/watch/mac0.txt" 2>"$mac/watch/mac0.err" &
+timeout 420 ip netns exec router tcpdump -i lan -nn -tt -l "udp or tcp port 8443" >"$mac/watch/lan.txt" 2>"$mac/watch/lan.err" &
 timeout 220 ip netns exec router conntrack -E -p udp -o timestamp >"$mac/watch/conntrack.txt" 2>&1 &
 (for _ in {1..40}; do date +%s; cat /proc/loadavg; head -1 /proc/stat; sleep 5; done) >"$mac/watch/load-linux.txt" 2>&1 &
 date +%s.%N >"$mac/watch/start"
