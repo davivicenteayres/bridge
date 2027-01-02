@@ -208,6 +208,22 @@ test("whatever fails, the steps stop where it failed, and none after it looks do
   expect(marks(ends("unsure"))).toEqual(["done", "done", "done", "unsure"]);
 });
 
+test("whoever hears the screen is told where each step stands, once", () => {
+  const heard = (joining: Joining) =>
+    [...shown(joining).matchAll(/<span class="hidden-text">([^<]+)<\/span><\/li>/g)].map(
+      ([, words]) => words,
+    );
+  expect(heard(ends({ notDone: "wrongNumber" }))).toEqual([
+    "Achou o computador, feito",
+    "Trocou as chaves, feito",
+    "Conferiu os números, falhou",
+    "Abriu a ponte, por fazer",
+  ]);
+  expect(heard(numbers)[2]).toBe("Conferiu os números, agora");
+  expect(heard(ends("unsure"))[3]).toBe("Abriu a ponte, não se sabe");
+  expect(shown(numbers)).toContain('<span aria-hidden="true">Conferiu os números</span>');
+});
+
 test("joined before the other says its name, the screen does not make one up", () => {
   const joined = ends({ joined: { machine: "03".repeat(32) } });
   const page = shown(joined, null);
