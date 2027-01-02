@@ -410,9 +410,9 @@ public actor HostTalk {
                 if let errand = ask.errand, let crossing = order.crossing { told.yield(.crosses(errand: errand, crossing: crossing)) }
                 answer = try keys.signOrder(text, by: order.from).map(HostAnswer.bytes) ?? .nothing
             case .confirm(let bridge, let what):
-                guard case .ask(let box) = kept.judge(confirming: what, with: bridge, for: ask.errand) else {
-                    return reply(.failed, to: ask.number)
-                }
+                guard try keys.orderPoint(of: what.asker) != nil,
+                    case .ask(let box) = kept.judge(confirming: what, with: bridge, for: ask.errand)
+                else { return reply(.failed, to: ask.number) }
                 return open(box, as: ask.number)
             case .signList(let text, let machine):
                 guard OrderChipKey.isList(text) else { return reply(.failed, to: ask.number) }
