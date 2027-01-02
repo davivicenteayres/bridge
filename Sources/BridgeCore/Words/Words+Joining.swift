@@ -34,9 +34,10 @@ extension Words {
         public static var onlySeen: String {
             Language.now == .pt ? "Digite só um número que você está vendo num computador seu." : "Only type a number you can see on a computer of yours."
         }
-        public static var confirmTouch: String { Language.now == .pt ? "Confirme com o Touch ID" : "Confirm with Touch ID" }
+        public static var confirmTouch: String { Language.now == .pt ? "Confirme no aviso do macOS" : "Confirm in the macOS prompt" }
         public static func touchShows(number: String) -> String {
-            Language.now == .pt ? "O Touch ID vai mostrar o número que você digitou: \(number)." : "Touch ID will show the number you typed: \(number)."
+            Language.now == .pt
+                ? "O aviso do macOS vai mostrar o número que você digitou: \(number)." : "The macOS prompt will show the number you typed: \(number)."
         }
         public static var confirmHello: String { Language.now == .pt ? "Confirme com o Windows Hello" : "Confirm with Windows Hello" }
         public static func helloAsks(twice: String, number: String) -> String {
@@ -121,8 +122,8 @@ extension Words {
             Language.now == .pt ? "Os números venceram. Comece de novo nos dois." : "The numbers expired. Start again on both."
         }
         public static var notConfirmed: String { Language.now == .pt ? "Você não confirmou" : "You didn't confirm" }
-        public static func wasCanceled(lock: String) -> String {
-            Language.now == .pt ? "O \(lock) foi cancelado. Comece de novo nos dois." : "\(lock) was canceled. Start again on both."
+        public static var wasCanceled: String {
+            Language.now == .pt ? "A confirmação não foi feita. Comece de novo nos dois." : "The confirmation wasn't completed. Start again on both."
         }
         public static var twoOthers: String { Language.now == .pt ? "Há outros dois se juntando agora" : "Two other computers are being added right now" }
         public static var oneAtATime: String {
@@ -189,6 +190,10 @@ extension Words {
             Language.now == .pt
                 ? "O computador novo vai poder abrir e parar agentes em “\(server)”." : "The new computer will be able to start and stop agents on “\(server)”."
         }
+        public static func confirmMac(number: String) -> String {
+            Language.now == .pt
+                ? "Confirme no aviso do macOS o número que você digitou: \(number)." : "In the macOS prompt, confirm the number you typed: \(number)."
+        }
         public static func confirm(lock: String, number: String) -> String {
             Language.now == .pt ? "Confirme com o \(lock) o número que você digitou: \(number)." : "Confirm with \(lock) the number you typed: \(number)."
         }
@@ -222,10 +227,10 @@ extension Words {
             Language.now == .pt
                 ? "Se foi engano, comece de novo no computador novo. O número muda." : "If it was a typo, start again on the new computer. The number changes."
         }
-        public static func wasCanceled(lock: String) -> String {
+        public static var wasCanceled: String {
             Language.now == .pt
-                ? "O \(lock) foi cancelado. Nada foi ligado. Comece de novo no computador novo."
-                : "\(lock) was canceled. Nothing was linked. Start again on the new computer."
+                ? "A confirmação não foi feita. Nada foi ligado. Comece de novo no computador novo."
+                : "The confirmation wasn't completed. Nothing was linked. Start again on the new computer."
         }
         public static var failed: String { Language.now == .pt ? "Não deu para autorizar" : "The approval didn't work" }
         public static func onNamed(name: String) -> String { Language.now == .pt ? "em “\(name)”" : "on “\(name)”" }

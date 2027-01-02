@@ -27,7 +27,7 @@ struct VouchView: View {
                 VouchNumber(endsAt: vouching.asked.endsAt, answer: answer, types: types).id(vouching.asked.request)
             case .confirming(let typed):
                 who
-                line(Text(said: Words.Vouch.confirm(lock: "Touch ID", number: Words.strong(Joining.spaced(typed)))))
+                line(Text(said: Words.Vouch.confirmMac(number: Words.strong(Joining.spaced(typed)))))
                 line(Words.Join.nothingWithout).scaledFont(.callout)
             case .over(let said):
                 ForEach(said.lines, id: \.self) { line($0) }

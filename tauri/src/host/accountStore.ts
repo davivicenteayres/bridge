@@ -1,4 +1,3 @@
-import type { Computer } from "../computer.ts";
 import { nameOf } from "../ponte/hub.ts";
 import { calling, hear, send, type Joining } from "../ponte/join.ts";
 import { afterAnswer, nextOf, timed, type Asked, type Vouching } from "../ponte/vouch.ts";
@@ -122,7 +121,6 @@ export class AccountStore {
 
   constructor(
     private readonly desk: HostDesk,
-    private readonly here: Computer,
     private readonly now: () => number = Date.now,
     private readonly open: typeof openOfAccount = openOfAccount,
     private readonly comeToFront: () => void = () => {},
@@ -352,7 +350,7 @@ export class AccountStore {
     const { asked } = vouching;
     const name = this.view.names[asked.on];
     const on = name === undefined ? words.aComputer() : `“${name}”`;
-    const next = afterAnswer(asked, ended, this.asked, this.here, on);
+    const next = afterAnswer(asked, ended, this.asked, on);
     if (next?.at === "over" && next.mayRetry) this.replied.delete(request);
     this.put({ vouching: next });
     this.showAsked();

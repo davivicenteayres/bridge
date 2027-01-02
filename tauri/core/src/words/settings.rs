@@ -1658,8 +1658,8 @@ pub mod settings_pair {
     #[must_use]
     pub fn accept() -> &'static str {
         match language::now() {
-            Language::Pt => "Aceitar com Touch ID",
-            Language::En => "Approve with Touch ID",
+            Language::Pt => "Aceitar no aviso do macOS",
+            Language::En => "Approve in the macOS prompt",
         }
     }
 }

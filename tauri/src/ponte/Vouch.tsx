@@ -67,10 +67,11 @@ function Inside({ vouching, here, acts }: { vouching: Vouching; here: Computer; 
         <div className="join-step">
           <p>
             <Said
-              line={vouch.confirm({
-                lock: here === "mac" ? "Touch ID" : "Windows Hello",
-                number: strong(spaced(vouching.typed)),
-              })}
+              line={
+                here === "mac"
+                  ? vouch.confirmMac({ number: strong(spaced(vouching.typed)) })
+                  : vouch.confirm({ lock: "Windows Hello", number: strong(spaced(vouching.typed)) })
+              }
             />
           </p>
           <p className="join-hint">{join.nothingWithout()}</p>

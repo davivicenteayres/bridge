@@ -16,7 +16,6 @@ import { demoNames } from "../words/demo.ts";
 export const hostStore = new HostStore(coreDesk);
 export const accountStore = new AccountStore(
   coreDesk,
-  "windows",
   Date.now,
   openOfAccount,
   () => {

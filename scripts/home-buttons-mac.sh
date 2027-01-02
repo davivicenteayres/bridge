@@ -195,7 +195,7 @@ clicks() {
 
   step="trazer, e cancelar a confirmação"
   press click "Trazer o b-1 pra cá"
-  press says "Confirme com o Touch ID"
+  press says "Confirme no aviso do macOS"
   sleep 3
   picture 5-asks
   "$work/press" "$pid" escape

@@ -829,8 +829,8 @@
       "en": "Don't approve"
     },
     "accept": {
-      "pt": "Aceitar com Touch ID",
-      "en": "Approve with Touch ID"
+      "pt": "Aceitar no aviso do macOS",
+      "en": "Approve in the macOS prompt"
     }
   }
 }
